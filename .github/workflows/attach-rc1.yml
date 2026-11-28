@@ -1,0 +1,30 @@
+name: Attach verified RC1 installation archive
+on:
+  push:
+    branches: [candidate/upload-4.0.0-rc1]
+permissions:
+  actions: read
+  contents: write
+jobs:
+  assets:
+    runs-on: ubuntu-24.04
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: wavessevaw/GFG-Extreme
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          repository: wavessevaw/GFG-Extreme
+          github-token: ${{ github.token }}
+          run-id: 46198640895
+          name: GFG-Extreme-4.0.0-RC1
+          path: delivery
+      - name: Verify candidate and upload both files to the draft release
+        working-directory: delivery
+        run: |
+          set -eu
+          test "$(gh api repos/$GH_REPO/actions/runs/46198640895 --jq .head_sha)" = 8ab42a9b2237696ed7f16f885840a57186f3d3f8
+          test "$(gh api repos/$GH_REPO/releases/461917111 --jq '[.tag_name,.draft,.prerelease,.target_commitish] | @tsv')" = "$(printf 'v4.0.0-rc.1\ttrue\ttrue\t8ab42a9b2237696ed7f16f885840a57186f3d3f8')"
+          echo 'e8e10cb8e20de2db003dba5d43fe3bc0f1bfbb49c253db7e5aa6854dac25b5c1  GFG-Extreme-v4_0_0-rc_1.zip' | sha256sum -c -
+          sha256sum -c SHA256SUMS.txt
+          gh release upload v4.0.0-rc.1 GFG-Extreme-v4_0_0-rc_1.zip SHA256SUMS.txt --repo "$GH_REPO" --clobber
