@@ -20,7 +20,7 @@ const state = { version: "3.0.0", codename: "Independence", device: "Steam Deck 
 const catalog = { presets: [["off","Off"],["sharp","Sharp"],["vivid","Vivid"],["hdr","HDR look"],["cinema","Cinema"],["noir","Noir"],["retro","Retro"],["smooth","Smooth"]].map(([id,name]) => ({ id, name, filters: id === "vivid" ? { effects: ["vibrance"], sharpen: "cas", aa: "none" } : {} })),
   effects: ["HDR Look","Clarity","Levels+","Curves","Vibrance","Colourfulness","Technicolor","DPX","Noir","Sepia","Film grain","Vignette","Deband"].map((n) => ({ key: n === "Vibrance" ? "vibrance" : n, name: n })) };
 const mock = `window.SP_REACT = React; window.DFL = { staticClasses: { Title: "t" } }; window.appStore = { GetAppOverviewByAppID: () => ({ display_name: "Elden Ring" }) };
-window.__resolution = "Default"; window.__internal = false; window.__steamCalls = [];
+window.App = { m_CurrentUser: {strSteamID:"76561198000000001"} }; window.__resolution = "Default"; window.__internal = false; window.__steamCalls = [];
 window.SteamClient = { Apps: {
   RunGame: (...a) => window.__steamCalls.push(["run", window.__resolution, window.__internal, ...a]),
   GetResolutionOverrideForApp: async () => window.__resolution,
@@ -34,6 +34,8 @@ var definePlugin = (f) => f; window.__toasts = []; var toaster = { toast: (t) =>
 const b = await chromium.launch({ args: ["--no-sandbox"], ...(process.env.GFG_CHROMIUM ? { executablePath: process.env.GFG_CHROMIUM } : {}) });
 const page = await b.newPage({ viewport: { width: 330, height: 1400 }, deviceScaleFactor: 2 });
 const errors = []; page.on("pageerror", (e) => errors.push(String(e)));
+await page.route("https://deck.test/**", route => route.fulfill({body:"<html></html>",contentType:"text/html"}));
+await page.goto("https://deck.test/");
 await page.setContent(`<html><body style="margin:0;background:#000"><div id=r style="width:330px"></div></body></html>`);
 await page.addScriptTag({ content: rb.outputFiles[0].text });
 await page.addScriptTag({ content: mock + "\n" + app.outputFiles[0].text.replace(/^var GFGPlugin = /, "window.__P = ") });
@@ -70,6 +72,8 @@ const toasts = await page.evaluate(() => window.__toasts.length);
 if (toasts < 2) errors.push(`Setup: ${toasts} toasts for Reinstall, want 2`);
 
 const launchCalls = await page.evaluate(async () => {
+  window.__state.settings.engine.super_resolution = true;
+  await new Promise(resolve => setTimeout(resolve, 1250));
   window.__launch(1, "42", "LaunchApp");
   window.__launch(1, "42", "UpdateApp");
   window.__launch(1, "769", "LaunchApp");
@@ -82,12 +86,30 @@ const launchCalls = await page.evaluate(async () => {
   await new Promise(resolve => setTimeout(resolve, 150));
   window.__state.settings.engine.super_resolution = false;
   await new Promise(resolve => setTimeout(resolve, 2200));
+  if (window.__resolution !== "Default" || window.__internal) throw new Error("Restore failed");
+  window.SteamClient.Apps.RunGame('42', '', 0, 0);
+  if (window.__steamCalls.at(-1)[1] !== "Default") throw new Error("Off launch changed Steam settings");
+  window.__state.settings.engine.super_resolution = true;
+  await new Promise(resolve => setTimeout(resolve, 1250));
+  window.SteamClient.Apps.RunGame('42', '', 0, 0);
+  await new Promise(resolve => setTimeout(resolve, 120));
+  window.__resolution = "1280x720";
+  window.__state.settings.engine.super_resolution = false;
+  await new Promise(resolve => setTimeout(resolve, 2200));
   window.__plugin.onDismount();
   return [window.__calls.filter(c => c[0] === "sr_launch").map(c => c[1][0]), window.__launch];
 });
 const steamCalls = await page.evaluate(() => [window.__steamCalls, window.__resolution, window.__internal]);
-if (!steamCalls[0].some(c => c[0] === 'run' && c[1] === '1024x640' && c[2] === true) || steamCalls[1] !== 'Default' || steamCalls[2] !== false) errors.push('Steam resolution prelaunch/readback/restore');
+if (!steamCalls[0].some(c => c[0] === 'run' && c[1] === '1024x640' && c[2] === true) || steamCalls[1] !== '1280x720' || steamCalls[2] !== false) errors.push('Steam resolution prelaunch/readback/restore');
 if (JSON.stringify(launchCalls) !== JSON.stringify([[42, 0x81234567], null])) errors.push("Steam launch subscription");
+await page.evaluate(() => {
+  localStorage.setItem('gfg.sr2.resolution.' + window.App.m_CurrentUser.strSteamID,
+    JSON.stringify([[42, {resolution:'Native',internal:false,changedInternal:true}]]));
+  window.__resolution = '1024x640'; window.__internal = true;
+  window.__recoveryPlugin = window.__P.default();
+});
+await page.waitForFunction(() => window.__resolution === 'Native' && !window.__internal, null, {timeout:5000});
+await page.evaluate(() => window.__recoveryPlugin.onDismount());
 console.log(JSON.stringify({ errors, classic, calls, launchCalls, steamCalls }));
 await b.close();
 if (errors.length || classic !== "176px" || !calls.length) process.exit(1);

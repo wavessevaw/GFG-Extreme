@@ -84,3 +84,10 @@ class ResolutionTests(unittest.TestCase):
         self.assertEqual(self.r.height, 640)
         self.assertEqual(self.r.message, "Steam 640p not confirmed or surface unsupported")
         self.assertFalse(self.settings.data.get("sr_profiles"))
+
+    def test_dock_change_releases_fixed_mode(self):
+        self.arm()
+        self.st.update(sr_output_width=1920, sr_output_height=1080)
+        self.r.tick(33, self.st)
+        self.ctl.set_var.assert_called_with("kfg_sr", "0")
+        self.assertFalse(self.r.launch(33))

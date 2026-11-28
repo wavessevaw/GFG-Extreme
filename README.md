@@ -4,15 +4,15 @@
 
 <img src="docs/img/logo.png" alt="GFG Extreme" width="144">
 
-# GFG EXTREME 3.6.0
+# GFG EXTREME 4.0.0 · RC1
 
 **MOST POWERFUL DECKY PLUGIN EVER.**
 
-Compositor-Native Frame Generation · Intelligent APU Control · Gamescope Integration
+640p → 800p Super Resolution · Compositor-Native Frame Generation · Intelligent APU Control · Gamescope Integration
 
-[**Download latest**](https://github.com/wavessevaw/GFG-Extreme/releases/tag/v3.6.0) · [Install](#installation) · [Kedavra](#02--gsf-kedavra) · [Autopilot](#04--gfg-autopilot) · [Modes](#06--performance-modes) · [HUD](#08--observability)
+[**Download RC1**](https://github.com/wavessevaw/GFG-Extreme/releases/tag/v4.0.0-rc.1) · [Install](#installation) · [Kedavra](#02--gsf-kedavra) · [Autopilot](#04--gfg-autopilot) · [Modes](#06--performance-modes) · [HUD](#08--observability)
 
-[![Release](https://img.shields.io/badge/release-3.6.0-fb0d00?style=flat-square)](https://github.com/wavessevaw/GFG-Extreme/releases/tag/v3.6.0)
+[![Release](https://img.shields.io/badge/candidate-4.0.0%20RC1-fb0d00?style=flat-square)](https://github.com/wavessevaw/GFG-Extreme/releases/tag/v4.0.0-rc.1)
 [![Downloads](https://img.shields.io/github/downloads/wavessevaw/GFG-Extreme/total?style=flat-square&color=20242e)](https://github.com/wavessevaw/GFG-Extreme/releases)
 [![Steam Deck](https://img.shields.io/badge/Steam%20Deck-OLED%20%7C%20LCD-20242e?style=flat-square)](#installation)
 [![Decky](https://img.shields.io/badge/Decky%20Loader-plugin-20242e?style=flat-square)](https://github.com/SteamDeckHomebrew/decky-loader)
@@ -37,6 +37,18 @@ Compositor-Native Frame Generation · Intelligent APU Control · Gamescope Integ
 </div>
 
 ---
+
+## Native Super Resolution
+
+On a 1280 × 800 display, GFG can ask Steam to launch a game at 1024 × 640. This gives the game 36% fewer output pixels to produce. The change in FPS and power depends on the game and the reconstruction cost.
+
+1. Install or update GFG and its Gamescope runtime as described under Installation, then reboot.
+2. Enable **Graphics → Super Resolution → Auto** and launch the game from the Steam library.
+
+Kedavra applies Focus and uses four real frames to recover detail. With ×2 or ×3 generation, intermediate frames reuse that detail. Autopilot retains its normal FPS and power controls. Saved Focus preferences return when Auto is disabled.
+
+**Why does Graphics show Spatial SR or Bypass?** Check the input and output dimensions in Graphics. Temporal reconstruction requires fullscreen SDR at the supported size, compatible Focus settings, four usable frames and sufficient GPU time. Games can ignore the requested maximum resolution or render internally at a different size.
+
 
 ## What’s new in 3.6.0
 
@@ -76,7 +88,7 @@ A closed TDP control loop with feedback that verifies every decision it makes.
 
 ## Installation
 
-1. Download **GFG-Extreme-v3_6_0.zip** from the [latest release](https://github.com/wavessevaw/GFG-Extreme/releases/tag/v3.6.0).
+1. Download **GFG-Extreme-v4_0_0-rc_1.zip** from the [latest release](https://github.com/wavessevaw/GFG-Extreme/releases/tag/v4.0.0-rc.1).
 2. In Decky Loader: **Settings → Developer → Install Plugin from ZIP**, pick the file.
 3. Open GFG Extreme. On first installation choose **Install engine**, then **Reboot now**. When updating from an older version, use **Setup → Reinstall Gamescope KEDAVRA** and reboot. The tabs unlock once the matching Kedavra Gamescope runs.
 4. Start a game and choose a mode on **Dash**. Nothing else to set up: no launch options, no Desktop Mode scripts.
@@ -128,7 +140,7 @@ It captures the original frames, estimates motion at several resolutions, recons
 
 Since 3.2 (GSF Kedavra 1.4, "Silk") the presentation moves in eighths of a refresh: after a late game frame the picture briefly runs a little faster instead of skipping a frame, and when the next frame is late it slows down smoothly instead of stopping. Same latency, same GPU work.
 
-GFG Extreme 3.6.0 bundles [GSF Kedavra 1.8.0](https://github.com/wavessevaw/GSF_Kedavra/releases/tag/v1.8.0). At fixed 60 Hz with generation enabled, the native target is 30 FPS across performance modes. Battery and docked sessions follow the same policy.
+This candidate bundles GSF Kedavra 1.9.0-rc.1. At fixed 60 Hz with generation enabled, the native target is 30 FPS across performance modes. Battery and docked sessions follow the same policy.
 
 **Processing pipeline**
 
@@ -577,7 +589,7 @@ Targets and real benchmarks of the 3.0.0 build (×3.75 and HDR included) are pub
 * Platform: Steam Deck / SteamOS
 * License: GPL-3.0-or-later, respecting the licences of the components used
 
-This README describes the official GFG Extreme 3.6.0 release with GSF Kedavra 1.8.0.
+This branch documents the 4.0.0 release candidate. The previous stable version is v3.6.0.
 
 ---
 
@@ -585,6 +597,6 @@ This README describes the official GFG Extreme 3.6.0 release with GSF Kedavra 1.
 
 <img src="docs/img/logo.png" alt="GFG Extreme" width="56">
 
-<sub>GFG EXTREME 3.6.0 · POWERED BY GSF KEDAVRA · Made for Steam Deck · GPL-3.0-or-later</sub>
+<sub>GFG EXTREME 4.0.0 RC1 · POWERED BY GSF KEDAVRA · Made for Steam Deck · GPL-3.0-or-later</sub>
 
 </div>

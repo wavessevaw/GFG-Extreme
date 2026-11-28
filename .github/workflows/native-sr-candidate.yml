@@ -1,7 +1,7 @@
-name: Package Native SR.5 with Steam Properties
+name: Package GFG Extreme 4.0 RC1
 on:
   push:
-    branches: [experiment/native-sr-5-four]
+    branches: [candidate/4.0.0-rc1]
 permissions:
   contents: read
   actions: read
@@ -11,8 +11,8 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       ENGINE_REPO: wavessevaw/GSF_Kedavra
-      ENGINE_RUN: "46135135430"
-      ENGINE_SHA: 15a9ed27bf6a8e4cb383c2fce1e164c45dd124c7
+      ENGINE_RUN: "46142858799"
+      ENGINE_SHA: e34e6b4e573693b3da53a2bce44016954013e3e5
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -25,8 +25,8 @@ jobs:
           npm run build
           npx playwright-core install --with-deps chromium
           node frontend/harness/smoke.mjs
-          git add dist/index.js
-          git -c user.name=CI -c user.email=ci@localhost commit -m "Rebuild frontend for test package" || git diff --cached --quiet
+          git diff --exit-code -- dist/index.js
+          python3 -m sandbox.run --report "$RUNNER_TEMP/sandbox.md"
       - name: Verify the exact engine build
         run: |
           test "$(gh api repos/$ENGINE_REPO/actions/runs/$ENGINE_RUN --jq .head_sha)" = "$ENGINE_SHA"
@@ -38,29 +38,34 @@ jobs:
         with:
           github-token: ${{ github.token }}
           repository: wavessevaw/GSF_Kedavra
-          run-id: 46135135430
+          run-id: 46142858799
           name: gamescope-runtime
           path: runtime-build
       - uses: actions/download-artifact@v4
         with:
           github-token: ${{ github.token }}
           repository: wavessevaw/GSF_Kedavra
-          run-id: 46135135430
+          run-id: 46142858799
           name: kedavra-deck-bench
           path: bench-build
-      - name: Package verified SR.5
+      - name: Verify installation archive
         run: |
-          test "$(cat runtime-build/VERSION)" = "kedavra-1.9.0-sr.5-${ENGINE_SHA::7}"
-          bash scripts/build_release.sh 4.0.0-sr.5 "$PWD/runtime-build" "$PWD/out" "$PWD/bench-build"
+          test "$(cat runtime-build/VERSION)" = "kedavra-1.9.0-rc.1-${ENGINE_SHA::7}"
+          bash scripts/build_release.sh 4.0.0-rc.1 "$PWD/runtime-build" "$PWD/out" "$PWD/bench-build"
           cd out
           sha256sum -c SHA256SUMS.txt
           unzip -tq *.zip
           cmp <(unzip -p *.zip GFG-Extreme/runtime/bin/gamescope) ../runtime-build/bin/gamescope
           unzip -p *.zip GFG-Extreme/dist/index.js > "$RUNNER_TEMP/packed-frontend.js"
           cmp "$RUNNER_TEMP/packed-frontend.js" ../dist/index.js
-          grep -F SetAppResolutionOverride "$RUNNER_TEMP/packed-frontend.js" >/dev/null
-          grep -F "4-frame Inverse SR" "$RUNNER_TEMP/packed-frontend.js" >/dev/null
+          for shader in ../bench-build/*.spv; do
+            cmp <(unzip -p *.zip "GFG-Extreme/bench/$(basename "$shader")") "$shader"
+          done
+          test "$(unzip -p *.zip GFG-Extreme/package.json | jq -r .version)" = 4.0.0-rc.1
+          cd ..
+          bash scripts/build_release.sh 4.0.0-rc.1 "$PWD/runtime-build" "$RUNNER_TEMP/repeat" "$PWD/bench-build"
+          cmp out/*.zip "$RUNNER_TEMP"/repeat/*.zip
       - uses: actions/upload-artifact@v4
         with:
-          name: GFG-Extreme-Native-SR-5-Four
+          name: GFG-Extreme-4.0.0-RC1
           path: out/

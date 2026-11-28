@@ -1,20 +1,11 @@
-# GFG Extreme 4.0.0-sr.6 — cached four-frame inverse candidate
+# Native Super Resolution · 4.0.0 RC1
 
-Install the inner Decky ZIP. Install the bundled Gamescope from Setup and reboot.
-Super Resolution automatically sets Steam Properties maximum game resolution to 1024x640
-on a 1280x800 display and forces Focus without overwriting the user's saved preference.
-Only 1024x640 → 1280x800 SDR with Focus and no other post effects runs temporal reconstruction.
+Enable **Graphics → Super Resolution → Auto** after installing the bundled Gamescope runtime and rebooting. On the normal Steam library launch path GFG records the signed-in user's original settings, requests 1024 × 640 and checks Steam's internal-display override before calling RunGame. Other launch surfaces receive a best-effort notification. A game can ignore the request or render internally at a different size. Check the submitted surface in Graphics.
 
-SR.5 ran a 25-variable, eight-iteration inverse solve on each displayed phase, starving FG
-on a Deck. SR.6 separates the normal Focus, four-real-frame inverse, and inexpensive
-cache reprojection pipelines. The solver runs once per real anchor, with four PCG
-iterations and a bilinear halo. Its signed luma residual is cached with the real ring slot.
-Generated phases reproject the two real-anchor residuals using the already calculated
-pair selection; no generated frame is an inverse observation. GPU timestamp guard
-suspends temporal processing after a composite exceeds its existing GPU budget.
-Graphics distinguishes active cached reconstruction and GPU-limited spatial fallback.
+Temporal reconstruction requires a fullscreen 1024 × 640 SDR layer at 1280 × 800, Focus, usable real history and a compatible post chain. The runtime banks one 8-bit signed-luma correction per real anchor and reprojects valid corrections using the existing pair selection. Cuts, conflicting observations and GPU budget pressure can invoke spatial fallback. HDR and unrelated display sizes follow their normal paths.
 
-CPU synthetic known-shift comparison on the same five images and two degradation models:
-SR.3 32.47 dB, SR.5 eight steps 37.21 dB, SR.6 four steps + bilinear halo 35.47 dB.
-This evaluates the local solver, NOT cache reprojection, game accuracy or Deck GPU time.
-The 90-Hz/FG frame budget and coverage must be verified on device.
+### Rollback
+
+Turn Auto off in the same Steam account and check that the per-game settings return. Reinstall the SR.6 Cached plugin ZIP, reinstall its matching Gamescope from Setup, then reboot. To return to stock Gamescope use the runtime removal option in Setup. If the frontend was interrupted, load the plugin in the same account with Auto off so it can retry outstanding restorations.
+
+[SR.6 reference build](https://github.com/wavessevaw/GSF_Kedavra/actions/runs/46138074808) · [RC audit and measurements](docs/sr-rc1/README.md)

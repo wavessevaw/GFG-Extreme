@@ -13,7 +13,7 @@ trap 'rm -rf "$work"' EXIT
 git -C "$root" archive --prefix=GFG-Extreme/ HEAD -- \
   main.py plugin.json package.json dist py_modules third_party_licenses \
   LICENSE.md THIRD_PARTY_NOTICES.md ASSET_PROVENANCE.md README.md README.ru.md \
-  docs/img RESOURCE_OPTIMIZER.md TEST-60HZ.md NATIVE-SR.md | tar -x -C "$work"
+  docs/img docs/sr-rc1 RESOURCE_OPTIMIZER.md TEST-60HZ.md NATIVE-SR.md | tar -x -C "$work"
 p="$work/GFG-Extreme"
 mkdir -p "$p/bin"
 git -C "$root" show HEAD:tools/kfg_pacing.py > "$p/bin/kfg_pacing.py"
@@ -28,8 +28,12 @@ if [ -n "$bench" ]; then
   if [ -f "$bench/kfg_posttest" ]; then cp "$bench/kfg_posttest" "$p/bench/"; fi
   chmod 755 "$p"/bench/kfg_*test
 fi
+# Normalize member order and timestamps for reproducible candidate packages.
+export TZ=UTC LC_ALL=C
+epoch=$(git -C "$root" show -s --format=%ct HEAD)
+find "$p" -exec touch -h -d "@$epoch" {} +
 name="GFG-Extreme-v${version//./_}.zip"
 mkdir -p "$out"
-(cd "$work" && zip -qr -X -y "$name" GFG-Extreme)
+(cd "$work" && find GFG-Extreme -print | sort | zip -q -X -y "$name" -@)
 mv "$work/$name" "$out/"
 (cd "$out" && sha256sum "$name" > SHA256SUMS.txt && cat SHA256SUMS.txt)
