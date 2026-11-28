@@ -50,7 +50,11 @@ Kedavra applies Focus and uses four real frames to recover detail. With ×2 or �
 **Why does Graphics show Spatial SR or Bypass?** Check the input and output dimensions in Graphics. Temporal reconstruction requires fullscreen SDR at the supported size, compatible Focus settings, four usable frames and sufficient GPU time. Games can ignore the requested maximum resolution or render internally at a different size.
 
 
-## What’s new in 3.6.0
+The synthetic scene below shows the same instant and field of view at source resolution, with SR.6 Cached, with RC1, and at the native reference resolution. [Motion comparison and measurements](docs/sr-rc1/README.md) · [RC1 Graphics panel](docs/sr-rc1/graphics.png)
+
+![640p source, SR.6, RC1 and native reference](docs/sr-rc1/scene.png)
+
+## Previous release · 3.6.0
 
 - **Cleaner camera reversals.** The generator tracks changes in camera speed across real frames and uses their actual timestamps. In the 1280×800 Courtyard reversal test at ×3, blocks with large errors fell from 4.46% in Courtyard 3 to 3.44% in Courtyard 4. [Scene and measurements](https://github.com/wavessevaw/GFG-Extreme/tree/95398f2f795bbf08b8e8f1533af2e54d2c415e03/docs/courtyard4)
 - **More definition in dark detail.** Kedavra Focus deepens softened stitches, fur and fine dark lettering in SDR. Use **Graphics → Kedavra Focus**, with frame generation on or off. [Images and motion comparisons](https://github.com/wavessevaw/GFG-Extreme/tree/53c40ff8bb422b1671d8dcce1ec0a116beeeb381/docs/focus-dark-detail)
@@ -88,7 +92,7 @@ A closed TDP control loop with feedback that verifies every decision it makes.
 
 ## Installation
 
-1. Download **GFG-Extreme-v4_0_0-rc_1.zip** from the [latest release](https://github.com/wavessevaw/GFG-Extreme/releases/tag/v4.0.0-rc.1).
+1. Download **GFG-Extreme-v4_0_0-rc_1.zip** from the [release candidate](https://github.com/wavessevaw/GFG-Extreme/releases/tag/v4.0.0-rc.1).
 2. In Decky Loader: **Settings → Developer → Install Plugin from ZIP**, pick the file.
 3. Open GFG Extreme. On first installation choose **Install engine**, then **Reboot now**. When updating from an older version, use **Setup → Reinstall Gamescope KEDAVRA** and reboot. The tabs unlock once the matching Kedavra Gamescope runs.
 4. Start a game and choose a mode on **Dash**. Nothing else to set up: no launch options, no Desktop Mode scripts.

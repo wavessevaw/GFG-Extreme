@@ -1,0 +1,236 @@
+{
+  "SR6": {
+    "cut": {
+      "psnr_db": 24.42648,
+      "max_code_delta": 0
+    },
+    "known_motion": {
+      "psnr_db": 29.84004,
+      "max_code_delta": 0
+    },
+    "estimated_motion": {
+      "psnr_db": 29.16354,
+      "max_code_delta": 0
+    },
+    "cache_then_merge_ms_p50_p95_p99": [
+      [
+        14.253478,
+        15.405719,
+        17.237833
+      ],
+      [
+        1.383308,
+        1.423771,
+        1.497431
+      ]
+    ]
+  },
+  "RC1": {
+    "cut": {
+      "psnr_db": 24.42648,
+      "max_code_delta": 0
+    },
+    "known_motion": {
+      "psnr_db": 29.84004,
+      "max_code_delta": 0
+    },
+    "estimated_motion": {
+      "psnr_db": 29.16354,
+      "max_code_delta": 0
+    },
+    "cache_then_merge_ms_p50_p95_p99": [
+      [
+        14.228106,
+        16.264867,
+        17.637267
+      ],
+      [
+        1.445138,
+        1.509131,
+        1.532559
+      ]
+    ]
+  },
+  "A": {
+    "cut": {
+      "psnr_db": 24.42648,
+      "max_code_delta": 0
+    },
+    "known_motion": {
+      "psnr_db": 29.75814,
+      "max_code_delta": 5
+    },
+    "estimated_motion": {
+      "psnr_db": 29.17053,
+      "max_code_delta": 4
+    },
+    "cache_then_merge_ms_p50_p95_p99": [
+      [
+        13.467056,
+        16.35766,
+        18.546486
+      ],
+      [
+        1.591032,
+        1.797577,
+        1.907778
+      ]
+    ]
+  },
+  "B": {
+    "cut": {
+      "psnr_db": 24.42648,
+      "max_code_delta": 0
+    },
+    "known_motion": {
+      "psnr_db": 29.75538,
+      "max_code_delta": 10
+    },
+    "estimated_motion": {
+      "psnr_db": 29.23837,
+      "max_code_delta": 9
+    },
+    "cache_then_merge_ms_p50_p95_p99": [
+      [
+        15.048402,
+        34.699449,
+        38.487733
+      ],
+      [
+        1.472925,
+        5.000285,
+        17.414889
+      ]
+    ]
+  },
+  "C": {
+    "cut": {
+      "psnr_db": 24.42648,
+      "max_code_delta": 0
+    },
+    "known_motion": {
+      "psnr_db": 29.96201,
+      "max_code_delta": 6
+    },
+    "estimated_motion": {
+      "psnr_db": 29.5039,
+      "max_code_delta": 8
+    },
+    "cache_then_merge_ms_p50_p95_p99": [
+      [
+        16.186766,
+        41.628886,
+        48.256711
+      ],
+      [
+        1.594137,
+        2.466008,
+        4.114534
+      ]
+    ]
+  },
+  "D": {
+    "cut": {
+      "psnr_db": 24.42648,
+      "max_code_delta": 0
+    },
+    "known_motion": {
+      "psnr_db": 30.10971,
+      "max_code_delta": 8
+    },
+    "estimated_motion": {
+      "psnr_db": 29.51901,
+      "max_code_delta": 8
+    },
+    "cache_then_merge_ms_p50_p95_p99": [
+      [
+        17.14134,
+        37.466664,
+        41.014204
+      ],
+      [
+        1.621952,
+        9.120146,
+        20.801987
+      ]
+    ]
+  },
+  "E": {
+    "cut": {
+      "psnr_db": 24.42648,
+      "max_code_delta": 0
+    },
+    "known_motion": {
+      "psnr_db": 29.994,
+      "max_code_delta": 10
+    },
+    "estimated_motion": {
+      "psnr_db": 29.48129,
+      "max_code_delta": 10
+    },
+    "cache_then_merge_ms_p50_p95_p99": [
+      [
+        13.945734,
+        43.950353,
+        44.990933
+      ],
+      [
+        1.607478,
+        3.342638,
+        5.036618
+      ]
+    ]
+  },
+  "F": {
+    "cut": {
+      "psnr_db": 24.42648,
+      "max_code_delta": 0
+    },
+    "known_motion": {
+      "psnr_db": 29.90845,
+      "max_code_delta": 12
+    },
+    "estimated_motion": {
+      "psnr_db": 29.46611,
+      "max_code_delta": 14
+    },
+    "cache_then_merge_ms_p50_p95_p99": [
+      [
+        15.61555,
+        37.365357,
+        40.191085
+      ],
+      [
+        1.729118,
+        5.454341,
+        13.593277
+      ]
+    ]
+  },
+  "pair": {
+    "cut": {
+      "psnr_db": 24.42648,
+      "max_code_delta": 0
+    },
+    "known_motion": {
+      "psnr_db": 29.87774,
+      "max_code_delta": 3
+    },
+    "estimated_motion": {
+      "psnr_db": 29.26816,
+      "max_code_delta": 7
+    },
+    "cache_then_merge_ms_p50_p95_p99": [
+      [
+        17.30426,
+        40.956724,
+        45.945194
+      ],
+      [
+        1.484004,
+        3.441713,
+        15.903362
+      ]
+    ]
+  }
+}

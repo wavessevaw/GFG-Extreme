@@ -1,0 +1,534 @@
+{
+  "model": "kfg_sim; injected game/analysis costs, independent of SR shader times",
+  "all_required_pass": true,
+  "runs": [
+    {
+      "scenario": "x3_30to90_stable",
+      "seed": 1,
+      "model_pace": 0.999926,
+      "interval_error_ms": {
+        "max": 11.112445,
+        "p50": 0.000956,
+        "p95": 0.0027693999999999943,
+        "p99": 0.003661639999999992
+      },
+      "checks": true
+    },
+    {
+      "scenario": "x3_30to90_stable",
+      "seed": 2,
+      "model_pace": 0.999944,
+      "interval_error_ms": {
+        "max": 11.110725,
+        "p50": 0.000954,
+        "p95": 0.002789,
+        "p99": 0.0036768600000000005
+      },
+      "checks": true
+    },
+    {
+      "scenario": "x3_30to90_stable",
+      "seed": 3,
+      "model_pace": 0.999963,
+      "interval_error_ms": {
+        "max": 11.112388,
+        "p50": 0.000961,
+        "p95": 0.002783,
+        "p99": 0.0036688700000000025
+      },
+      "checks": true
+    },
+    {
+      "scenario": "x2_45to90_stable",
+      "seed": 1,
+      "model_pace": 0.999907,
+      "interval_error_ms": {
+        "max": 11.113529,
+        "p50": 0.000959,
+        "p95": 0.002784,
+        "p99": 0.003681639999999992
+      },
+      "checks": true
+    },
+    {
+      "scenario": "x2_45to90_stable",
+      "seed": 2,
+      "model_pace": 0.999926,
+      "interval_error_ms": {
+        "max": 11.113195,
+        "p50": 0.000961,
+        "p95": 0.002778,
+        "p99": 0.0036587400000000054
+      },
+      "checks": true
+    },
+    {
+      "scenario": "x2_45to90_stable",
+      "seed": 3,
+      "model_pace": 0.999907,
+      "interval_error_ms": {
+        "max": 11.111616,
+        "p50": 0.000952,
+        "p95": 0.002766,
+        "p99": 0.0036259000000000013
+      },
+      "checks": true
+    },
+    {
+      "scenario": "x2_30to60_stable",
+      "seed": 1,
+      "model_pace": 0.999889,
+      "interval_error_ms": {
+        "max": 16.669084,
+        "p50": 0.000961,
+        "p95": 0.002777,
+        "p99": 0.0036762699999999967
+      },
+      "checks": true
+    },
+    {
+      "scenario": "x2_30to60_stable",
+      "seed": 2,
+      "model_pace": 1.0,
+      "interval_error_ms": {
+        "max": 0.005847,
+        "p50": 0.000959,
+        "p95": 0.002765,
+        "p99": 0.00361125
+      },
+      "checks": true
+    },
+    {
+      "scenario": "x2_30to60_stable",
+      "seed": 3,
+      "model_pace": 0.999916,
+      "interval_error_ms": {
+        "max": 16.667172,
+        "p50": 0.00095,
+        "p95": 0.002758,
+        "p99": 0.003624539999999994
+      },
+      "checks": true
+    },
+    {
+      "scenario": "x2_40to80_stable",
+      "seed": 1,
+      "model_pace": 0.999916,
+      "interval_error_ms": {
+        "max": 12.502417,
+        "p50": 0.000956,
+        "p95": 0.002776,
+        "p99": 0.003671
+      },
+      "checks": true
+    },
+    {
+      "scenario": "x2_40to80_stable",
+      "seed": 2,
+      "model_pace": 0.999916,
+      "interval_error_ms": {
+        "max": 12.500657,
+        "p50": 0.000962,
+        "p95": 0.002779,
+        "p99": 0.003657
+      },
+      "checks": true
+    },
+    {
+      "scenario": "x2_40to80_stable",
+      "seed": 3,
+      "model_pace": 0.999916,
+      "interval_error_ms": {
+        "max": 12.500505,
+        "p50": 0.00095,
+        "p95": 0.0027574000000000014,
+        "p99": 0.0036216800000000004
+      },
+      "checks": true
+    },
+    {
+      "scenario": "x3_30to90_30min",
+      "seed": 1,
+      "model_pace": 0.999957,
+      "interval_error_ms": {
+        "max": 11.112445,
+        "p50": 0.0009575,
+        "p95": 0.002777,
+        "p99": 0.003658
+      },
+      "checks": true
+    },
+    {
+      "scenario": "x2_45to90_30min",
+      "seed": 1,
+      "model_pace": 0.999944,
+      "interval_error_ms": {
+        "max": 11.113529,
+        "p50": 0.000954,
+        "p95": 0.002778,
+        "p99": 0.003657
+      },
+      "checks": true
+    },
+    {
+      "scenario": "x3_game_spikes",
+      "seed": 1,
+      "model_pace": 0.99816,
+      "interval_error_ms": {
+        "max": 33.335915,
+        "p50": 0.000952,
+        "p95": 0.002799,
+        "p99": 0.003721
+      },
+      "checks": false
+    },
+    {
+      "scenario": "x3_game_spikes",
+      "seed": 2,
+      "model_pace": 0.997696,
+      "interval_error_ms": {
+        "max": 33.334641,
+        "p50": 0.00095,
+        "p95": 0.0027633499999999986,
+        "p99": 0.003683
+      },
+      "checks": false
+    },
+    {
+      "scenario": "x3_game_spikes",
+      "seed": 3,
+      "model_pace": 0.998086,
+      "interval_error_ms": {
+        "max": 33.335786,
+        "p50": 0.000956,
+        "p95": 0.002771,
+        "p99": 0.003673
+      },
+      "checks": false
+    },
+    {
+      "scenario": "x3_heavy_analysis",
+      "seed": 1,
+      "model_pace": 0.999926,
+      "interval_error_ms": {
+        "max": 11.112445,
+        "p50": 0.000956,
+        "p95": 0.0027693999999999943,
+        "p99": 0.003661639999999992
+      },
+      "checks": true
+    },
+    {
+      "scenario": "x3_heavy_analysis",
+      "seed": 2,
+      "model_pace": 0.99987,
+      "interval_error_ms": {
+        "max": 11.113196,
+        "p50": 0.000945,
+        "p95": 0.002777,
+        "p99": 0.0036539099999999963
+      },
+      "checks": true
+    },
+    {
+      "scenario": "x3_heavy_analysis",
+      "seed": 3,
+      "model_pace": 0.999926,
+      "interval_error_ms": {
+        "max": 11.112432,
+        "p50": 0.000963,
+        "p95": 0.00278,
+        "p99": 0.0036677599999999947
+      },
+      "checks": true
+    },
+    {
+      "scenario": "x3_scene_cuts",
+      "seed": 1,
+      "model_pace": 0.999926,
+      "interval_error_ms": {
+        "max": 11.112445,
+        "p50": 0.000956,
+        "p95": 0.0027693999999999943,
+        "p99": 0.003661639999999992
+      },
+      "checks": true
+    },
+    {
+      "scenario": "x3_scene_cuts",
+      "seed": 2,
+      "model_pace": 0.999944,
+      "interval_error_ms": {
+        "max": 11.110725,
+        "p50": 0.000954,
+        "p95": 0.002789,
+        "p99": 0.0036768600000000005
+      },
+      "checks": true
+    },
+    {
+      "scenario": "x3_scene_cuts",
+      "seed": 3,
+      "model_pace": 0.999963,
+      "interval_error_ms": {
+        "max": 11.112388,
+        "p50": 0.000961,
+        "p95": 0.002783,
+        "p99": 0.0036688700000000025
+      },
+      "checks": true
+    },
+    {
+      "scenario": "x3_fps_drop",
+      "seed": 1,
+      "model_pace": 0.999929,
+      "interval_error_ms": {
+        "max": 11.111951,
+        "p50": 0.000944,
+        "p95": 0.0027643999999999998,
+        "p99": 0.003637
+      },
+      "checks": true
+    },
+    {
+      "scenario": "x3_fps_drop",
+      "seed": 2,
+      "model_pace": 0.999929,
+      "interval_error_ms": {
+        "max": 11.109913,
+        "p50": 0.000941,
+        "p95": 0.0027442999999999994,
+        "p99": 0.003596619999999999
+      },
+      "checks": true
+    },
+    {
+      "scenario": "x3_fps_drop",
+      "seed": 3,
+      "model_pace": 1.0,
+      "interval_error_ms": {
+        "max": 0.005696,
+        "p50": 0.00096,
+        "p95": 0.0028157499999999997,
+        "p99": 0.0036648499999999964
+      },
+      "checks": true
+    },
+    {
+      "scenario": "toggle_off_on",
+      "seed": 1,
+      "model_pace": 0.999921,
+      "interval_error_ms": {
+        "max": 11.112252,
+        "p50": 0.000933,
+        "p95": 0.002718,
+        "p99": 0.0035073400000000003
+      },
+      "checks": true
+    },
+    {
+      "scenario": "toggle_off_on",
+      "seed": 2,
+      "model_pace": 1.0,
+      "interval_error_ms": {
+        "max": 0.005894,
+        "p50": 0.0009584999999999999,
+        "p95": 0.0027947500000000004,
+        "p99": 0.0036652999999999994
+      },
+      "checks": true
+    },
+    {
+      "scenario": "toggle_off_on",
+      "seed": 3,
+      "model_pace": 1.0,
+      "interval_error_ms": {
+        "max": 0.005923,
+        "p50": 0.000966,
+        "p95": 0.002788,
+        "p99": 0.00367934
+      },
+      "checks": true
+    },
+    {
+      "scenario": "switch_x3_x2",
+      "seed": 1,
+      "model_pace": 0.999864,
+      "interval_error_ms": {
+        "max": 11.113529,
+        "p50": 0.000948,
+        "p95": 0.0027343499999999987,
+        "p99": 0.003677939999999999
+      },
+      "checks": true
+    },
+    {
+      "scenario": "switch_x3_x2",
+      "seed": 2,
+      "model_pace": 1.0,
+      "interval_error_ms": {
+        "max": 0.005894,
+        "p50": 0.000952,
+        "p95": 0.002763,
+        "p99": 0.0036369399999999987
+      },
+      "checks": true
+    },
+    {
+      "scenario": "switch_x3_x2",
+      "seed": 3,
+      "model_pace": 0.999932,
+      "interval_error_ms": {
+        "max": 11.112388,
+        "p50": 0.000971,
+        "p95": 0.002784349999999999,
+        "p99": 0.0036193499999999964
+      },
+      "checks": true
+    },
+    {
+      "scenario": "refresh_90_to_60",
+      "seed": 1,
+      "model_pace": 1.0,
+      "interval_error_ms": {
+        "max": 0.005925,
+        "p50": 0.00094,
+        "p95": 0.0027452500000000003,
+        "p99": 0.0035655499999999976
+      },
+      "checks": true
+    },
+    {
+      "scenario": "refresh_90_to_60",
+      "seed": 2,
+      "model_pace": 0.999916,
+      "interval_error_ms": {
+        "max": 16.667661,
+        "p50": 0.000944,
+        "p95": 0.0027802499999999997,
+        "p99": 0.003729
+      },
+      "checks": true
+    },
+    {
+      "scenario": "refresh_90_to_60",
+      "seed": 3,
+      "model_pace": 1.0,
+      "interval_error_ms": {
+        "max": 0.005696,
+        "p50": 0.000954,
+        "p95": 0.0027802499999999997,
+        "p99": 0.003644899999999998
+      },
+      "checks": true
+    },
+    {
+      "scenario": "insufficient_compute",
+      "seed": 1,
+      "model_pace": 0.999918,
+      "interval_error_ms": {
+        "max": 11.112252,
+        "p50": 0.000933,
+        "p95": 0.002717,
+        "p99": 0.0035096700000000003
+      },
+      "checks": true
+    },
+    {
+      "scenario": "insufficient_compute",
+      "seed": 2,
+      "model_pace": 1.0,
+      "interval_error_ms": {
+        "max": 0.005894,
+        "p50": 0.00096,
+        "p95": 0.002804,
+        "p99": 0.003671
+      },
+      "checks": true
+    },
+    {
+      "scenario": "insufficient_compute",
+      "seed": 3,
+      "model_pace": 1.0,
+      "interval_error_ms": {
+        "max": 0.005923,
+        "p50": 0.000964,
+        "p95": 0.002792599999999999,
+        "p99": 0.003679
+      },
+      "checks": true
+    },
+    {
+      "scenario": "suspend_resume",
+      "seed": 1,
+      "model_pace": 1.0,
+      "interval_error_ms": {
+        "max": 0.005969,
+        "p50": 0.0009475,
+        "p95": 0.0027472499999999997,
+        "p99": 0.003625949999999999
+      },
+      "checks": true
+    },
+    {
+      "scenario": "suspend_resume",
+      "seed": 2,
+      "model_pace": 1.0,
+      "interval_error_ms": {
+        "max": 0.005894,
+        "p50": 0.00094,
+        "p95": 0.0027832999999999994,
+        "p99": 0.00369866
+      },
+      "checks": true
+    },
+    {
+      "scenario": "suspend_resume",
+      "seed": 3,
+      "model_pace": 1.0,
+      "interval_error_ms": {
+        "max": 0.005696,
+        "p50": 0.000948,
+        "p95": 0.0027872999999999995,
+        "p99": 0.003622
+      },
+      "checks": true
+    },
+    {
+      "scenario": "uncapped_40fps_x3_informative",
+      "seed": 1,
+      "model_pace": 1.0,
+      "interval_error_ms": {
+        "max": 0.005814,
+        "p50": 0.000925,
+        "p95": 0.0027525,
+        "p99": 0.0035957000000000007
+      },
+      "checks": false
+    },
+    {
+      "scenario": "uncapped_40fps_x3_informative",
+      "seed": 2,
+      "model_pace": 0.999906,
+      "interval_error_ms": {
+        "max": 11.112105,
+        "p50": 0.000937,
+        "p95": 0.00276325,
+        "p99": 0.003626250000000002
+      },
+      "checks": false
+    },
+    {
+      "scenario": "uncapped_40fps_x3_informative",
+      "seed": 3,
+      "model_pace": 1.0,
+      "interval_error_ms": {
+        "max": 0.005696,
+        "p50": 0.000954,
+        "p95": 0.002743199999999999,
+        "p99": 0.003561040000000001
+      },
+      "checks": false
+    }
+  ]
+}

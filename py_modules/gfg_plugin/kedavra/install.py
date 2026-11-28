@@ -13,6 +13,7 @@ Install never modifies the read-only system image:
     up is fixed by holding the power button and rebooting.
 """
 import json
+import ctypes
 import os
 import shutil
 import subprocess
@@ -217,14 +218,23 @@ class Installer:
         if rc != 0:
             shutil.rmtree(tmp)
             raise RuntimeError("Gamescope KEDAVRA --version failed: " + out.strip()[-400:])
-        # A running KEDAVRA session keeps its open (unlinked) files; the new copy is
-        # used from the next boot.
-        if self.runtime.exists():
-            shutil.rmtree(self.runtime)
-        tmp.rename(self.runtime)
-        rc, out = self.run(["setcap", "cap_sys_nice=eip", str(self.runtime / "bin/gamescope")])
+        rc, out = self.run(["setcap", "cap_sys_nice=eip", str(tmp / "bin/gamescope")])
         if rc != 0:
+            shutil.rmtree(tmp)
             raise RuntimeError("setcap: " + out.strip()[-300:])
+        if self.runtime.exists():
+            # On SteamOS both directories are on the same filesystem. Swap them
+            # atomically so the boot unit always sees a complete runtime.
+            exchange = getattr(ctypes.CDLL(None, use_errno=True), "renameat2", None)
+            if exchange is None:
+                raise RuntimeError("Atomic runtime upgrade is unavailable")
+            at_fdcwd, rename_exchange = -100, 2
+            if exchange(at_fdcwd, os.fsencode(tmp), at_fdcwd, os.fsencode(self.runtime), rename_exchange):
+                err = ctypes.get_errno()
+                raise OSError(err, os.strerror(err), str(self.runtime))
+            shutil.rmtree(tmp)
+        else:
+            tmp.rename(self.runtime)
         self.state.mkdir(parents=True, exist_ok=True)
         for f in ("disabled", "trial", "healthy", "auto_rollback", "ldd_failed"):
             (self.state / f).unlink(missing_ok=True)

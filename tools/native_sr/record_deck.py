@@ -9,6 +9,7 @@ import time
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[2]/"py_modules"))
 from gfg_plugin.host_sensors import HostSensors
+from gfg_plugin.kedavra.hud import Rates, live_for
 
 
 def percentile(values,p):
@@ -28,6 +29,7 @@ def main():
     power_paths=[p for p in Path("/sys/class/hwmon").glob("hwmon*/power1_average")
                  if (p.parent/"name").read_text().strip()=="amdgpu"]
     rows=[]; last_stamp=None
+    rates=Rates()
     with args.out.open("x") as f:
         deadline=time.monotonic()+args.seconds
         while time.monotonic()<deadline:
@@ -38,7 +40,7 @@ def main():
                     last_stamp=st.get("time_ns")
                     try: apu_w=float(power_paths[0].read_text())/1e6 if power_paths else None
                     except (ValueError,OSError): apu_w=None
-                    row=dict(wall_time=time.time(),status=st,sensors=sensors.sample(),apu_reported_w=apu_w)
+                    row=dict(wall_time=time.time(),status=st,hud=live_for(st,rates.update(st)),sensors=sensors.sample(),apu_reported_w=apu_w)
                     rows.append(row)
                     f.write(json.dumps(row)+"\n");f.flush()
             except (FileNotFoundError,PermissionError,json.JSONDecodeError): pass
@@ -50,7 +52,13 @@ def main():
         native_fps=(1000/statistics.mean(durations)) if durations else None,
         native_1pct_low_fps=(1000/statistics.mean(slow)) if slow else None,
         native_p95_ms=percentile(durations,.95),native_p99_ms=percentile(durations,.99),
-        managed_samples=sum(r["status"].get("sr_managed_app")==args.app for r in rows),
+        displayed_fps_median=percentile([r["hud"]["fps"] for r in rows if r["hud"]["fps"] is not None],.5),
+        pace_median=percentile([r["hud"]["pace"] for r in rows if r["hud"]["pace"] is not None],.5),
+        apu_w_median=percentile([r["apu_reported_w"] for r in rows if r["apu_reported_w"] is not None],.5),
+        confirmed_surface_samples=sum((r["status"].get("sr_width"),r["status"].get("sr_height"))==(1024,640)
+                                      for r in rows),
+        active_temporal_status_samples=sum(bool(r["status"].get("sr_inverse_active")) for r in rows),
+        gpu_limited_status_samples=sum(bool(r["status"].get("sr_gpu_limited")) for r in rows),
         sr_samples=sum(bool(r["status"].get("sr_selected")) for r in rows)),indent=2))
 
 if __name__=="__main__":main()

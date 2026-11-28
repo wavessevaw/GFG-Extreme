@@ -1,0 +1,27 @@
+{
+  "unit": "ms",
+  "crop": "128x80 -> 160x100",
+  "scope": "cumulative shader prefixes, llvmpipe Vulkan timestamps",
+  "p50_p95_p99": {
+    "registered": [
+      10.99062,
+      31.35076,
+      32.36089
+    ],
+    "spatial_prior": [
+      12.45278,
+      39.55912,
+      41.54724
+    ],
+    "normal_equation": [
+      16.63032,
+      39.61948,
+      46.13891
+    ],
+    "complete": [
+      183.4388,
+      213.67877,
+      232.9373
+    ]
+  }
+}

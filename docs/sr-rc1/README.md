@@ -40,7 +40,8 @@ The earlier complete 1024 × 640 → 1280 × 800 software run measured 16 non-wa
 * Audited ring overwrite, post changes, game/session resets, render-target dimensions and per-application ownership. The runtime now invalidates and releases SR-only images on lease changes. Source images remain the only inverse observations. No new display buffering or synchronization pass was introduced.
 * The Steam frontend now requires a writable account journal before altering settings. It checks account identity around asynchronous operations, restores the two Steam properties independently, preserves manual changes, and retries interrupted restoration. Inactive SR with no owned value leaves a normal launch alone.
 * The fixed-size controller no longer reads stale learned heights. It releases its request if the display ceases to be 1280 × 800. Focus is applied to the effective profile; the saved CAS/DLS/Focus values remain available after SR is disabled.
-* Regression coverage includes the scheduler, motion and warp, source changes, Focus, HUD, resource optimizer, Autopilot, Governor, installer, migration, rollback and uninstall. The engine workflow builds Gamescope, validates SPIR-V and runs Vulkan tests and the runtime compatibility check. The local plugin suite passed 239 tests and 39 sandbox scenarios. Playwright exercised ordinary Off launch, property readback before managed launch, manual edits, and persisted-journal recovery.
+* Regression coverage includes the scheduler, motion and warp, source changes, Focus, HUD, resource optimizer, Autopilot, Governor, installer, migration, rollback and uninstall. The engine workflow builds Gamescope, validates SPIR-V and runs Vulkan tests and the runtime compatibility check. The local plugin suite passed 240 tests and 39 sandbox scenarios. Playwright exercised ordinary Off launch, property readback before managed launch, manual edits, and persisted-journal recovery.
+* Runtime upgrades validate the staged executable and its permissions before atomically exchanging the old and new runtime directories. If staging or promotion fails, the prior installation remains available. The regression test injects a staging failure during an upgrade.
 * The packaging job checks the pinned engine commit and successful jobs, the unpacked executable, every packaged shader, the built frontend, plugin version and SHA-256. It builds twice and compares the ZIP bytes.
 
 [Verified engine workflow](https://github.com/wavessevaw/GSF_Kedavra/actions/runs/46142858799) · [SR.6 rollback](https://github.com/wavessevaw/GSF_Kedavra/actions/runs/46138074808)
@@ -52,6 +53,43 @@ Check out the RC engine, build with `make -C kedavra all` and obtain the referen
 ```sh
 python tools/native_sr/compare_cached_solver.py /path/to/GSF_Kedavra /tmp/sr6.comp /tmp/sr-matrix
 python tools/native_sr/time_full_cache.py /path/to/GSF_Kedavra /tmp/sr-matrix /tmp/sr-full
+```
+
+## Final paired regression and cost measurements
+
+The reproducible replay adds six game-like sequences with a courtyard camera reversal, fine moving lines, independent objects under a HUD, occlusion, a scene cut and a static view. It renders the same source sequence at FG Off, ×2 and ×3. RC1 matched SR.6 byte for byte in 108 real and 108 generated output frames. These are 5:4 test crops. The 10 fps comparison clip slows down the phases for inspection. The [frame results](motion.json), [matched image](scene.png), [motion clip](motion.mp4), [solver matrix](matrix.json) and [scheduler model](scheduler.json) are included. All 44 required scheduler scenarios passed. Model PACE and interval errors describe simulated presentations.
+
+The full-size ABBA replay retained eight timestamp pairs per implementation on Mesa llvmpipe. These are software Vulkan dispatch times in milliseconds. Percentiles near the tail are exploratory at this sample count.
+
+| Full-size stage | Implementation | Median | P95 | P99 |
+|---|---|---:|---:|---:|
+| Source detail-cache generation | SR.6 | 7459.5 | 12425.4 | 13369.2 |
+| Source detail-cache generation | RC1 | 10971.9 | 11641.0 | 11745.6 |
+| Real-frame merge | SR.6 | 83.4 | 196.6 | 207.7 |
+| Real-frame merge | RC1 | 129.8 | 171.8 | 179.4 |
+
+RC1 had a higher median on both dispatches in this run. Timing varied across blocks. The measured benefit suitable for the candidate is the smaller cache with matching reconstruction. Time savings and energy savings require a paired Deck run. [All full-size observations](full.json)
+
+The separate crop profiler records cumulative shader prefixes for registration, spatial prior, normal-equation construction and the solver. Differences between independent prefix timings cannot reliably price individual instructions on RDNA 2. The motion replay also timestamps FG analysis, warp, Focus and merge by phase. Register pressure, occupancy, measured bandwidth, compositor scanout and input-to-display latency remain hardware measurements. [Cumulative dispatch timings](prefix.json)
+
+To reproduce the paired moving-image comparison after the solver experiment above, run the following from GFG with both compiled matrix directories and FFmpeg available.
+
+```sh
+engine=/path/to/GSF_Kedavra
+clips=/tmp/sr-clips
+mkdir -p "$clips" /tmp/sr-report
+cc -O2 -I"$engine/kedavra/engine" tools/native_sr/cached_motion.c "$engine/kedavra/engine/kfg_vk.c" -lvulkan -lm -o /tmp/cached-motion
+for scene in h_courtyard_reversal h_lines_slow objects_hud occlusion scene_cut static; do
+  for multiplier in 1 2 3; do
+    for variant in SR6 RC1; do
+      r8=0
+      if [ "$variant" = RC1 ]; then r8=1; fi
+      prefix="$clips/$scene-$multiplier-$variant"
+      /tmp/cached-motion "/tmp/sr-matrix/$variant" "$scene" "$multiplier" "$r8" "$prefix" > "$prefix.csv" || exit 1
+    done
+  done
+done
+python tools/native_sr/summarize_cached_motion.py "$clips" /tmp/sr-report
 ```
 
 ## Remaining device validation

@@ -112,6 +112,19 @@ class InstallerTest(unittest.TestCase):
             self.inst.install()
         self.assertFalse(self.sys.enabled)
 
+    def test_upgrade_preserves_previous_runtime_on_staging_failure(self):
+        self.inst.install()
+        (self.inst.bundle / "VERSION").write_text("candidate\n")
+        original_run = self.inst.run
+        self.inst.run = lambda argv, **kw: (1, "denied") if argv[0] == "setcap" else original_run(argv, **kw)
+        with self.assertRaisesRegex(RuntimeError, "setcap"):
+            self.inst.install()
+        self.assertEqual(self.inst.installed_version(), "kedavra-test")
+        self.inst.run = original_run
+        self.inst.install()
+        self.assertEqual(self.inst.installed_version(), "candidate")
+        self.assertFalse((self.inst.var / "runtime.new").exists())
+
     def test_uninstall(self):
         self.inst.install()
         self.sys.mounted = True
