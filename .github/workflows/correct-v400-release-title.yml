@@ -1,0 +1,42 @@
+name: Correct 4.0.0 release title
+on:
+  push:
+    branches: [maintenance/v4.0.0-release-title]
+permissions:
+  contents: write
+jobs:
+  edit-title:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Edit existing release metadata only
+        run: |
+          set -euo pipefail
+          gh release view v4.0.0 --json name,body,tagName,isDraft,isPrerelease,assets > before.json
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          r = json.loads(Path("before.json").read_text())
+          assert r["tagName"] == "v4.0.0" and not r["isDraft"] and not r["isPrerelease"]
+          body = r["body"]
+          old = "# GFG Extreme 4.0.0 — We're Not Done Playing."
+          new = "# We're Not Done Playing."
+          first, sep, rest = body.partition("\n")
+          assert first in (old, new), first
+          Path("notes.md").write_text(new + sep + rest)
+          PY
+          gh release edit v4.0.0 --title "GFG 4.0.0 Super Resolution" --notes-file notes.md
+          gh release view v4.0.0 --json name,body,tagName,isDraft,isPrerelease,assets > after.json
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          a = json.loads(Path("before.json").read_text())
+          b = json.loads(Path("after.json").read_text())
+          assert b["name"] == "GFG 4.0.0 Super Resolution"
+          assert b["body"].rstrip() == Path("notes.md").read_text().rstrip()
+          for k in ("tagName", "isDraft", "isPrerelease", "assets"):
+              assert a[k] == b[k], k
+          print(b["name"])
+          PY
