@@ -1,0 +1,45 @@
+name: Append 4.0.0 benchmark instructions
+on:
+  push:
+    branches: [maintenance/v4.0.0-benchmark-notes]
+permissions:
+  contents: write
+jobs:
+  edit-notes:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Append instructions to existing release only
+        run: |
+          set -euo pipefail
+          gh release view v4.0.0 --json name,body,tagName,isDraft,isPrerelease,assets > before.json
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          r = json.loads(Path("before.json").read_text())
+          assert r["name"] == "GFG 4.0.0 Super Resolution"
+          assert not r["isDraft"] and not r["isPrerelease"]
+          body = r["body"]
+          extra = Path(".github/release-notes/v4.0.0-benchmark.md").read_text().strip()
+          assert body.startswith("# We're Not Done Playing.")
+          if extra not in body:
+              assert "## Re-run the Benchmark After Updating" not in body
+              body = body.rstrip() + "\n\n" + extra + "\n"
+          Path("notes.md").write_text(body)
+          PY
+          gh release edit v4.0.0 --notes-file notes.md
+          gh release view v4.0.0 --json name,body,tagName,isDraft,isPrerelease,assets > after.json
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          a = json.loads(Path("before.json").read_text())
+          b = json.loads(Path("after.json").read_text())
+          assert b["body"].rstrip() == Path("notes.md").read_text().rstrip()
+          assert b["body"].startswith(a["body"].rstrip())
+          for k in ("name", "tagName", "isDraft", "isPrerelease", "assets"):
+              assert a[k] == b[k], k
+          print("Release notes updated; title and assets unchanged")
+          PY
