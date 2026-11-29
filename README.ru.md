@@ -4,15 +4,16 @@
 
 <img src="docs/img/logo.png" alt="GFG Extreme" width="144">
 
-# GFG EXTREME 3.6.0
+# GFG EXTREME 4.0.0
 
-**MOST POWERFUL DECKY PLUGIN EVER.**
+**Мы ещё поиграем.**
 
-Compositor-Native Frame Generation · Intelligent APU Control · Gamescope Integration
+640p → 800p Super Resolution · Compositor-Native Frame Generation · Intelligent APU Control · Gamescope Integration
 
-[**Скачать последнюю**](https://github.com/wavessevaw/GFG-Extreme/releases/tag/v3.6.0) · [Установка](#установка) · [Kedavra](#02--gsf-kedavra) · [Autopilot](#04--gfg-autopilot) · [Режимы](#06--performance-modes) · [HUD](#08--observability)
+[**Скачать 4.0.0 ZIP**](https://github.com/wavessevaw/GFG-Extreme/releases/download/v4.0.0/GFG-Extreme-v4_0_0.zip) · [Описание релиза](https://github.com/wavessevaw/GFG-Extreme/releases/tag/v4.0.0) · [Super Resolution](#super-resolution) · [Установка](#установка) · [Kedavra](#02--gsf-kedavra) · [Autopilot](#04--gfg-autopilot) · [Режимы](#06--performance-modes) · [HUD](#08--observability)
 
-[![Release](https://img.shields.io/badge/release-3.6.0-fb0d00?style=flat-square)](https://github.com/wavessevaw/GFG-Extreme/releases/tag/v3.6.0)
+[![Release](https://img.shields.io/badge/release-4.0.0-fb0d00?style=flat-square)](https://github.com/wavessevaw/GFG-Extreme/releases/tag/v4.0.0)
+[![Super Resolution](https://img.shields.io/badge/Super%20Resolution-640p%20%E2%86%92%20800p-fb0d00?style=flat-square)](#super-resolution)
 [![Downloads](https://img.shields.io/github/downloads/wavessevaw/GFG-Extreme/total?style=flat-square&color=20242e)](https://github.com/wavessevaw/GFG-Extreme/releases)
 [![Steam Deck](https://img.shields.io/badge/Steam%20Deck-OLED%20%7C%20LCD-20242e?style=flat-square)](#установка)
 [![Decky](https://img.shields.io/badge/Decky%20Loader-plugin-20242e?style=flat-square)](https://github.com/SteamDeckHomebrew/decky-loader)
@@ -28,9 +29,10 @@ Compositor-Native Frame Generation · Intelligent APU Control · Gamescope Integ
 
 <table>
 <tr>
-<td width="33%" align="center"><b>GSF KEDAVRA</b><br><sub>Своя генерация кадров внутри Gamescope. Auto, ×2, ×3, ×3.75, Custom. SDR и HDR.</sub></td>
-<td width="33%" align="center"><b>AUTOPILOT</b><br><sub>Измерить, закрепить, охранять, адаптировать. Минимальный TDP, который держит FPS.</sub></td>
-<td width="33%" align="center"><b>ОДИН ZIP</b><br><sub>Ставится из Decky. Сам ставит свой Gamescope и сам откатывается.</sub></td>
+<td width="25%" align="center"><b>SUPER RESOLUTION</b><br><sub>1024×640 → 1280×800. Три стадии реконструкции. Автоматическое управление разрешением.</sub></td>
+<td width="25%" align="center"><b>GSF KEDAVRA</b><br><sub>Своя генерация кадров внутри Gamescope. Auto, ×2, ×3, ×3.75, Custom. SDR и HDR.</sub></td>
+<td width="25%" align="center"><b>AUTOPILOT</b><br><sub>Измерить, закрепить, охранять, адаптировать. Минимальный TDP, который держит FPS.</sub></td>
+<td width="25%" align="center"><b>ОДИН ZIP</b><br><sub>Ставится из Decky. Сам ставит свой Gamescope и сам откатывается.</sub></td>
 </tr>
 </table>
 
@@ -38,7 +40,27 @@ Compositor-Native Frame Generation · Intelligent APU Control · Gamescope Integ
 
 ---
 
-## Что нового в 3.6.0
+## Что нового в 4.0.0
+
+GFG Extreme получил собственную технологию Super Resolution. Вместо универсального масштабатора мы сосредоточились на одном переходе: **1024×640 → 1280×800**, нативное разрешение экрана Steam Deck.
+
+| Разрешение | Пикселей в кадре | Относительное количество |
+|---|---:|---:|
+| Нативное 1280×800 | 1 024 000 | 100% |
+| Исходное 1024×640 | 655 360 | 64% |
+| Реконструкция 1280×800 | 1 024 000 | 100% |
+
+Запрашиваемое количество пикселей рендеринга сокращается на **36%**, что создаёт резерв для самой игры. Реальный выигрыш в производительности и энергопотреблении зависит от нагрузки и стоимости реконструкции.
+
+- **Специализированная реконструкция.** Фиксированная геометрия 5:4, три последовательные стадии, один вычислительный проход Vulkan.
+- **Автоматическая работа.** Управление разрешением через Steam и восстановление прежних настроек.
+- **Единый конвейер.** Super Resolution работает вместе с генерацией кадров GSF Kedavra и управлением питанием GFG, без дополнительной истории кадров для SR.
+
+[Как работает Super Resolution](#super-resolution) · [Полное описание релиза](https://github.com/wavessevaw/GFG-Extreme/releases/tag/v4.0.0)
+
+SHA256 (GFG-Extreme-v4_0_0.zip) — `71b49a543ff01480a19426883b1687327a3b4ab88795ae2b165aed0bae17fa95`. [Файл контрольных сумм](https://github.com/wavessevaw/GFG-Extreme/releases/download/v4.0.0/SHA256SUMS.txt).
+
+## Предыдущий релиз · 3.6.0
 
 - При развороте камеры движок учитывает изменения скорости и реальные интервалы между кадрами. Это уменьшает квадратные искажения при нестабильном исходном FPS.
 - Kedavra Focus в SDR подчёркивает мягкие тёмные штрихи, швы и пряди. Работает при включённой и выключенной генерации. [Сравнительные изображения и видео](https://github.com/wavessevaw/GFG-Extreme/tree/53c40ff8bb422b1671d8dcce1ec0a116beeeb381/docs/focus-dark-detail)
@@ -92,10 +114,10 @@ Lossless Scaling и сторонние слои генерации не нужн
 
 ## Установка
 
-1. Скачайте **GFG-Extreme-v3_6_0.zip** со страницы [актуального релиза](https://github.com/wavessevaw/GFG-Extreme/releases/tag/v3.6.0).
+1. Скачайте [**GFG-Extreme-v4_0_0.zip**](https://github.com/wavessevaw/GFG-Extreme/releases/download/v4.0.0/GFG-Extreme-v4_0_0.zip) со страницы [актуального релиза](https://github.com/wavessevaw/GFG-Extreme/releases/tag/v4.0.0).
 2. В Decky Loader: **Settings → Developer → Install Plugin from ZIP**, выберите файл.
 3. Откройте GFG Extreme. При первой установке выберите **Install engine**, затем **Reboot now**. При обновлении со старой версии выполните **Setup → Reinstall Gamescope KEDAVRA** и перезагрузку. Вкладки откроются после запуска соответствующего Gamescope Kedavra.
-4. Запустите игру и выберите режим на вкладке **Dash**. Больше ничего настраивать не нужно: ни параметров запуска, ни скриптов в Desktop Mode.
+4. Выберите режим на вкладке **Dash**. Для Super Resolution включите **Graphics → Super Resolution → Auto** перед запуском игры из библиотеки Steam. Ручная настройка разрешения, параметры запуска и скрипты Desktop Mode не нужны.
 
 Переход с 2.x: настройки переносятся с резервной копией.
 
@@ -150,7 +172,7 @@ GSF Kedavra — собственный графический движок GFG E
 
 С 3.3.1 (GSF Kedavra 1.4.3) поворот камеры идёт единой картинкой: движение камеры описывается проективным преобразованием плоскости (точным движением картинки при повороте), и каждый сгенерированный кадр показывает камеру, повёрнутую ровно на свою долю угла, и поворот идёт цельно и плавно по всему экрану. Тест движка, поворот до 10° за кадр: 25,35 → 27,56 дБ, ошибка от кадра к кадру 8,70 → 5,18.
 
-GFG Extreme 3.6.0 включает [GSF Kedavra 1.8.0](https://github.com/wavessevaw/GSF_Kedavra/releases/tag/v1.8.0). При 60 Гц и включённой генерации все режимы целятся в 30 исходных FPS, включая Battery и работу с доком.
+GFG Extreme 4.0.0 включает проверенную сборку [GSF Kedavra 1.9.0-sr.8.1](https://github.com/wavessevaw/GSF_Kedavra/tree/a2b8bee6fcd190dc0346015cc9ae3662c56f1755). При 60 Гц и включённой генерации все режимы целятся в 30 исходных FPS, включая Battery и работу с доком.
 
 **Processing pipeline**
 
@@ -183,6 +205,9 @@ GFG Extreme 3.6.0 включает [GSF Kedavra 1.8.0](https://github.com/wavess
           │              ↓                │
           │   Post Filters (after FG)     │
           │              ↓                │
+          │  Super Resolution (optional)  │
+          │     1024×640 → 1280×800       │
+          │              ↓                │
           │  Frame Composition + HUD      │
           │                               │
           └──────────────┬────────────────┘
@@ -204,6 +229,7 @@ GFG Extreme 3.6.0 включает [GSF Kedavra 1.8.0](https://github.com/wavess
 | Processing | GPU Compute Shaders |
 | Motion Estimation | Multi-resolution, bidirectional, with temporal seeding |
 | Frame Reconstruction | Motion-compensated interpolation |
+| Super Resolution | Three-stage single-frame spatial reconstruction, fixed 5:4 SDR |
 | Multipliers | Auto / ×2 / ×3 / ×3.75 / Custom base FPS (fractional, up to ×4) |
 | Automatic Mode | Base FPS chosen from the game's measured frame rate |
 | Source FPS Control | Kedavra base FPS cap inside Gamescope (Steam's limiter is not used) |
@@ -375,6 +401,7 @@ GFG Extreme и Kedavra используют специализированные
 | | Thermal protection |
 | GPU generation diagnostics | Operating-point history per game |
 | Post filters & HUD layer | Filter, HUD and profile settings |
+| Spatial Super Resolution | Automatic game resolution management and restoration |
 
 Kedavra является владельцем FPS limiter и механизмов кадровой генерации.
 
@@ -434,6 +461,56 @@ GFG Extreme намеренно сдерживает игры начиная с 8
 ## 07 / IMAGE PROCESSING
 
 ### A UNIFIED VISUAL PIPELINE.
+
+### Super Resolution
+
+**Пространственная реконструкция фиксированного разрешения, встроенная в Gamescope.**
+
+Super Resolution восстанавливает поддерживаемый SDR-кадр 1024×640 до 1280×800. Алгоритм намеренно специализирован под геометрию 5:4 экрана Steam Deck. Фиксированный коэффициент позволяет использовать предвычисленные сепарабельные операторы и блочную обработку на GPU.
+
+```
+              GAME FRAME · 1024×640
+                        │
+              Real / generated frame
+                        │
+             ┌──────────▼──────────┐
+             │  SUPER RESOLUTION   │
+             │                     │
+             │  01  Geometry +     │
+             │      adaptive seed  │
+             │           ↓         │
+             │  02  Source-guided  │
+             │      reconstruction │
+             │           ↓         │
+             │  03  Fine structure │
+             │      refinement     │
+             └──────────┬──────────┘
+                        │
+              OUTPUT · 1280×800
+                        │
+                Composite + HUD
+```
+
+Каждая стадия работает с результатом предыдущей. Первая восстанавливает базовую геометрию и добавляет ограниченное детерминированное возмущение, зависящее от содержимого кадра. Вторая использует локальное направление структуры и исходный кадр для перераспределения деталей и уточнения границ. Третья анализирует полученные соседние пиксели на сетке 800p и уточняет тонкие структуры с контролем соответствия исходному кадру.
+
+| Компонент | Реализация |
+|---|---|
+| Вход / выход | 1024×640 → 1280×800 |
+| Масштаб | 1,25× по каждой оси |
+| Архитектура | Три стадии пространственной реконструкции одного кадра (SR.8.1) |
+| Начальное возмущение | Адаптивное, до 3,5% нормализованного диапазона |
+| Вычисления GPU | Один проход; блоки 16×16 → 20×20 |
+| Промежуточные данные | Общая память рабочей группы; без промежуточных глобальных текстур |
+| Выход | Одна текстура 800p для штатной композиции |
+| История кадров | Дополнительная история для SR не требуется |
+| Совместимость | Поддерживаемый полноэкранный SDR; иначе упрощённый режим или обход |
+| Включение | Graphics → Super Resolution → Auto |
+
+**Как использовать:** обновите комплектный Gamescope в Setup, перезагрузите Deck, включите Auto и запустите игру из Steam. GFG автоматически запросит нужное разрешение. При выключении Auto восстанавливаются прежние настройки разрешения Steam.
+
+Во время работы каскада отдельный проход Kedavra Focus отключается во избежание повторной обработки. Сохранённая настройка Focus не изменяется. Генерация кадров и управление питанием продолжают работать штатно.
+
+**Ограничения.** Алгоритм может достраивать правдоподобные детали, но не гарантирует точное восстановление отсутствующей в источнике информации. Возможны усиление алиасинга и визуальные артефакты. Игра может проигнорировать запрос разрешения; HDR и несовместимые входы обходят специализированный каскад. Время GPU и экономия энергии не подтверждены для всех игр. Сообщения об ошибках принимаются через [GitHub Issues](https://github.com/wavessevaw/GFG-Extreme/issues/new/choose) и [Telegram](https://t.me/gfg_extreme).
 
 GFG Extreme сохраняет систему графических фильтров, перенесённую внутрь Gamescope. vkBasalt больше не нужен.
 
@@ -599,7 +676,7 @@ GFG Extreme 3 использует собственное ядро кадров�
 * Platform: Steam Deck / SteamOS
 * License: GPL-3.0-or-later, с соблюдением лицензий используемых компонентов
 
-README описывает официальный релиз GFG Extreme 3.6.0 с GSF Kedavra 1.8.0.
+README описывает официальный релиз GFG Extreme 4.0.0 с GSF Kedavra 1.9.0-sr.8.1. [Исходники релиза](https://github.com/wavessevaw/GFG-Extreme/tree/v4.0.0) · [Тесты движка](https://github.com/wavessevaw/GSF_Kedavra/actions/runs/46273991011).
 
 ---
 
@@ -607,6 +684,6 @@ README описывает официальный релиз GFG Extreme 3.6.0 с
 
 <img src="docs/img/logo.png" alt="GFG Extreme" width="56">
 
-<sub>GFG EXTREME 3.6.0 · POWERED BY GSF KEDAVRA · Сделано для Steam Deck · GPL-3.0-or-later</sub>
+<sub>GFG EXTREME 4.0.0 · POWERED BY GSF KEDAVRA · Сделано для Steam Deck · GPL-3.0-or-later</sub>
 
 </div>

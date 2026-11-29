@@ -4,15 +4,16 @@
 
 <img src="docs/img/logo.png" alt="GFG Extreme" width="144">
 
-# GFG EXTREME 3.6.0
+# GFG EXTREME 4.0.0
 
-**MOST POWERFUL DECKY PLUGIN EVER.**
+**We're Not Done Playing.**
 
-Compositor-Native Frame Generation · Intelligent APU Control · Gamescope Integration
+640p → 800p Super Resolution · Compositor-Native Frame Generation · Intelligent APU Control · Gamescope Integration
 
-[**Download latest**](https://github.com/wavessevaw/GFG-Extreme/releases/tag/v3.6.0) · [Install](#installation) · [Kedavra](#02--gsf-kedavra) · [Autopilot](#04--gfg-autopilot) · [Modes](#06--performance-modes) · [HUD](#08--observability)
+[**Download 4.0.0 ZIP**](https://github.com/wavessevaw/GFG-Extreme/releases/download/v4.0.0/GFG-Extreme-v4_0_0.zip) · [Release notes](https://github.com/wavessevaw/GFG-Extreme/releases/tag/v4.0.0) · [Super Resolution](#super-resolution) · [Install](#installation) · [Kedavra](#02--gsf-kedavra) · [Autopilot](#04--gfg-autopilot) · [Modes](#06--performance-modes) · [HUD](#08--observability)
 
-[![Release](https://img.shields.io/badge/release-3.6.0-fb0d00?style=flat-square)](https://github.com/wavessevaw/GFG-Extreme/releases/tag/v3.6.0)
+[![Release](https://img.shields.io/badge/release-4.0.0-fb0d00?style=flat-square)](https://github.com/wavessevaw/GFG-Extreme/releases/tag/v4.0.0)
+[![Super Resolution](https://img.shields.io/badge/Super%20Resolution-640p%20%E2%86%92%20800p-fb0d00?style=flat-square)](#super-resolution)
 [![Downloads](https://img.shields.io/github/downloads/wavessevaw/GFG-Extreme/total?style=flat-square&color=20242e)](https://github.com/wavessevaw/GFG-Extreme/releases)
 [![Steam Deck](https://img.shields.io/badge/Steam%20Deck-OLED%20%7C%20LCD-20242e?style=flat-square)](#installation)
 [![Decky](https://img.shields.io/badge/Decky%20Loader-plugin-20242e?style=flat-square)](https://github.com/SteamDeckHomebrew/decky-loader)
@@ -28,9 +29,10 @@ Compositor-Native Frame Generation · Intelligent APU Control · Gamescope Integ
 
 <table>
 <tr>
-<td width="33%" align="center"><b>GSF KEDAVRA</b><br><sub>Own frame generation inside Gamescope. Auto, ×2, ×3, ×3.75, Custom. SDR and HDR.</sub></td>
-<td width="33%" align="center"><b>AUTOPILOT</b><br><sub>Measure, lock, guard, adapt. The lowest TDP that holds the frame rate.</sub></td>
-<td width="33%" align="center"><b>ONE ZIP</b><br><sub>Installed from Decky. Installs its own Gamescope, rolls back by itself.</sub></td>
+<td width="25%" align="center"><b>SUPER RESOLUTION</b><br><sub>1024×640 → 1280×800. Three-stage spatial reconstruction. Automatic resolution control.</sub></td>
+<td width="25%" align="center"><b>GSF KEDAVRA</b><br><sub>Own frame generation inside Gamescope. Auto, ×2, ×3, ×3.75, Custom. SDR and HDR.</sub></td>
+<td width="25%" align="center"><b>AUTOPILOT</b><br><sub>Measure, lock, guard, adapt. The lowest TDP that holds the frame rate.</sub></td>
+<td width="25%" align="center"><b>ONE ZIP</b><br><sub>Installed from Decky. Installs its own Gamescope, rolls back by itself.</sub></td>
 </tr>
 </table>
 
@@ -38,7 +40,27 @@ Compositor-Native Frame Generation · Intelligent APU Control · Gamescope Integ
 
 ---
 
-## What’s new in 3.6.0
+## What's new in 4.0.0
+
+GFG Extreme now includes a dedicated Super Resolution pipeline. Instead of building a general-purpose upscaler, we focused on a single transition: **1024×640 → 1280×800**, the Steam Deck's native display resolution.
+
+| Rendering resolution | Pixels per frame | Relative pixel count |
+|---|---:|---:|
+| Native 1280×800 | 1,024,000 | 100% |
+| GFG source 1024×640 | 655,360 | 64% |
+| Reconstructed output 1280×800 | 1,024,000 | 100% |
+
+This reduces the requested rendering pixel count by **36%**, creating room for the game itself. Actual performance and energy savings depend on the workload and the cost of reconstruction.
+
+- **Specialised reconstruction.** Fixed 5:4 geometry, three sequential stages, one Vulkan compute dispatch.
+- **Automatic operation.** Steam resolution override and restoration of the previous resolution settings.
+- **Integrated pipeline.** Super Resolution works alongside GSF Kedavra frame generation and GFG power management, without an extra SR frame history.
+
+[How Super Resolution works](#super-resolution) · [Full release notes](https://github.com/wavessevaw/GFG-Extreme/releases/tag/v4.0.0)
+
+SHA256 (GFG-Extreme-v4_0_0.zip) — `71b49a543ff01480a19426883b1687327a3b4ab88795ae2b165aed0bae17fa95`. [Checksum file](https://github.com/wavessevaw/GFG-Extreme/releases/download/v4.0.0/SHA256SUMS.txt).
+
+## Previous release · 3.6.0
 
 - **Cleaner camera reversals.** The generator tracks changes in camera speed across real frames and uses their actual timestamps. In the 1280×800 Courtyard reversal test at ×3, blocks with large errors fell from 4.46% in Courtyard 3 to 3.44% in Courtyard 4. [Scene and measurements](https://github.com/wavessevaw/GFG-Extreme/tree/95398f2f795bbf08b8e8f1533af2e54d2c415e03/docs/courtyard4)
 - **More definition in dark detail.** Kedavra Focus deepens softened stitches, fur and fine dark lettering in SDR. Use **Graphics → Kedavra Focus**, with frame generation on or off. [Images and motion comparisons](https://github.com/wavessevaw/GFG-Extreme/tree/53c40ff8bb422b1671d8dcce1ec0a116beeeb381/docs/focus-dark-detail)
@@ -92,10 +114,10 @@ A closed TDP control loop with feedback that verifies every decision it makes.
 
 ## Installation
 
-1. Download **GFG-Extreme-v3_6_0.zip** from the [latest release](https://github.com/wavessevaw/GFG-Extreme/releases/tag/v3.6.0).
+1. Download [**GFG-Extreme-v4_0_0.zip**](https://github.com/wavessevaw/GFG-Extreme/releases/download/v4.0.0/GFG-Extreme-v4_0_0.zip) from the [latest release](https://github.com/wavessevaw/GFG-Extreme/releases/tag/v4.0.0).
 2. In Decky Loader: **Settings → Developer → Install Plugin from ZIP**, pick the file.
 3. Open GFG Extreme. On first installation choose **Install engine**, then **Reboot now**. When updating from an older version, use **Setup → Reinstall Gamescope KEDAVRA** and reboot. The tabs unlock once the matching Kedavra Gamescope runs.
-4. Start a game and choose a mode on **Dash**. Nothing else to set up: no launch options, no Desktop Mode scripts.
+4. Choose a performance mode on **Dash**. To use Super Resolution, enable **Graphics → Super Resolution → Auto** before launching the game from the Steam library. No manual resolution override, launch options or Desktop Mode scripts are required.
 
 Coming from 2.x: settings move over with a backup.
 
@@ -144,7 +166,7 @@ It captures the original frames, estimates motion at several resolutions, recons
 
 Since 3.2 (GSF Kedavra 1.4, "Silk") the presentation moves in eighths of a refresh: after a late game frame the picture briefly runs a little faster instead of skipping a frame, and when the next frame is late it slows down smoothly instead of stopping. Same latency, same GPU work.
 
-GFG Extreme 3.6.0 bundles [GSF Kedavra 1.8.0](https://github.com/wavessevaw/GSF_Kedavra/releases/tag/v1.8.0). At fixed 60 Hz with generation enabled, the native target is 30 FPS across performance modes. Battery and docked sessions follow the same policy.
+GFG Extreme 4.0.0 bundles the validated [GSF Kedavra 1.9.0-sr.8.1 runtime](https://github.com/wavessevaw/GSF_Kedavra/tree/a2b8bee6fcd190dc0346015cc9ae3662c56f1755). At fixed 60 Hz with generation enabled, the native target is 30 FPS across performance modes. Battery and docked sessions follow the same policy.
 
 **Processing pipeline**
 
@@ -177,6 +199,9 @@ GFG Extreme 3.6.0 bundles [GSF Kedavra 1.8.0](https://github.com/wavessevaw/GSF_
           │              ↓                │
           │   Post Filters (after FG)     │
           │              ↓                │
+          │  Super Resolution (optional)  │
+          │     1024×640 → 1280×800       │
+          │              ↓                │
           │  Frame Composition + HUD      │
           │                               │
           └──────────────┬────────────────┘
@@ -198,6 +223,7 @@ Motion is analysed once per real frame, in its own GPU submission after the comp
 | Processing | GPU Compute Shaders |
 | Motion Estimation | Multi-resolution, bidirectional, with temporal seeding |
 | Frame Reconstruction | Motion-compensated interpolation |
+| Super Resolution | Three-stage single-frame spatial reconstruction, fixed 5:4 SDR |
 | Multipliers | Auto / ×2 / ×3 / ×3.75 / Custom base FPS (fractional, up to ×4) |
 | Automatic Mode | Base FPS chosen from the game's measured frame rate |
 | Source FPS Control | Kedavra base FPS cap inside Gamescope (Steam's limiter is not used) |
@@ -369,6 +395,7 @@ Their responsibilities are split at the system level.
 | | Thermal protection |
 | GPU generation diagnostics | Operating-point history per game |
 | Post filters & HUD layer | Filter, HUD and profile settings |
+| Spatial Super Resolution | Automatic game resolution management and restoration |
 
 Kedavra owns the FPS limiter and the frame generation itself.
 
@@ -428,6 +455,56 @@ In handheld mode, GFG caps automatic power control at 15 W; docked operation can
 ## 07 / IMAGE PROCESSING
 
 ### A UNIFIED VISUAL PIPELINE.
+
+### Super Resolution
+
+**Fixed-resolution spatial reconstruction, integrated into Gamescope.**
+
+Super Resolution reconstructs an eligible SDR frame at 1024×640 to 1280×800. It is intentionally specialised for the Steam Deck's 5:4 scaling geometry. The fixed ratio allows precomputed separable coefficients and an aligned tiled compute pipeline.
+
+```
+              GAME FRAME · 1024×640
+                        │
+              Real / generated frame
+                        │
+             ┌──────────▼──────────┐
+             │  SUPER RESOLUTION   │
+             │                     │
+             │  01  Geometry +     │
+             │      adaptive seed  │
+             │           ↓         │
+             │  02  Source-guided  │
+             │      reconstruction │
+             │           ↓         │
+             │  03  Fine structure │
+             │      refinement     │
+             └──────────┬──────────┘
+                        │
+              OUTPUT · 1280×800
+                        │
+                Composite + HUD
+```
+
+Each stage operates on the result of the preceding stage. The first builds the base geometry and injects a bounded, deterministic, content-dependent perturbation. The second uses local direction and the original source to reorganise the candidate detail and refine edges. The third analyses the resulting 800p pixel neighbourhood to refine thin structures, with a source-consistency constraint.
+
+| Component | Implementation |
+|---|---|
+| Input / output | 1024×640 → 1280×800 |
+| Scale | 1.25× per axis |
+| Architecture | Three-stage single-frame spatial cascade (SR.8.1) |
+| Initial perturbation | Adaptive, up to 3.5% of the normalised signal range |
+| GPU execution | One tiled compute dispatch; 16×16 source → 20×20 output |
+| Intermediate storage | Workgroup shared memory; no intermediate global images |
+| Output | One 800p image for the normal compositor |
+| Frame history | No additional SR frame history |
+| Compatibility | Supported fullscreen SDR; spatial fallback or bypass otherwise |
+| Activation | Graphics → Super Resolution → Auto |
+
+**How to use it:** update the bundled Gamescope from Setup, reboot, enable Auto and launch the game from Steam. GFG requests the supported resolution automatically. Turning Auto off restores the previous Steam resolution settings.
+
+Standalone Kedavra Focus is suppressed when the cascade is active, avoiding a duplicate sharpening pass. The saved preference is preserved. Frame generation and power control keep their normal behaviour.
+
+**Limitations.** The reconstruction can infer plausible detail, not uniquely recover information absent from the source. It may accentuate aliasing or produce visual artifacts. Games may ignore the requested resolution; HDR and unsupported inputs bypass the dedicated cascade. GPU time and power savings have not been established across all games. Please report issues through [GitHub Issues](https://github.com/wavessevaw/GFG-Extreme/issues/new/choose) or [Telegram](https://t.me/gfg_extreme).
 
 GFG Extreme keeps its graphics filters, now moved inside Gamescope. No vkBasalt needed.
 
@@ -593,7 +670,7 @@ Targets and real benchmarks of the 3.0.0 build (×3.75 and HDR included) are pub
 * Platform: Steam Deck / SteamOS
 * License: GPL-3.0-or-later, respecting the licences of the components used
 
-This README describes the official GFG Extreme 3.6.0 release with GSF Kedavra 1.8.0.
+This README describes the official GFG Extreme 4.0.0 release with GSF Kedavra 1.9.0-sr.8.1. [Exact release source](https://github.com/wavessevaw/GFG-Extreme/tree/v4.0.0) · [Engine CI](https://github.com/wavessevaw/GSF_Kedavra/actions/runs/46273991011).
 
 ---
 
@@ -601,6 +678,6 @@ This README describes the official GFG Extreme 3.6.0 release with GSF Kedavra 1.
 
 <img src="docs/img/logo.png" alt="GFG Extreme" width="56">
 
-<sub>GFG EXTREME 3.6.0 · POWERED BY GSF KEDAVRA · Made for Steam Deck · GPL-3.0-or-later</sub>
+<sub>GFG EXTREME 4.0.0 · POWERED BY GSF KEDAVRA · Made for Steam Deck · GPL-3.0-or-later</sub>
 
 </div>
