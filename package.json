@@ -1,7 +1,7 @@
 {
   "name": "gfg-extreme-plugin",
-  "version": "4.0.0",
-  "description": "GFG Extreme 4.0.0: frame generation on its own engine (GSF Kedavra in Gamescope), Autopilot, TDP Governor, Power Split and GPU clock ceiling for Steam Deck",
+  "version": "4.0.1-pre.1",
+  "description": "GFG Extreme 4.0.1-pre.1 experimental phase-FIR prior on the SR.8.1 cascade. Not a replacement for 4.0.0.",
   "type": "module",
   "scripts": {
     "build": "node frontend/build.mjs",
