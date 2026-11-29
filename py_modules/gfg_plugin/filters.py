@@ -42,7 +42,7 @@ DEFAULT_SHARPNESS = 0.4
 DEFAULT_DENOISE = 0.17
 
 OFF: Dict[str, Any] = {"effects": [], "sharpen": "none", "sharpness": DEFAULT_SHARPNESS,
-                       "denoise": DEFAULT_DENOISE, "aa": "none", "focus": False}
+                       "denoise": DEFAULT_DENOISE, "aa": "none", "focus": False, "relight": False}
 
 PRESETS: Tuple[Tuple[str, str, Dict[str, Any]], ...] = (
     ("off", "Off", {}),
@@ -77,7 +77,8 @@ def normalize(raw: Any) -> Dict[str, Any]:
     sharpen = raw.get("sharpen") if raw.get("sharpen") in SHARPEN else "none"
     aa = raw.get("aa") if raw.get("aa") in AA else "none"
     return {"effects": effects, "sharpen": sharpen, "sharpness": _unit(raw.get("sharpness"), DEFAULT_SHARPNESS),
-            "denoise": _unit(raw.get("denoise"), DEFAULT_DENOISE), "aa": aa, "focus": raw.get("focus") is True}
+            "denoise": _unit(raw.get("denoise"), DEFAULT_DENOISE), "aa": aa, "focus": raw.get("focus") is True,
+            "relight": raw.get("relight") is True}
 
 
 def preset(preset_id: str) -> Dict[str, Any]:
@@ -103,7 +104,7 @@ def preset_of(cfg: Dict[str, Any]) -> str:
 
 def is_active(cfg: Dict[str, Any]) -> bool:
     cfg = normalize(cfg)
-    return cfg["focus"] or bool(cfg["effects"]) or cfg["sharpen"] != "none" or cfg["aa"] != "none"
+    return cfg["focus"] or cfg["relight"] or bool(cfg["effects"]) or cfg["sharpen"] != "none" or cfg["aa"] != "none"
 
 
 def for_sr(cfg: Dict[str, Any], enabled: bool) -> Dict[str, Any]:
@@ -116,6 +117,8 @@ def to_post(cfg: Dict[str, Any]) -> str:
     any order here: kfg_post_parse only sets bits."""
     cfg = normalize(cfg)
     parts = list(cfg["effects"])
+    if cfg["relight"]:
+        parts.append("relight")
     if cfg["focus"]:
         parts.append("detail=1")
     elif cfg["sharpen"] == "cas":
@@ -137,6 +140,8 @@ def summary(cfg: Dict[str, Any]) -> str:
         parts.append(f"{cfg['sharpen'].upper()} {round(cfg['sharpness'] * 100)}%")
     if cfg["aa"] != "none":
         parts.append(cfg["aa"].upper())
+    if cfg["relight"]:
+        parts.append("Kedavra Relight")
     return " · ".join(parts) if parts else "Off"
 
 

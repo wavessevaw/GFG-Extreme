@@ -427,6 +427,7 @@ function lookSummary(f, names) {
   if (f.aa && f.aa !== "none") parts.push(f.aa.toUpperCase());
   if (f.focus) parts.push("Kedavra Focus");
   else if (f.sharpen && f.sharpen !== "none") parts.push(f.sharpen.toUpperCase() + " " + Math.round((f.sharpness || 0) * 100) + "%");
+  if (f.relight) parts.push("Kedavra Relight");
   return parts.length ? parts.join(" + ") : "No effect";
 }
 function Graphics({ s, set, cat }) {
@@ -478,10 +479,17 @@ function Graphics({ s, set, cat }) {
     ),
     h(
       Card,
+      { title: "KEDAVRA RELIGHT" },
+      h(Row, { k: "Kedavra Relight", first: true }, h(Tog, { on: !!f.relight, onChange: (v) => put({ relight: v }) })),
+      h("div", { className: "sub" }, !f.relight ? "Off. Adaptive lighting on the SDR image. Not a contrast filter." : hdr ? "On, but this game is HDR: Relight stays off until an HDR path exists." : "On. One grade pass. Grooves, shading and bright texture. HUD strokes are eased off."),
+      h("div", { className: "note" }, "Experimental, default off. Frame generation, Focus, Super Resolution and the other filters stay as they are. Turn it off to bypass it completely.")
+    ),
+    h(
+      Card,
       { title: "LOOK" },
       h("div", { className: "fgrid" }, presets.map((p) => h(
         Focusable,
-        { key: p.id, className: "ftile" + (active === p.id ? " on" : ""), onClick: () => set(() => rpc.setProfile(scope, { filters: { ...p.filters, focus: !!savedFilters.focus } })) },
+        { key: p.id, className: "ftile" + (active === p.id ? " on" : ""), onClick: () => set(() => rpc.setProfile(scope, { filters: { ...p.filters, focus: !!savedFilters.focus, relight: !!savedFilters.relight } })) },
         h("div", { className: "sw", style: { background: SWATCH[p.id] || SWATCH.off } }, p.id === "off" ? h("i", { className: "slash" }) : null),
         h("div", { className: "fl" }, p.name)
       ))),
