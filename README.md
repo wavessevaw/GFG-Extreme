@@ -38,29 +38,6 @@ Compositor-Native Frame Generation · Intelligent APU Control · Gamescope Integ
 
 ---
 
-## Previous release · 3.6.0
-
-- **Cleaner camera reversals.** The generator tracks changes in camera speed across real frames and uses their actual timestamps. In the 1280×800 Courtyard reversal test at ×3, blocks with large errors fell from 4.46% in Courtyard 3 to 3.44% in Courtyard 4. [Scene and measurements](https://github.com/wavessevaw/GFG-Extreme/tree/95398f2f795bbf08b8e8f1533af2e54d2c415e03/docs/courtyard4)
-- **More definition in dark detail.** Kedavra Focus deepens softened stitches, fur and fine dark lettering in SDR. Use **Graphics → Kedavra Focus**, with frame generation on or off. [Images and motion comparisons](https://github.com/wavessevaw/GFG-Extreme/tree/53c40ff8bb422b1671d8dcce1ec0a116beeeb381/docs/focus-dark-detail)
-- **Steadier HUD and pacing.** The engine protects stationary HUD strokes on every SDR pair. At 90 Hz the scheduler checks the source cadence before advancing a ready real frame after a hitch. Automatic 30→60 ×2 continues to work at 60 Hz.
-- **Fix. Colour filters follow your profile.** Vibrance, Levels Plus and other selected colour effects stay active in Quality, Balanced, Battery and Autopilot. The GFG overlay yields to the Steam interface.
-
-### Results and examples
-
-| Test | Baseline | Result |
-| --- | --- | --- |
-| Camera reversal with uneven source timing, ×3 at 1280×800 | Courtyard 3: 4.46% of 4×4 blocks with large errors | Courtyard 4: 3.44% |
-| Soft dark stroke at four angles and 16 subpixel positions | Courtyard 4 Focus | 14–17% more stroke-to-background contrast. Width at half depth decreased by 0.14–0.18 px |
-| Frame-to-frame error change, ×3 Courtyard crop | Previous Focus: 18.44 on a 0–255 scale | New Focus: 18.66 |
-
-Comparisons use software Vulkan. Steam Deck GPU time and latency for this release remain unmeasured.
-
-![Soft input, previous Focus and new Focus on eyes, fur, stitching and text](https://raw.githubusercontent.com/wavessevaw/GFG-Extreme/v3.6.0/docs/focus-dark-detail/examples.png)
-
-[Alternate the two versions in place](https://github.com/wavessevaw/GFG-Extreme/blob/v3.6.0/docs/focus-dark-detail/same-position.webp) · [Watch the motion comparison](https://github.com/wavessevaw/GFG-Extreme/blob/v3.6.0/docs/focus-dark-detail/courtyard.mp4)
-
-SHA256 (GFG-Extreme-v3_6_0.zip) — `79befa0041f8ffcf23861aba2ffcf4cc037801df3d9e03a2453d628af607e290`.
-
 ## FRAME GENERATION HAS MOVED INTO THE COMPOSITOR.
 
 ### A FUNDAMENTAL SHIFT IN STEAM DECK PERFORMANCE.
@@ -197,6 +174,10 @@ GFG Extreme 4.0.0 bundles [GSF Kedavra 1.9.0-sr.8.1](https://github.com/wavessev
 
 Motion is analysed once per real frame, in its own GPU submission after the composite. On every display refresh the scheduler decides what to show: a real frame, a generated one or, if the data is not ready, a repeat. Only then is the in-between frame it needs reconstructed.
 
+**Cleaner camera reversals.** The generator tracks changes in camera speed across real frames and uses their actual timestamps. In the 1280×800 Courtyard reversal test at ×3, blocks with large errors fell from 4.46% in Courtyard 3 to 3.44% in Courtyard 4. [Scene and measurements](https://github.com/wavessevaw/GFG-Extreme/tree/95398f2f795bbf08b8e8f1533af2e54d2c415e03/docs/courtyard4)
+
+The comparison uses software Vulkan, not Steam Deck hardware.
+
 **Engine capabilities**
 
 | Component | Implementation |
@@ -274,6 +255,8 @@ The scheduler accounts for:
 * changes of the source frame rate;
 * scene cuts (frames are never blended across a cut);
 * recovery after long gaps in the frame stream.
+
+The engine protects stationary HUD strokes on every SDR pair. At 90 Hz the scheduler checks the source cadence before advancing a ready real frame after a hitch. Automatic 30→60 ×2 remains supported at 60 Hz.
 
 **GPU execution & synchronization**
 
@@ -453,13 +436,32 @@ Film Grain · Vignette · Chromatic Aberration · Deband · Noir · Sepia · Mon
 
 Presets: Sharp · Vivid · HDR Look · Cinema · Noir · Retro · Smooth.
 
-**Kedavra Focus (introduced in GSF Kedavra 1.6.0; retained in 1.8.0).** An optional, fixed-strength smart sharpening pass, enabled with one switch in Graphics. It works with the Vivid look and other colour effects in every performance mode, including Battery and Autopilot. While Focus is enabled it takes the sharpening slot instead of CAS/DLS; the previous CAS/DLS settings are preserved for when Focus is switched off. Focus processes SDR frames only and is bypassed for HDR.
+Vibrance, Levels Plus and other selected colour effects stay active in Quality, Balanced, Battery and Autopilot.
 
 The order of passes is fixed: colour and tone → sharpening → antialiasing → finish (vignette, grain, chromatic aberration).
 
 Filters work on encoded pixel values (sRGB), as in ReShade and vkBasalt. There is no double sRGB decode.
 
 **HDR.** Frame generation supports HDR games (HDR10 PQ and scRGB). Colour filters are SDR art effects and are not applied to HDR frames. On HDR10, sharpening, antialiasing and finish effects still apply; scRGB frames are shown unfiltered. HDR Look is an SDR filter with an "HDR" style, not an HDR output mode.
+
+### Kedavra Focus
+
+An optional, fixed-strength smart sharpening pass, enabled with one switch in Graphics. It works with the Vivid look and other colour effects in every performance mode, including Battery and Autopilot. While Focus is enabled it takes the sharpening slot instead of CAS/DLS; the previous CAS/DLS settings are preserved for when Focus is switched off. Focus processes SDR frames only and is bypassed for HDR.
+
+Kedavra Focus deepens softened stitches, fur and fine dark lettering in SDR. Use **Graphics → Kedavra Focus**, with frame generation on or off.
+
+![Soft input, previous Focus and new Focus on eyes, fur, stitching and text](https://raw.githubusercontent.com/wavessevaw/GFG-Extreme/v3.6.0/docs/focus-dark-detail/examples.png)
+
+[Alternate the two versions in place](https://github.com/wavessevaw/GFG-Extreme/blob/v3.6.0/docs/focus-dark-detail/same-position.webp) · [Watch the motion comparison](https://github.com/wavessevaw/GFG-Extreme/blob/v3.6.0/docs/focus-dark-detail/courtyard.mp4) · [Images and motion comparisons](https://github.com/wavessevaw/GFG-Extreme/tree/53c40ff8bb422b1671d8dcce1ec0a116beeeb381/docs/focus-dark-detail)
+
+**Results and examples**
+
+| Test | Baseline | Result |
+| --- | --- | --- |
+| Soft dark stroke at four angles and 16 subpixel positions | Courtyard 4 Focus | 14–17% more stroke-to-background contrast. Width at half depth decreased by 0.14–0.18 px |
+| Frame-to-frame error change, ×3 Courtyard crop | Previous Focus: 18.44 on a 0–255 scale | New Focus: 18.66 |
+
+These Focus comparisons use software Vulkan. Steam Deck GPU time and latency were not measured in these tests.
 
 ### Super Resolution
 
@@ -519,7 +521,7 @@ Standalone Kedavra Focus is suppressed when the cascade is active, avoiding a du
 
 <p align="center"><img src="docs/img/hud-rings-gfg3.png" alt="In-game HUD: minimal and standard" width="700"></p>
 
-GFG Extreme's unified telemetry covers original rendering, generation, frame presentation and hardware.
+GFG Extreme's unified telemetry covers original rendering, generation, frame presentation and hardware. The GFG overlay yields to the Steam interface.
 
 | Metric | Description |
 |---|---|
