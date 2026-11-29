@@ -1,0 +1,54 @@
+name: Add 4.0.0 quick start
+on:
+  push:
+    branches: [maintenance/v4.0.0-how-to-start]
+permissions:
+  contents: write
+jobs:
+  edit-notes:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Insert quick start without changing release assets
+        run: |
+          set -euo pipefail
+          gh release view v4.0.0 --json name,body,tagName,isDraft,isPrerelease,assets > before.json
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          r = json.loads(Path("before.json").read_text())
+          assert r["name"] == "GFG 4.0.0 Super Resolution"
+          assert not r["isDraft"] and not r["isPrerelease"]
+          body = r["body"]
+          anchor = "## Compatibility and Known Limitations"
+          section = """## How to Start
+
+          1. Install the GFG Extreme 4.0.0 ZIP through Decky Loader.
+          2. Install or reinstall the bundled Gamescope engine in GFG Setup, then reboot your Steam Deck.
+          3. Open **Graphics → Super Resolution** and enable **Auto**.
+          4. Launch your game from the Steam library.
+
+          That's it. GFG automatically manages the game resolution and image reconstruction. No manual resolution changes or additional launch options are required.
+
+          """
+          import textwrap
+          section = textwrap.dedent(section)
+          if "## How to Start" not in body:
+              assert body.count(anchor) == 1
+              body = body.replace(anchor, section + anchor)
+          Path("notes.md").write_text(body)
+          PY
+          gh release edit v4.0.0 --notes-file notes.md
+          gh release view v4.0.0 --json name,body,tagName,isDraft,isPrerelease,assets > after.json
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          a = json.loads(Path("before.json").read_text())
+          b = json.loads(Path("after.json").read_text())
+          assert b["body"].rstrip() == Path("notes.md").read_text().rstrip()
+          for k in ("name", "tagName", "isDraft", "isPrerelease", "assets"):
+              assert a[k] == b[k], k
+          print("Quick start added; title and assets unchanged")
+          PY
