@@ -6,14 +6,13 @@
 
 # GFG EXTREME 4.0.0
 
-**Мы ещё поиграем.**
+**MOST POWERFUL DECKY PLUGIN EVER.**
 
-640p → 800p Super Resolution · Compositor-Native Frame Generation · Intelligent APU Control · Gamescope Integration
+Compositor-Native Frame Generation · Intelligent APU Control · Gamescope Integration · Super Resolution
 
-[**Скачать 4.0.0 ZIP**](https://github.com/wavessevaw/GFG-Extreme/releases/download/v4.0.0/GFG-Extreme-v4_0_0.zip) · [Описание релиза](https://github.com/wavessevaw/GFG-Extreme/releases/tag/v4.0.0) · [Super Resolution](#super-resolution) · [Установка](#установка) · [Kedavra](#02--gsf-kedavra) · [Autopilot](#04--gfg-autopilot) · [Режимы](#06--performance-modes) · [HUD](#08--observability)
+[**Скачать последнюю**](https://github.com/wavessevaw/GFG-Extreme/releases/tag/v4.0.0) · [Установка](#установка) · [Kedavra](#02--gsf-kedavra) · [Super Resolution](#super-resolution) · [Autopilot](#04--gfg-autopilot) · [Режимы](#06--performance-modes) · [HUD](#08--observability)
 
 [![Release](https://img.shields.io/badge/release-4.0.0-fb0d00?style=flat-square)](https://github.com/wavessevaw/GFG-Extreme/releases/tag/v4.0.0)
-[![Super Resolution](https://img.shields.io/badge/Super%20Resolution-640p%20%E2%86%92%20800p-fb0d00?style=flat-square)](#super-resolution)
 [![Downloads](https://img.shields.io/github/downloads/wavessevaw/GFG-Extreme/total?style=flat-square&color=20242e)](https://github.com/wavessevaw/GFG-Extreme/releases)
 [![Steam Deck](https://img.shields.io/badge/Steam%20Deck-OLED%20%7C%20LCD-20242e?style=flat-square)](#установка)
 [![Decky](https://img.shields.io/badge/Decky%20Loader-plugin-20242e?style=flat-square)](https://github.com/SteamDeckHomebrew/decky-loader)
@@ -29,36 +28,15 @@
 
 <table>
 <tr>
-<td width="25%" align="center"><b>SUPER RESOLUTION</b><br><sub>1024×640 → 1280×800. Три стадии реконструкции. Автоматическое управление разрешением.</sub></td>
-<td width="25%" align="center"><b>GSF KEDAVRA</b><br><sub>Своя генерация кадров внутри Gamescope. Auto, ×2, ×3, ×3.75, Custom. SDR и HDR.</sub></td>
-<td width="25%" align="center"><b>AUTOPILOT</b><br><sub>Измерить, закрепить, охранять, адаптировать. Минимальный TDP, который держит FPS.</sub></td>
-<td width="25%" align="center"><b>ОДИН ZIP</b><br><sub>Ставится из Decky. Сам ставит свой Gamescope и сам откатывается.</sub></td>
+<td width="33%" align="center"><b>GSF KEDAVRA</b><br><sub>Своя генерация кадров внутри Gamescope. Auto, ×2, ×3, ×3.75, Custom. SDR и HDR.</sub></td>
+<td width="33%" align="center"><b>AUTOPILOT</b><br><sub>Измерить, закрепить, охранять, адаптировать. Минимальный TDP, который держит FPS.</sub></td>
+<td width="33%" align="center"><b>ОДИН ZIP</b><br><sub>Ставится из Decky. Сам ставит свой Gamescope и сам откатывается.</sub></td>
 </tr>
 </table>
 
 </div>
 
 ---
-
-## Что нового в 4.0.0
-
-GFG Extreme получил собственную технологию Super Resolution. Вместо универсального масштабатора мы сосредоточились на одном переходе: **1024×640 → 1280×800**, нативное разрешение экрана Steam Deck.
-
-| Разрешение | Пикселей в кадре | Относительное количество |
-|---|---:|---:|
-| Нативное 1280×800 | 1 024 000 | 100% |
-| Исходное 1024×640 | 655 360 | 64% |
-| Реконструкция 1280×800 | 1 024 000 | 100% |
-
-Запрашиваемое количество пикселей рендеринга сокращается на **36%**, что создаёт резерв для самой игры. Реальный выигрыш в производительности и энергопотреблении зависит от нагрузки и стоимости реконструкции.
-
-- **Специализированная реконструкция.** Фиксированная геометрия 5:4, три последовательные стадии, один вычислительный проход Vulkan.
-- **Автоматическая работа.** Управление разрешением через Steam и восстановление прежних настроек.
-- **Единый конвейер.** Super Resolution работает вместе с генерацией кадров GSF Kedavra и управлением питанием GFG, без дополнительной истории кадров для SR.
-
-[Как работает Super Resolution](#super-resolution) · [Полное описание релиза](https://github.com/wavessevaw/GFG-Extreme/releases/tag/v4.0.0)
-
-SHA256 (GFG-Extreme-v4_0_0.zip) — `71b49a543ff01480a19426883b1687327a3b4ab88795ae2b165aed0bae17fa95`. [Файл контрольных сумм](https://github.com/wavessevaw/GFG-Extreme/releases/download/v4.0.0/SHA256SUMS.txt).
 
 ## Предыдущий релиз · 3.6.0
 
@@ -114,10 +92,14 @@ Lossless Scaling и сторонние слои генерации не нужн
 
 ## Установка
 
-1. Скачайте [**GFG-Extreme-v4_0_0.zip**](https://github.com/wavessevaw/GFG-Extreme/releases/download/v4.0.0/GFG-Extreme-v4_0_0.zip) со страницы [актуального релиза](https://github.com/wavessevaw/GFG-Extreme/releases/tag/v4.0.0).
+1. Скачайте **GFG-Extreme-v4_0_0.zip** со страницы [актуального релиза](https://github.com/wavessevaw/GFG-Extreme/releases/tag/v4.0.0).
 2. В Decky Loader: **Settings → Developer → Install Plugin from ZIP**, выберите файл.
 3. Откройте GFG Extreme. При первой установке выберите **Install engine**, затем **Reboot now**. При обновлении со старой версии выполните **Setup → Reinstall Gamescope KEDAVRA** и перезагрузку. Вкладки откроются после запуска соответствующего Gamescope Kedavra.
-4. Выберите режим на вкладке **Dash**. Для Super Resolution включите **Graphics → Super Resolution → Auto** перед запуском игры из библиотеки Steam. Ручная настройка разрешения, параметры запуска и скрипты Desktop Mode не нужны.
+4. Запустите игру и выберите режим на вкладке **Dash**. Больше ничего настраивать не нужно: ни параметров запуска, ни скриптов в Desktop Mode.
+
+Для Super Resolution включите **Graphics → Super Resolution → Auto** перед запуском игры из библиотеки Steam.
+
+SHA256 (GFG-Extreme-v4_0_0.zip) — `71b49a543ff01480a19426883b1687327a3b4ab88795ae2b165aed0bae17fa95`.
 
 Переход с 2.x: настройки переносятся с резервной копией.
 
@@ -172,7 +154,7 @@ GSF Kedavra — собственный графический движок GFG E
 
 С 3.3.1 (GSF Kedavra 1.4.3) поворот камеры идёт единой картинкой: движение камеры описывается проективным преобразованием плоскости (точным движением картинки при повороте), и каждый сгенерированный кадр показывает камеру, повёрнутую ровно на свою долю угла, и поворот идёт цельно и плавно по всему экрану. Тест движка, поворот до 10° за кадр: 25,35 → 27,56 дБ, ошибка от кадра к кадру 8,70 → 5,18.
 
-GFG Extreme 4.0.0 включает проверенную сборку [GSF Kedavra 1.9.0-sr.8.1](https://github.com/wavessevaw/GSF_Kedavra/tree/a2b8bee6fcd190dc0346015cc9ae3662c56f1755). При 60 Гц и включённой генерации все режимы целятся в 30 исходных FPS, включая Battery и работу с доком.
+GFG Extreme 4.0.0 включает [GSF Kedavra 1.9.0-sr.8.1](https://github.com/wavessevaw/GSF_Kedavra/tree/a2b8bee6fcd190dc0346015cc9ae3662c56f1755). При 60 Гц и включённой генерации все режимы целятся в 30 исходных FPS, включая Battery и работу с доком.
 
 **Processing pipeline**
 
@@ -205,7 +187,7 @@ GFG Extreme 4.0.0 включает проверенную сборку [GSF Keda
           │              ↓                │
           │   Post Filters (after FG)     │
           │              ↓                │
-          │  Super Resolution (optional)  │
+          │ Super Resolution (optional)   │
           │     1024×640 → 1280×800       │
           │              ↓                │
           │  Frame Composition + HUD      │
@@ -462,11 +444,34 @@ GFG Extreme намеренно сдерживает игры начиная с 8
 
 ### A UNIFIED VISUAL PIPELINE.
 
+GFG Extreme сохраняет систему графических фильтров, перенесённую внутрь Gamescope. vkBasalt больше не нужен.
+
+Фильтры применяются после генерации к кадру, который выводится на экран. Анализ движения никогда не видит отфильтрованные пиксели, поэтому зерно и резкость не создают ложного движения. Настоящие и сгенерированные кадры получают одинаковую обработку, а HUD и оверлеи Steam остаются без фильтров.
+
+**Color & Tone**
+HDR Look · Vibrance · Colourfulness · Curves · Technicolor · Technicolor 2 · DPX · Levels Plus
+
+**Sharpness & Anti-Aliasing**
+CAS · DLS · Clarity · FXAA · SMAA
+
+**Creative Processing**
+Film Grain · Vignette · Chromatic Aberration · Deband · Noir · Sepia · Monochrome · Bleach Bypass · Cartoon · Nostalgia
+
+Пресеты: Sharp · Vivid · HDR Look · Cinema · Noir · Retro · Smooth.
+
+**Kedavra Focus (появился в GSF Kedavra 1.6.0; сохранён в 1.8.0).** Дополнительная интеллектуальная резкость с фиксированной интенсивностью и одним переключателем во вкладке Graphics. Работает с Vivid и другими цветовыми эффектами во всех режимах производительности, включая Battery и Autopilot. При включении Focus используется вместо CAS/DLS, а прежние настройки CAS/DLS сохраняются и возвращаются после отключения Focus. Обрабатывает только SDR, в HDR отключается.
+
+Порядок графических проходов фиксирован: цвет и тон → резкость → сглаживание → финальные эффекты (виньетка, зерно, хроматическая аберрация).
+
+Фильтры работают с закодированными значениями пикселей (sRGB), как в ReShade и vkBasalt. Двойного sRGB-декодирования нет.
+
+**HDR.** HDR-игры (HDR10 PQ и scRGB) поддерживаются генерацией кадров. Цветовые фильтры — художественные SDR-эффекты и к HDR-кадрам не применяются. На HDR10 работают резкость, сглаживание и финальные эффекты, на scRGB фильтры не применяются. HDR Look — это SDR-фильтр «под HDR», а не режим HDR-вывода.
+
 ### Super Resolution
 
 **Пространственная реконструкция фиксированного разрешения, встроенная в Gamescope.**
 
-Super Resolution восстанавливает поддерживаемый SDR-кадр 1024×640 до 1280×800. Алгоритм намеренно специализирован под геометрию 5:4 экрана Steam Deck. Фиксированный коэффициент позволяет использовать предвычисленные сепарабельные операторы и блочную обработку на GPU.
+Super Resolution восстанавливает поддерживаемый SDR-кадр 1024×640 до 1280×800. Алгоритм намеренно специализирован под геометрию 5:4 экрана Steam Deck. Фиксированный коэффициент позволяет использовать предвычисленные сепарабельные операторы и блочную обработку на GPU. При 1024×640 количество выходных пикселей игры на 36% меньше, чем при нативных 1280×800; реальный выигрыш в производительности и энергопотреблении зависит от нагрузки.
 
 ```
               GAME FRAME · 1024×640
@@ -511,29 +516,6 @@ Super Resolution восстанавливает поддерживаемый SDR
 Во время работы каскада отдельный проход Kedavra Focus отключается во избежание повторной обработки. Сохранённая настройка Focus не изменяется. Генерация кадров и управление питанием продолжают работать штатно.
 
 **Ограничения.** Алгоритм может достраивать правдоподобные детали, но не гарантирует точное восстановление отсутствующей в источнике информации. Возможны усиление алиасинга и визуальные артефакты. Игра может проигнорировать запрос разрешения; HDR и несовместимые входы обходят специализированный каскад. Время GPU и экономия энергии не подтверждены для всех игр. Сообщения об ошибках принимаются через [GitHub Issues](https://github.com/wavessevaw/GFG-Extreme/issues/new/choose) и [Telegram](https://t.me/gfg_extreme).
-
-GFG Extreme сохраняет систему графических фильтров, перенесённую внутрь Gamescope. vkBasalt больше не нужен.
-
-Фильтры применяются после генерации к кадру, который выводится на экран. Анализ движения никогда не видит отфильтрованные пиксели, поэтому зерно и резкость не создают ложного движения. Настоящие и сгенерированные кадры получают одинаковую обработку, а HUD и оверлеи Steam остаются без фильтров.
-
-**Color & Tone**
-HDR Look · Vibrance · Colourfulness · Curves · Technicolor · Technicolor 2 · DPX · Levels Plus
-
-**Sharpness & Anti-Aliasing**
-CAS · DLS · Clarity · FXAA · SMAA
-
-**Creative Processing**
-Film Grain · Vignette · Chromatic Aberration · Deband · Noir · Sepia · Monochrome · Bleach Bypass · Cartoon · Nostalgia
-
-Пресеты: Sharp · Vivid · HDR Look · Cinema · Noir · Retro · Smooth.
-
-**Kedavra Focus (появился в GSF Kedavra 1.6.0; сохранён в 1.8.0).** Дополнительная интеллектуальная резкость с фиксированной интенсивностью и одним переключателем во вкладке Graphics. Работает с Vivid и другими цветовыми эффектами во всех режимах производительности, включая Battery и Autopilot. При включении Focus используется вместо CAS/DLS, а прежние настройки CAS/DLS сохраняются и возвращаются после отключения Focus. Обрабатывает только SDR, в HDR отключается.
-
-Порядок графических проходов фиксирован: цвет и тон → резкость → сглаживание → финальные эффекты (виньетка, зерно, хроматическая аберрация).
-
-Фильтры работают с закодированными значениями пикселей (sRGB), как в ReShade и vkBasalt. Двойного sRGB-декодирования нет.
-
-**HDR.** HDR-игры (HDR10 PQ и scRGB) поддерживаются генерацией кадров. Цветовые фильтры — художественные SDR-эффекты и к HDR-кадрам не применяются. На HDR10 работают резкость, сглаживание и финальные эффекты, на scRGB фильтры не применяются. HDR Look — это SDR-фильтр «под HDR», а не режим HDR-вывода.
 
 ---
 
@@ -676,7 +658,7 @@ GFG Extreme 3 использует собственное ядро кадров�
 * Platform: Steam Deck / SteamOS
 * License: GPL-3.0-or-later, с соблюдением лицензий используемых компонентов
 
-README описывает официальный релиз GFG Extreme 4.0.0 с GSF Kedavra 1.9.0-sr.8.1. [Исходники релиза](https://github.com/wavessevaw/GFG-Extreme/tree/v4.0.0) · [Тесты движка](https://github.com/wavessevaw/GSF_Kedavra/actions/runs/46273991011).
+README описывает официальный релиз GFG Extreme 4.0.0 с GSF Kedavra 1.9.0-sr.8.1.
 
 ---
 
