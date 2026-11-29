@@ -1,0 +1,43 @@
+name: Correct 4.0.0 benchmark instructions
+on:
+  push:
+    branches: [maintenance/v4.0.0-benchmark-wait]
+permissions:
+  contents: write
+jobs:
+  edit-notes:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Correct benchmark instructions without touching assets
+        run: |
+          set -euo pipefail
+          gh release view v4.0.0 --json name,body,tagName,isDraft,isPrerelease,assets > before.json
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          r = json.loads(Path("before.json").read_text())
+          assert r["name"] == "GFG 4.0.0 Super Resolution"
+          assert not r["isDraft"] and not r["isPrerelease"]
+          body = r["body"]
+          old = "3. Continue playing normally until the benchmark completes.\n4. Tap **APPLY** on the HUD to save the newly measured performance point for the current game and mode."
+          new = "3. Do not press any buttons, move the controls, or interact with the game during the benchmark. Wait until it completes.\n4. Once the results appear, tap **APPLY** to save the newly measured performance point for the current game and mode, or **DISCARD** to reject it. Then resume playing."
+          if new not in body:
+              assert body.count(old) == 1
+              body = body.replace(old, new)
+          Path("notes.md").write_text(body)
+          PY
+          gh release edit v4.0.0 --notes-file notes.md
+          gh release view v4.0.0 --json name,body,tagName,isDraft,isPrerelease,assets > after.json
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          a = json.loads(Path("before.json").read_text())
+          b = json.loads(Path("after.json").read_text())
+          assert b["body"].rstrip() == Path("notes.md").read_text().rstrip()
+          for k in ("name", "tagName", "isDraft", "isPrerelease", "assets"):
+              assert a[k] == b[k], k
+          print("Benchmark instructions corrected; title and assets unchanged")
+          PY
