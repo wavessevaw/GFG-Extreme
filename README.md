@@ -42,20 +42,23 @@ Compositor-Native Frame Generation · Intelligent APU Control · Gamescope Integ
 
 ### A FUNDAMENTAL SHIFT IN STEAM DECK PERFORMANCE.
 
-GFG Extreme 3 combines its own frame generation engine, GSF Kedavra, with the GFG Autopilot / Governor performance control system.
+GFG Extreme 4.0.0 combines its own frame generation engine, GSF Kedavra, with dedicated Super Resolution and GFG Autopilot / Governor.
 
-Frame generation, frame presentation and power optimisation are now treated as connected parts of one graphics pipeline.
+Game rendering, frame generation, spatial reconstruction, frame presentation and power optimisation form one system. Super Resolution reduces the requested rendering resolution and reconstructs the displayed image; frame generation increases presentation cadence. They solve different problems and can operate independently.
 
 Kedavra runs GPU motion estimation and reconstructs in-between frames directly inside Gamescope. GFG analyses the game's performance, the compute cost of generation and the Steam Deck's available power budget.
 
 No Lossless Scaling or third-party frame generation layers are needed: the whole frame pipeline runs inside GFG's own Gamescope.
 
-**90 FPS EVERYWHERE — IN STEAMOS GAMING MODE.** GFG Extreme generates frames at the Gamescope compositor level, across native games, popular emulators (shadPS4, RPCS3, PCSX2, Dolphin, Cemu, PPSSPP, DuckStation and others), and streamed content—including Xbox Remote Play (Greenlight), PlayStation Remote Play (Chiaki) and Moonlight running in Gaming Mode. On Steam Deck OLED, a stable 30 FPS source can reach 90 FPS display output with Kedavra ×3.
+**UP TO 90 FPS — IN STEAMOS GAMING MODE.** GFG Extreme generates frames at the Gamescope compositor level, across native games, popular emulators (shadPS4, RPCS3, PCSX2, Dolphin, Cemu, PPSSPP, DuckStation and others), and streamed content—including Xbox Remote Play (Greenlight), PlayStation Remote Play (Chiaki) and Moonlight running in Gaming Mode. On Steam Deck OLED, a stable 30 FPS source can reach 90 FPS display output with Kedavra ×3.
 
-Version 3.0 is built on three technologies:
+Version 4.0.0 brings together four core technologies:
 
 **FRAME RECONSTRUCTION**
 Its own Vulkan Compute pipeline for motion estimation and in-between frame synthesis.
+
+**SUPER RESOLUTION**
+Dedicated 1024×640 → 1280×800 spatial reconstruction, automatic Steam resolution management and one tiled GPU dispatch.
 
 **PRESENTATION CONTROL**
 Compositor-level frame scheduling that follows the display refresh and GPU readiness.
@@ -71,10 +74,10 @@ A closed TDP control loop with feedback that verifies every decision it makes.
 
 1. Download **GFG-Extreme-v4_0_0.zip** from the [latest release](https://github.com/wavessevaw/GFG-Extreme/releases/tag/v4.0.0).
 2. In Decky Loader: **Settings → Developer → Install Plugin from ZIP**, pick the file.
-3. Open GFG Extreme. On first installation choose **Install engine**, then **Reboot now**. When updating from an older version, use **Setup → Reinstall Gamescope KEDAVRA** and reboot. The tabs unlock once the matching Kedavra Gamescope runs.
+3. Open GFG Extreme. On first installation choose **Install engine**, then **Reboot now**. When updating from an older version, use **Setup → Engine Install → Reinstall** and reboot. The tabs unlock once the matching Kedavra Gamescope runs.
 4. Start a game and choose a mode on **Dash**. Nothing else to set up: no launch options, no Desktop Mode scripts.
 
-For Super Resolution, enable **Graphics → Super Resolution → Auto** before launching the game from the Steam library.
+For Super Resolution, enable **Graphics → Super Resolution → Auto** before launching the game from the Steam library. The fixed path requires 1280×800 output. After updating or changing SR or game graphics settings, [re-run the in-game benchmark](#in-game-benchmark).
 
 SHA256 (GFG-Extreme-v4_0_0.zip) — `71b49a543ff01480a19426883b1687327a3b4ab88795ae2b165aed0bae17fa95`.
 
@@ -96,9 +99,9 @@ As the multiplier grows, more of what you see is synthetic, motion reconstructio
 
 You can reach a high Output FPS with too low a Real FPS. The numbers then grow faster than the actual quality of play.
 
-GSF Kedavra has an architectural limit of ×4: at most three generated frames per real one.
+GSF Kedavra has an architectural limit of ×4. GFG 4.0.0's Dash offers automatic selection by performance mode. Tap the active mode again to turn FG off; select a mode to turn it back on.
 
-In practice the floor is stricter. By default no mode goes past ×3 (30 FPS at 90 Hz): above that the picture and the latency suffer. **Setup → Allow above ×3** unlocks ×3.75 (24 FPS at 90 Hz) for Battery, a low battery and the Dash choice. Custom accepts any base frame rate from 20 FPS, but never deeper than ×4.
+The normal limit is ×3 (30 real FPS at 90 Hz). **Setup → Allow above ×3** allows the deeper ×3.75 target (24 real FPS at 90 Hz) in Battery and eligible Autopilot conditions. Balanced and Quality retain their stricter limits. Fixed/custom engine capabilities are not additional Dash controls in this release.
 
 Multipliers don't have to be whole numbers. Kedavra caps the game at a base frame rate and generation fills every display refresh, so at 90 Hz 40 FPS gives ×2.25, 35 FPS gives ×2.6 and 24 FPS gives ×3.75.
 
@@ -107,7 +110,7 @@ Multipliers don't have to be whole numbers. Kedavra caps the game at a base fram
 * **Original FPS first.** Keep enough real game frames.
 * **Bounded latency.** Control the extra delay of the interpolation pipeline.
 * **Consistent pacing.** Minimise repeats and missed intervals.
-* **GPU budget awareness.** Account for the generator's compute cost.
+* **GPU budget awareness.** Account for generation and spatial reconstruction; SR yields when its GPU budget is exceeded.
 * **Performance per watt.** Use less power without losing useful performance.
 
 **WE DON'T MAXIMIZE THE MULTIPLIER.**
@@ -121,58 +124,49 @@ Multipliers don't have to be whole numbers. Kedavra caps the game at a base fram
 
 GSF Kedavra is GFG Extreme's own graphics engine, built directly into Gamescope.
 
-It captures the original frames, estimates motion at several resolutions, reconstructs in-between frames and controls when they are presented.
+It captures source frames, estimates motion at multiple resolutions, reconstructs in-between frames and schedules presentation. It also executes filters and the optional fixed-resolution SR cascade before final composition.
 
 Since 3.2 (GSF Kedavra 1.4, "Silk") the presentation moves in eighths of a refresh: after a late game frame the picture briefly runs a little faster instead of skipping a frame, and when the next frame is late it slows down smoothly instead of stopping. Same latency, same GPU work.
 
-GFG Extreme 4.0.0 bundles [GSF Kedavra 1.9.0-sr.8.1](https://github.com/wavessevaw/GSF_Kedavra/tree/a2b8bee6fcd190dc0346015cc9ae3662c56f1755). At fixed 60 Hz with generation enabled, the native target is 30 FPS across performance modes. Battery and docked sessions follow the same policy.
+GFG Extreme 4.0.0 bundles [GSF Kedavra 1.9.0-sr.8.1](https://github.com/wavessevaw/GSF_Kedavra/tree/a2b8bee6fcd190dc0346015cc9ae3662c56f1755). At 60 Hz (including 59.94 Hz rounded to 60), automatic FG targets 30 real FPS / ×2 across modes, including Battery and docked sessions. Off is respected; Boost yields to this policy.
 
 **Processing pipeline**
 
 ```
-                    GAME RENDERING
-                          │
-              Base FPS cap (Kedavra limiter)
-                          │
-                          ▼
-                   ORIGINAL FRAMES
-                          │
-          ┌────────── GAMESCOPE ──────────┐
-          │                               │
-          │          GSF KEDAVRA          │
-          │                               │
-          │     Frame History (ring)      │
-          │              ↓                │
-          │   Luma Pyramid (4 levels)     │
-          │              ↓                │
-          │   Multi-Resolution Motion     │
-          │   Estimation (bidirectional)  │
-          │              ↓                │
-          │  Scene-Cut & Camera Motion    │
-          │              ↓                │
-          │     VBlank-Aware Scheduler    │
-          │  (real / generated / repeat)  │
-          │              ↓                │
-          │    Temporal Reconstruction    │
-          │   (motion-compensated warp)   │
-          │              ↓                │
-          │   Post Filters (after FG)     │
-          │              ↓                │
-          │ Super Resolution (optional)   │
-          │     1024×640 → 1280×800       │
-          │              ↓                │
-          │  Frame Composition + HUD      │
-          │                               │
-          └──────────────┬────────────────┘
-                         │
-                         ▼
-                      DRM / KMS
-                         │
-                         ▼
-                       DISPLAY
+         STEAM LAUNCH / RESOLUTION POLICY
+              (optional 1024×640)
+                        │
+                        ▼
+             GAME RENDERING + BASE FPS CAP
+                        │
+                        ▼
+┌──────────────────── GAMESCOPE ────────────────────┐
+│                                                   │
+│   FG enabled                  FG off              │
+│        │                         │                │
+│   Source frame history           │                │
+│   (optional prefilters)          │                │
+│        │                         │                │
+│   Motion analysis                │                │
+│   + scene/camera checks          │                │
+│        │                         │                │
+│   VBlank scheduler               │                │
+│   real / generated / repeat      │                │
+│        │                         │                │
+│        └───────────┬─────────────┘                │
+│                    ▼                              │
+│   Remaining image filters / Focus policy          │
+│                    │                              │
+│   Optional Super Resolution (1024×640 → 1280×800)  │
+│   SR.8.1 cascade / spatial fallback / bypass       │
+│                    │                              │
+│   Final composition + separate HUD / overlays     │
+└────────────────────┬──────────────────────────────┘
+                     ▼
+               DRM / KMS → DISPLAY
 ```
 
-Motion is analysed once per real frame, in its own GPU submission after the composite. On every display refresh the scheduler decides what to show: a real frame, a generated one or, if the data is not ready, a repeat. Only then is the in-between frame it needs reconstructed.
+Motion analysis is queued per real frame after the composite and can span refresh intervals. The scheduler selects a real frame, a generated frame or a repeat if data is not ready. Interpolation uses frame history, while SR operates on the selected single display image after applicable filters. With FG off, SR does not need the generation history.
 
 **Cleaner camera reversals.** The generator tracks changes in camera speed across real frames and uses their actual timestamps. In the 1280×800 Courtyard reversal test at ×3, blocks with large errors fell from 4.46% in Courtyard 3 to 3.44% in Courtyard 4. [Scene and measurements](https://github.com/wavessevaw/GFG-Extreme/tree/95398f2f795bbf08b8e8f1533af2e54d2c415e03/docs/courtyard4)
 
@@ -186,12 +180,12 @@ The comparison uses software Vulkan, not Steam Deck hardware.
 | Processing | GPU Compute Shaders |
 | Motion Estimation | Multi-resolution, bidirectional, with temporal seeding |
 | Frame Reconstruction | Motion-compensated interpolation |
-| Super Resolution | Three-stage single-frame spatial reconstruction, fixed 5:4 SDR |
-| Multipliers | Auto / ×2 / ×3 / ×3.75 / Custom base FPS (fractional, up to ×4) |
+| Super Resolution | Optional SR.8.1, 1024×640 → 1280×800, SDR; one compute dispatch; independent of FG |
+| Generation control | Dash: automatic point by mode / Off; engine supports fixed and fractional multipliers |
 | Automatic Mode | Base FPS chosen from the game's measured frame rate |
 | Source FPS Control | Kedavra base FPS cap inside Gamescope (Steam's limiter is not used) |
 | Frame Scheduling | VBlank-aware |
-| Color | SDR (8/10-bit) and HDR: HDR10 PQ and scRGB in float frames |
+| Color | FG: SDR and HDR10 PQ / scRGB; dedicated SR and Focus: SDR only |
 | Diagnostics | KMS flip tracing (Pace capture) |
 | Target Hardware | Steam Deck OLED (90 Hz); Steam Deck LCD and docked 60 Hz |
 
@@ -203,7 +197,7 @@ The comparison uses software Vulkan, not Steam Deck hardware.
 | 90 Hz | 40 | ×2.25 | 90 FPS |
 | 90 Hz | 35 | ×2.6 | 90 FPS |
 | 90 Hz | 30 | ×3 | 90 FPS |
-| 90 Hz | 24 | ×3.75 | 90 FPS |
+| 90 Hz | 24 | ×3.75 (opt-in) | 90 FPS |
 | 60 Hz | 30 | ×2 | 60 FPS |
 
 With a whole multiplier (×2, ×3) every pair of real frames gets the same number of in-between frames: one at ×2, two at ×3 (at 1/3 and 2/3 of the interval). With a fractional multiplier real frames arrive every 2 and 3 (or 3 and 4) refreshes, and generation fills every refresh in between.
@@ -216,7 +210,7 @@ These are target modes. The real Output FPS depends on the game's performance, t
 
 ### BOOST 2.0 (EXPERIMENTAL)
 
-The second generation of Boost, rebuilt for Kedavra. Generated frames smear exactly where the camera turns, so for a turn of about a second with the right stick GFG lowers the multiplier to ×1.75 (a sharp turn: ×1.5, set in Setup) and gives it back as soon as the stick rests, at most 1.5 s per turn. A thread reads the Deck's controller (or a pad in the dock) and talks to the engine directly, without waiting for the 1 s control loop. Watts are never raised: the boost only uses what the GPU can render at the present TDP, so it shows most in Quality and with a fixed ×3. Off by default: **Setup → Experimental → Boost 2.0**.
+The second generation of Boost, rebuilt for Kedavra. Generated frames smear exactly where the camera turns, so for a turn of about a second with the right stick GFG lowers the multiplier to ×1.75 (a sharp turn: ×1.5, set in Setup) and gives it back as soon as the stick rests, at most 1.5 s per turn. A thread reads the Deck's controller (or a pad in the dock) and talks to the engine directly, without waiting for the 1 s control loop. Watts are never raised: the boost only uses what the GPU can render at the present TDP, so it shows most in Quality and with a fixed ×3. Off by default: **Setup → Experimental → Boost 2.0**. Sharp-turn multiplier: ×1.25, ×1.5 or ×1.75. Boost yields to the automatic 60 Hz policy.
 
 ---
 
@@ -287,32 +281,32 @@ GFG Autopilot runs the performance of the system that carries it.
 
 CPU, GPU, the game, compute shaders and the compositor all share the Steam Deck's power budget.
 
-The best operating point depends on the actual load, the cost of generation and the power available.
+The best operating point depends on actual load, generation and reconstruction costs, and available power. SR changes the rendering workload but does not independently select a TDP or generation multiplier.
 
 GFG Autopilot unites Kedavra's Auto with GFG Extreme's Autopilot. It picks the operating point (base frame rate and multiplier) and coordinates with GFG Governor, which controls TDP.
 
 **Control loop**
 
 ```
-              GAME + GSF KEDAVRA
-                       │
-                       ▼
-                UNIFIED TELEMETRY
-  Real FPS / Pacing / GPU time / CPU & GPU load
-           Power / Temp / Clocks
-                       │
-                       ▼
-                 GFG AUTOPILOT
-             Operating Point Selection
-                       │
-                       ▼
-                  GFG GOVERNOR
-               TDP Optimization
-                       │
-                       ▼
-                 STEAM DECK APU
-                       │
-                       └──── Feedback
+    GAME + GSF KEDAVRA + OPTIONAL SUPER RESOLUTION
+                         │
+                         ▼
+    REAL FPS / PACE / GPU TIMINGS / HARDWARE SENSORS
+                         │
+                         ▼
+        GFG AUTOPILOT / SELECTED PERFORMANCE MODE
+         ↑ saved game point / accepted benchmark
+                         │
+             Base FPS + generation policy
+                         │
+                         ▼
+       GFG GOVERNOR ──────── Optional resource controls
+       TDP + thermal guard   CPU/GPU clocks, background work
+                         │
+                         ▼
+                   STEAM DECK APU
+                         │
+                         └──── Measured feedback
 ```
 
 **Operating principles**
@@ -329,7 +323,7 @@ Governor aims for the smallest power budget that keeps both the game and the gen
 
 GFG measures the load of the busiest CPU core, GPU utilisation and the GPU clock every second, and uses them on a locked point:
 
-Since 3.3 the Governor manages power through the TDP alone by default, for steadier frame pacing; both can be switched on in the Engine tab.
+Governor controls TDP. Power Split and GPU clock ceiling have separate switches in Engine; in 4.0.0 both are enabled by default for new settings, but act only when eligibility and measurement guards allow.
 
 - **Power Split** (GPU-bound game): CPU and GPU share one power limit, so GFG lowers the CPU's maximum clock step by step (100 / 85 / 70 / 60 / 50 %, never under 1.6 GHz) and gives those watts to the GPU. Every step is proven with A/B/A windows; the cap is lifted at once when real frames dip or the busiest core nears its limit.
 - **GPU clock ceiling** (CPU-bound game): when the CPU is the limit and the GPU is lightly loaded, GFG lowers the GPU clock in 100 MHz steps through SteamOS's own GPU clock control (the Quick Access Menu slider) and keeps a step only if the frame rate holds and APU draw drops.
@@ -339,6 +333,12 @@ Both act only on a locked point with Governor settled, one at a time, and every 
 Lower power that costs real FPS, pacing or generation stability does not count as a successful optimisation.
 
 **EFFICIENCY WITHOUT SACRIFICING FRAME STABILITY.**
+
+### Resource Optimizer
+
+Available in **Engine → Resource Optimizer**. GFG samples system CPU pressure and eligible services and reports CPU/disk activity. It can temporarily lower CPU weight for verified Baloo/Syncthing jobs, limit sustained Baloo indexing and defer supported scheduled Borg/restic backups. Changes are conditional and reversible; unsupported services are left alone. No indiscriminate process termination.
+
+[Resource Manager — technical notes](https://github.com/wavessevaw/GFG-Extreme/blob/v4.0.0/RESOURCE_OPTIMIZER.md)
 
 ---
 
@@ -359,10 +359,12 @@ Their responsibilities are split at the system level.
 | Presentation scheduling | Power Split (CPU clock) & GPU clock ceiling |
 | | Thermal protection |
 | GPU generation diagnostics | Operating-point history per game |
-| Post filters & HUD layer | Filter, HUD and profile settings |
+| Image filters & HUD layer | Filter, HUD and profile settings |
+| Native frame timing / HUD input | In-game benchmark and accepted profile seed |
+| | Resource Optimizer |
 | Spatial Super Resolution | Automatic game resolution management and restoration |
 
-Kedavra owns the FPS limiter and the frame generation itself.
+Kedavra owns the FPS limiter, FG, image processing and SR execution. GFG requests resolution through Steam; Kedavra checks actual geometry and format to select the eligible reconstruction path.
 
 GFG hands the engine one agreed policy (multiplier, base frame rate, filters) and counts it as applied only once the engine confirms it. GFG controls the system's power policy (TDP, the CPU clock cap and the GPU clock ceiling).
 
@@ -384,10 +386,10 @@ GFG Extreme offers four performance strategies.
 
 | Mode | Optimization objective |
 |---|---|
-| Autopilot | One adaptive mode: never above 15 W, keeps base 35-40 when the game holds it, ×3 at least, ×3.75 only when ×3 needs all 15 W or the battery is low |
-| Battery | Efficiency first: ×3.75 at 90 Hz (×2 at 60 Hz) and the lowest TDP that holds it |
-| Balanced | The highest base frame rate the game holds, without needless changes; never below x3 |
-| Quality | Real frames and motion quality first; never below x2.5 |
+| Autopilot | Adaptive base FPS and power; normally no higher than ×3, deeper targets only when unlocked and eligible |
+| Battery | Efficiency first: normally ×3 at 90 Hz; ×3.75 if unlocked; a valid accepted benchmark can supply a different point |
+| Balanced | Highest sustainable base FPS within the automatic ladder; multiplier capped at ×3 |
+| Quality | Real frames and motion quality first; automatic multiplier capped at ×2.5 |
 
 The strategy sets the optimisation goals.
 
@@ -395,10 +397,10 @@ Kedavra carries out the agreed frame generation policy, and Governor weighs the 
 
 The same Output FPS can come from different pairs of real frame rate and multiplier; the choice weighs their real cost and quality.
 
-Every game is remembered: the point it held, its class and the medians of its last sessions. A known game starts on its point, without measuring at full power again.
+GFG remembers per-game points and measured session history. A suitable saved point or accepted benchmark can seed the next session; changes in workload may require another measurement. At 60 Hz automatic FG targets 30 real FPS / ×2 across all four modes.
 
-* **Light games** (DuckTales, Terraria, Hades, Celeste and other titles on the built-in list, or measured as light on your Deck): 4-7 W and never above ×2 in Balanced, Quality and Autopilot.
-* **Heavy games** (The Witcher 3, Elden Ring, Cyberpunk 2077, Death Stranding and others): the session starts at 15 W.
+* **Light games**: the model may start from a low-power hint and prefer ×2 in Balanced, Quality and Autopilot; actual load may invalidate the classification.
+* **Heavy games**: may start at the available power ceiling when measuring, unless a suitable saved point or accepted benchmark is used.
 * **Dock (TV)**: an external gamepad needs low latency, so no mode goes above ×3 there. A higher TDP is fine on the TV; the temperature is still watched.
 * **Steam Deck LCD**: 60 Hz, or the panel's own rate when it is unlocked (for example 75 Hz).
 
@@ -423,7 +425,7 @@ In handheld mode, GFG caps automatic power control at 15 W; docked operation can
 
 GFG Extreme keeps its graphics filters, now moved inside Gamescope. No vkBasalt needed.
 
-Filters run after generation, on the frame that goes to the screen. Motion analysis never sees filtered pixels, so grain and sharpening never fake motion. Real and generated frames get exactly the same look, and the HUD and Steam's overlays stay unfiltered.
+Filter placement depends on configuration. Ordinary filters can run once on each source frame as it enters generation history. With Kedavra Focus selected, the raw source is retained and the post-filter chain runs on the chosen real or generated image. With FG off, eligible filters process the game image directly. Optional SR follows applicable filters; the separate HUD and Steam overlays are not filtered by this game-layer path.
 
 **Color & Tone**
 HDR Look · Vibrance · Colourfulness · Curves · Technicolor · Technicolor 2 · DPX · Levels Plus
@@ -436,7 +438,7 @@ Film Grain · Vignette · Chromatic Aberration · Deband · Noir · Sepia · Mon
 
 Presets: Sharp · Vivid · HDR Look · Cinema · Noir · Retro · Smooth.
 
-Vibrance, Levels Plus and other selected colour effects stay active in Quality, Balanced, Battery and Autopilot.
+Vibrance, Levels Plus and other selected colour effects stay active in Quality, Balanced, Battery and Autopilot. Outside Quality, sustained GPU pressure with FG enabled can temporarily reduce optional AA and ordinary sharpening without changing saved settings.
 
 The order of passes is fixed: colour and tone → sharpening → antialiasing → finish (vignette, grain, chromatic aberration).
 
@@ -507,9 +509,21 @@ Each stage operates on the result of the preceding stage. The first builds the b
 | Compatibility | Supported fullscreen SDR; spatial fallback or bypass otherwise |
 | Activation | Graphics → Super Resolution → Auto |
 
-**How to use it:** update the bundled Gamescope from Setup, reboot, enable Auto and launch the game from Steam. GFG requests the supported resolution automatically. Turning Auto off restores the previous Steam resolution settings.
+**How to use it:** update Gamescope from Setup, reboot, enable Auto and launch from Steam. For eligible launches, GFG requests 1024×640 and enables the Steam internal-display override before starting the game. Previous settings are journalled per Steam account and restored when Auto is disabled, without overwriting conflicting external changes. An already-running game may need a restart.
 
-Standalone Kedavra Focus is suppressed when the cascade is active, avoiding a duplicate sharpening pass. The saved preference is preserved. Frame generation and power control keep their normal behaviour.
+SR Auto selects Focus in the effective configuration without modifying saved preferences. The active SR.8.1 cascade replaces standalone Focus; on fallback the eligible Focus path remains available. FG can be on or off. Normal power control continues.
+
+**Graphics status**
+
+| Status | Meaning |
+|---|---|
+| Stochastic SR Intensive | Dedicated SR.8.1 cascade active |
+| Spatial SR (GPU limit) | Cascade temporarily yielded to compositor spatial fallback |
+| Spatial SR | Spatial path selected, cascade inactive |
+| Bypass | Required source/output geometry or format not confirmed |
+| Waiting for compatible Gamescope | Required runtime or fresh telemetry unavailable |
+
+The cascade checks actual 1024×640 SDR input, 1280×800 output, matching scale, an opaque aligned layer, GPU timing support and budget. It backs off when measured GPU work exceeds its budget or post-work threshold. This protects the pipeline, not a guaranteed execution time. Internal GPU timings exclude final composition/display cost.
 
 **Limitations.** The reconstruction can infer plausible detail, not uniquely recover information absent from the source. It may accentuate aliasing or produce visual artifacts. Games may ignore the requested resolution; HDR and unsupported inputs bypass the dedicated cascade. GPU time and power savings have not been established across all games. Please report issues through [GitHub Issues](https://github.com/wavessevaw/GFG-Extreme/issues/new/choose) or [Telegram](https://t.me/gfg_extreme).
 
@@ -530,7 +544,9 @@ GFG Extreme's unified telemetry covers original rendering, generation, frame pre
 | Effective Multiplier | Current generation mode |
 | Pace | Share of display refreshes without a repeat |
 | KMS Flip Events | Recorded presentation events |
-| GPU Generation Time | Compute cost of the generator and the filters |
+| GPU per frame | Internal GPU timing of selected generation and post/SR work; not total game/display time |
+| Analysis / post time | Separate timing counters; post includes active SR work |
+| SR status / dimensions | Actual input/output, cascade state and GPU-limit fallback in Graphics |
 | APU Power Draw | Actual APU power use |
 | TDP Limit | Power budget in force |
 | APU Temperature | Temperature and thermal headroom |
@@ -546,6 +562,19 @@ Hardware test results can be reproduced and matched against the control system's
 
 **REAL METRICS. REPRODUCIBLE RESULTS.**
 
+### In-game Benchmark
+
+A separate HUD benchmark measures native frame timing and power to select a suitable performance point. It temporarily disables FG for native measurement, then checks the normal display policy if time permits. The result is a starting point, not a permanent TDP lock.
+
+1. Launch the game and enter actual gameplay with the intended graphics settings and SR state.
+2. With the GFG HUD visible, touch and hold it for approximately one second (the threshold is 0.8 s).
+3. Do not press buttons, move controls or interact with the game. Wait until the benchmark completes.
+4. Tap **APPLY** to accept a usable measured point or **DISCARD** to reject it, then resume playing. If there is no usable result, the HUD offers **RETRY**.
+
+The measurement has a 15-second budget and can finish without a fully verified result. An accepted applicable point is saved for the game, mode, refresh rate, dock and power context; Governor continues adapting. Re-run after changing resolution/SR or graphics settings, because saved points may describe a different workload. Opening Steam's menu, changing context or thermal/power guard conditions can abort a run.
+
+**Setup → GPU benchmark** is a separate engine diagnostic, not game recalibration.
+
 ---
 
 ## 09 / NATIVE STEAMOS INTEGRATION
@@ -554,18 +583,21 @@ Hardware test results can be reproduced and matched against the control system's
 
 <p align="center"><img src="docs/img/card-ring-sizes.png" alt="Tap the ring: Side, Classic, Compact, Arc" width="900"></p>
 
-GFG Extreme 3 is one system for frame generation and performance control, run from Decky Loader. One zip, installed from Decky, no Desktop Mode scripts.
+GFG Extreme 4.0.0 integrates frame generation, spatial reconstruction and performance control through Decky Loader. One zip, installed from Decky, no Desktop Mode scripts.
 
 Kedavra lives inside Gamescope, so in the stock Gaming Mode no game needs its own launch command for generation.
 
 **Core capabilities**
 
 * Compositor-native frame generation, SDR and HDR.
-* Kedavra Off / Auto / ×2 / ×3 / ×3.75 / Custom base FPS.
+* Automatic FG by performance mode / Off; ×3.75 opt-in.
+* Super Resolution 1024×640 → 1280×800, automatic Steam resolution override and restoration.
 * GFG Governor & Autopilot.
 * Adaptive TDP management.
 * Per-game profiles.
-* Graphics filters, including Kedavra Focus, & image enhancement after generation.
+* Integrated graphics filters, including Kedavra Focus.
+* In-game HUD benchmark with APPLY / DISCARD.
+* Resource Optimizer for eligible background tasks.
 * Unified performance HUD (drawn by Gamescope, after generation).
 * GPU and APU telemetry.
 * Session diagnostics and Pace capture.
@@ -573,7 +605,7 @@ Kedavra lives inside Gamescope, so in the stock Gaming Mode no game needs its ow
 * System profile for games, installed and removed together with the engine.
 * Settings migration from GFG Extreme 2.x (with a backup).
 
-Target platform: Steam Deck OLED / SteamOS.
+Target platform: Steam Deck OLED and LCD / SteamOS, including docked 60 Hz FG. Dedicated SR requires 1280×800 output; arbitrary external resolutions are not supported by it.
 
 It needs Gamescope with Kedavra, which the plugin installs itself. Installation checks the system, and a boot that the Kedavra Gamescope does not confirm is rolled back to the stock compositor automatically.
 
@@ -583,7 +615,7 @@ It needs Gamescope with Kedavra, which the plugin installs itself. Installation 
 
 ### OUR ENGINE. OUR FRAME PIPELINE. OUR ROADMAP.
 
-GFG Extreme 3 runs on its own frame generation core, GSF Kedavra.
+GFG Extreme 4.0.0 runs on its own graphics engine, GSF Kedavra, combining temporal interpolation and specialised spatial reconstruction.
 
 Motion estimation, image reconstruction and the scheduling of generated frames are developed in one GFG / GSF code base.
 
@@ -596,11 +628,16 @@ That keeps the generator's direction independent and lets it be tuned directly f
 | Frame Generation | GSF Kedavra |
 | GPU Processing | Vulkan Compute |
 | Motion Estimation | Multi-resolution |
-| Frame Reconstruction | Motion-compensated |
+| Frame Reconstruction | Motion-compensated interpolation |
+| Super Resolution | SR.8.1 spatial cascade, fixed 1024×640 → 1280×800 |
+| Resolution Management | Steam per-app override + account-scoped restore journal |
+| Image Processing | Vulkan filters / Kedavra Focus |
+| In-game Benchmark | HUD touch input + native frame timing + accepted power point |
 | Scheduling | Gamescope / Kedavra |
 | Presentation | DRM / KMS |
 | Power Management | GFG Governor (TDP), Power Split, GPU clock ceiling |
 | Intelligent Control | GFG Autopilot |
+| Background Resources | Resource Optimizer / Linux cgroups and systemd user services |
 | Interface | Decky Loader |
 
 The core technologies stay part of the open Linux graphics stack.
@@ -613,36 +650,21 @@ The generator, the control of its compute cost and its link to frame presentatio
 
 ---
 
-## GFG EXTREME 3.0.0
-
-### THE COMPOSITOR-NATIVE GENERATION RELEASE.
-
-The biggest architectural update of GFG Extreme brings together GSF Kedavra frame generation, presentation control inside Gamescope and intelligent APU optimisation.
-
-Version 3.0.0 is one platform for the further development of GPU reconstruction, frame scheduling and power management on the Steam Deck.
-
-**NATIVE FRAME GENERATION.**
-**PRESENTATION-LEVEL CONTROL.**
-**INTELLIGENT POWER MANAGEMENT.**
-**POWERED BY GSF KEDAVRA.**
-**ENGINEERED FOR STEAM DECK.**
-
----
-
 ## Development & Validation
 
-Version 3.0.0 is judged by measurable results:
+Version 4.0.0 is evaluated by measurable results:
 
 * Original FPS stability.
 * Presentation interval P95/P99.
-* Frame generation GPU cost.
+* Frame generation and Super Resolution GPU cost.
+* Matched native 800p versus reconstructed 800p quality and power comparisons.
 * Missed presentation deadlines.
 * End-to-end latency.
 * APU power consumption.
 * Image reconstruction quality (SDR and HDR).
 * Long-session stability.
 
-Targets and real benchmarks of the 3.0.0 build (×3.75 and HDR included) are published after testing on real hardware.
+The 4.0.0 package passed automated backend/frontend tests, sandbox scenarios, engine correctness tests, software Vulkan tests and runtime compatibility checks. These establish software validation, not universal hardware performance. Compare SR on/off at the same real FPS, refresh rate, graphics settings and scene, using measured power and final frame pacing. Historical Focus and camera comparisons above remain labelled as software measurements. [Release CI](https://github.com/wavessevaw/GFG-Extreme/actions/runs/46277667278) · [Engine CI](https://github.com/wavessevaw/GSF_Kedavra/actions/runs/46273991011).
 
 ---
 
