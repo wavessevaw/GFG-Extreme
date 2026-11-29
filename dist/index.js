@@ -466,7 +466,7 @@ function Graphics({ s, set, cat }) {
       s.settings.engine.super_resolution ? h(
         "div",
         { className: "sub" },
-        !engine.fresh || !engine.sr_capable ? "Waiting for compatible Gamescope" : (engine.sr_selected ? engine.sr_cascade_active ? "Spatial Cascade SR" : engine.sr_gpu_limited ? "Spatial SR (GPU limit)" : "Spatial SR" : "Bypass") + " \xB7 " + (engine.sr_width || "\u2013") + " \xD7 " + (engine.sr_height || "\u2013") + " \u2192 " + (engine.sr_output_width || "\u2013") + " \xD7 " + (engine.sr_output_height || "\u2013") + (s.live.sr_message ? " \xB7 " + s.live.sr_message : "")
+        !engine.fresh || !engine.sr_capable ? "Waiting for compatible Gamescope" : (engine.sr_selected ? engine.sr_cascade_active ? "3-stage Stochastic SR" : engine.sr_gpu_limited ? "Spatial SR (GPU limit)" : "Spatial SR" : "Bypass") + " \xB7 " + (engine.sr_width || "\u2013") + " \xD7 " + (engine.sr_height || "\u2013") + " \u2192 " + (engine.sr_output_width || "\u2013") + " \xD7 " + (engine.sr_output_height || "\u2013") + (s.live.sr_message ? " \xB7 " + s.live.sr_message : "")
       ) : null
     ),
     h(

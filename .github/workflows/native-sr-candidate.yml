@@ -1,7 +1,5 @@
-# The paired Kedavra engine workflow builds and packages this experimental branch.
-name: Cascade candidate metadata
-on:
-  workflow_dispatch:
+name: SR8 metadata
+on: workflow_dispatch
 permissions:
   contents: read
 jobs:
@@ -9,4 +7,4 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
-      - run: test "$(node -p "require('./package.json').version")" = 4.0.0-sr.7
+      - run: test "$(node -p "require('./package.json').version")" = 4.0.0-sr.8

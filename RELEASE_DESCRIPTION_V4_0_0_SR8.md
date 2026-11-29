@@ -1,0 +1,5 @@
+# GFG Extreme 4.0.0-sr.8 — ND-SSR
+
+Experimental build; no stable release replacement. Exact fullscreen SDR 1024×640 to 1280×800. Three stages on one frame: SR.2 geometry plus content-dependent perturbations with soft source projection; source-guided directional relaxation, shock and actual forward residual; Hessian refinement on the already reconstructed 800p grid, with a second consistency guard. No temporal history for SR. The perturbation is deterministic, not random frame-to-frame grain, and is suppressed on flats and crisp edges. This is perceptual inference, not recovery of uniquely determined missing pixels. It is not an exact nullspace projection. GPU cost, flicker, and native-800p efficiency are unverified on Deck. Aliased sources may regress. Standalone Focus is skipped only on the active cascade path; existing fallback, launch automation, and Governor/Balanced behavior are preserved.
+
+Install the ZIP via Decky, update Gamescope from Setup and reboot. Enable Graphics → Super Resolution → Auto. Launch from Steam. Compare on a fixed scene, cap and TDP against SR.2 and native 800p.
