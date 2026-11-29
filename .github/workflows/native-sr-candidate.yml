@@ -1,7 +1,7 @@
-name: Package GFG Extreme 4.0 RC1
+name: Package GFG Extreme 4.0 RC2
 on:
   push:
-    branches: [candidate/4.0.0-rc1]
+    branches: [candidate/4.0.0-rc2]
 permissions:
   contents: read
   actions: read
@@ -11,8 +11,8 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       ENGINE_REPO: wavessevaw/GSF_Kedavra
-      ENGINE_RUN: "46142858799"
-      ENGINE_SHA: e34e6b4e573693b3da53a2bce44016954013e3e5
+      ENGINE_RUN: "46231951111"
+      ENGINE_SHA: ab802f91a878a73a7498b88ae9f52c3922681f29
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -38,20 +38,20 @@ jobs:
         with:
           github-token: ${{ github.token }}
           repository: wavessevaw/GSF_Kedavra
-          run-id: 46142858799
+          run-id: 46231951111
           name: gamescope-runtime
           path: runtime-build
       - uses: actions/download-artifact@v4
         with:
           github-token: ${{ github.token }}
           repository: wavessevaw/GSF_Kedavra
-          run-id: 46142858799
+          run-id: 46231951111
           name: kedavra-deck-bench
           path: bench-build
       - name: Verify installation archive
         run: |
-          test "$(cat runtime-build/VERSION)" = "kedavra-1.9.0-rc.1-${ENGINE_SHA::7}"
-          bash scripts/build_release.sh 4.0.0-rc.1 "$PWD/runtime-build" "$PWD/out" "$PWD/bench-build"
+          test "$(cat runtime-build/VERSION)" = "kedavra-1.9.0-rc.2-${ENGINE_SHA::7}"
+          bash scripts/build_release.sh 4.0.0-rc.2 "$PWD/runtime-build" "$PWD/out" "$PWD/bench-build"
           cd out
           sha256sum -c SHA256SUMS.txt
           unzip -tq *.zip
@@ -61,11 +61,31 @@ jobs:
           for shader in ../bench-build/*.spv; do
             cmp <(unzip -p *.zip "GFG-Extreme/bench/$(basename "$shader")") "$shader"
           done
-          test "$(unzip -p *.zip GFG-Extreme/package.json | jq -r .version)" = 4.0.0-rc.1
+          test "$(unzip -p *.zip GFG-Extreme/package.json | jq -r .version)" = 4.0.0-rc.2
           cd ..
-          bash scripts/build_release.sh 4.0.0-rc.1 "$PWD/runtime-build" "$RUNNER_TEMP/repeat" "$PWD/bench-build"
+          bash scripts/build_release.sh 4.0.0-rc.2 "$PWD/runtime-build" "$RUNNER_TEMP/repeat" "$PWD/bench-build"
           cmp out/*.zip "$RUNNER_TEMP"/repeat/*.zip
       - uses: actions/upload-artifact@v4
         with:
-          name: GFG-Extreme-4.0.0-RC1
+          name: GFG-Extreme-4.0.0-RC2
           path: out/
+  prerelease:
+    needs: candidate
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      actions: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: GFG-Extreme-4.0.0-RC2
+          path: out
+      - name: Publish verified RC2 as a pre-release
+        run: |
+          cd out
+          sha256sum -c SHA256SUMS.txt
+          unzip -tq GFG-Extreme-v4_0_0-rc_2.zip
+          gh release create v4.0.0-rc.2 GFG-Extreme-v4_0_0-rc_2.zip SHA256SUMS.txt --target "$GITHUB_SHA" --title "GFG Extreme 4.0.0 RC2" --notes-file ../RELEASE_DESCRIPTION_V4_0_0_RC2.md --prerelease --latest=false

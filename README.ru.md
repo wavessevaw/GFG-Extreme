@@ -4,15 +4,15 @@
 
 <img src="docs/img/logo.png" alt="GFG Extreme" width="144">
 
-# GFG EXTREME 4.0.0 · RC1
+# GFG EXTREME 4.0.0 · RC2
 
 **MOST POWERFUL DECKY PLUGIN EVER.**
 
 640p → 800p Super Resolution · Compositor-Native Frame Generation · Intelligent APU Control · Gamescope Integration
 
-[**Скачать RC1**](https://github.com/wavessevaw/GFG-Extreme/releases/tag/v4.0.0-rc.1) · [Установка](#установка) · [Kedavra](#02--gsf-kedavra) · [Autopilot](#04--gfg-autopilot) · [Режимы](#06--performance-modes) · [HUD](#08--observability)
+[**Скачать RC2**](https://github.com/wavessevaw/GFG-Extreme/releases/tag/v4.0.0-rc.2) · [Установка](#установка) · [Kedavra](#02--gsf-kedavra) · [Autopilot](#04--gfg-autopilot) · [Режимы](#06--performance-modes) · [HUD](#08--observability)
 
-[![Release](https://img.shields.io/badge/candidate-4.0.0%20RC1-fb0d00?style=flat-square)](https://github.com/wavessevaw/GFG-Extreme/releases/tag/v4.0.0-rc.1)
+[![Release](https://img.shields.io/badge/candidate-4.0.0%20RC2-fb0d00?style=flat-square)](https://github.com/wavessevaw/GFG-Extreme/releases/tag/v4.0.0-rc.2)
 [![Downloads](https://img.shields.io/github/downloads/wavessevaw/GFG-Extreme/total?style=flat-square&color=20242e)](https://github.com/wavessevaw/GFG-Extreme/releases)
 [![Steam Deck](https://img.shields.io/badge/Steam%20Deck-OLED%20%7C%20LCD-20242e?style=flat-square)](#установка)
 [![Decky](https://img.shields.io/badge/Decky%20Loader-plugin-20242e?style=flat-square)](https://github.com/SteamDeckHomebrew/decky-loader)
@@ -47,10 +47,12 @@
 
 Kedavra применяет Focus и восстанавливает детали по четырём реальным кадрам. При ×2 и ×3 промежуточные кадры используют тот же кэш. Autopilot продолжает управлять FPS и питанием. После выключения Auto возвращаются сохранённые настройки Focus.
 
+RC2 заменяет итерационный решатель сепарабельной реконструкцией с предвычисленными коэффициентами, сохраняя четыре реальных кадра и кэш деталей. Производительность и качество на устройстве ещё проверяются.
+
 **Почему в Graphics отображается Spatial SR или Bypass?** Проверьте размер входного кадра и выхода. Временной реконструкции нужны полноэкранный SDR, совместимые настройки Focus, четыре пригодных реальных кадра и достаточный запас времени GPU. Игра может проигнорировать запрошенное максимальное разрешение. Внутреннее разрешение игры может отличаться.
 
 
-Одно и то же поле зрения и момент времени показаны для входа, SR.6, RC1 и эталона. Сцена синтетическая. [Сравнение в движении и замеры](docs/sr-rc1/README.md) · [Graphics в RC1](docs/sr-rc1/graphics.png)
+Для сравнения с предыдущим RC1 одно и то же поле зрения и момент времени показаны для входа, SR.6, RC1 и эталона. Сцена синтетическая. [Сравнение в движении и замеры](docs/sr-rc1/README.md) · [Graphics в RC1](docs/sr-rc1/graphics.png)
 
 ![640p source, SR.6, RC1 and native reference](docs/sr-rc1/scene.png)
 
@@ -92,7 +94,7 @@ Lossless Scaling и сторонние слои генерации не нужн
 
 ## Установка
 
-1. Скачайте **GFG-Extreme-v4_0_0-rc_1.zip** со страницы [кандидата](https://github.com/wavessevaw/GFG-Extreme/releases/tag/v4.0.0-rc.1).
+1. Скачайте **GFG-Extreme-v4_0_0-rc_2.zip** со страницы [кандидата](https://github.com/wavessevaw/GFG-Extreme/releases/tag/v4.0.0-rc.2).
 2. В Decky Loader: **Settings → Developer → Install Plugin from ZIP**, выберите файл.
 3. Откройте GFG Extreme. При первой установке выберите **Install engine**, затем **Reboot now**. При обновлении со старой версии выполните **Setup → Reinstall Gamescope KEDAVRA** и перезагрузку. Вкладки откроются после запуска соответствующего Gamescope Kedavra.
 4. Запустите игру и выберите режим на вкладке **Dash**. Больше ничего настраивать не нужно: ни параметров запуска, ни скриптов в Desktop Mode.
@@ -150,7 +152,7 @@ GSF Kedavra — собственный графический движок GFG E
 
 С 3.3.1 (GSF Kedavra 1.4.3) поворот камеры идёт единой картинкой: движение камеры описывается проективным преобразованием плоскости (точным движением картинки при повороте), и каждый сгенерированный кадр показывает камеру, повёрнутую ровно на свою долю угла, и поворот идёт цельно и плавно по всему экрану. Тест движка, поворот до 10° за кадр: 25,35 → 27,56 дБ, ошибка от кадра к кадру 8,70 → 5,18.
 
-В кандидат входит GSF Kedavra 1.9.0-rc.1. При 60 Гц и включённой генерации все режимы целятся в 30 исходных FPS, включая Battery и работу с доком.
+В кандидат входит GSF Kedavra 1.9.0-rc.2. При 60 Гц и включённой генерации все режимы целятся в 30 исходных FPS, включая Battery и работу с доком.
 
 **Processing pipeline**
 
@@ -607,6 +609,6 @@ GFG Extreme 3 использует собственное ядро кадров�
 
 <img src="docs/img/logo.png" alt="GFG Extreme" width="56">
 
-<sub>GFG EXTREME 4.0.0 RC1 · POWERED BY GSF KEDAVRA · Сделано для Steam Deck · GPL-3.0-or-later</sub>
+<sub>GFG EXTREME 4.0.0 RC2 · POWERED BY GSF KEDAVRA · Сделано для Steam Deck · GPL-3.0-or-later</sub>
 
 </div>
