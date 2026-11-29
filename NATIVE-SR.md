@@ -1,13 +1,5 @@
-# Native Super Resolution · 4.0.0 RC2
+# GFG Extreme 4.0.0-sr.7 · SR.2 Enhanced Cascade
 
-Enable **Graphics → Super Resolution → Auto** after installing the bundled Gamescope runtime and rebooting. On the normal Steam library launch path GFG records the signed-in user's original settings, requests 1024 × 640 and checks Steam's internal-display override before calling RunGame. Other launch surfaces receive a best-effort notification. A game can ignore the request or render internally at a different size. Check the submitted surface in Graphics.
+Experimental test build, not a stable release. Exact 1024 × 640 → 1280 × 800 SDR. Original SR.2 geometry/phase prior plus two bounded single-frame adjoint residual corrections using the piecewise-linear 5:4 forward operator. No SR-only motion capture or temporal reconstruction. Standalone Focus is suppressed only while the cascade runs; the normal Focus path is preserved otherwise. One 800p output image and one tiled compute dispatch precede the normal composite. GPU cost and perceptual quality require hardware validation; spatial fallback protects the existing FG budget. No changes to Balanced or Governor.
 
-Temporal reconstruction requires a fullscreen 1024 × 640 SDR layer at 1280 × 800, Focus, usable real history and a compatible post chain. RC2 replaces the iterative PCG solve with phase-specific separable reconstruction of the four observed lattices. The runtime banks one 8-bit signed-luma correction per real anchor and reprojects valid corrections using the existing pair selection. Cuts, conflicting observations and GPU budget pressure can invoke spatial fallback. HDR and unrelated display sizes follow their normal paths.
-
-### Rollback
-
-Turn Auto off in the same Steam account and check that the per-game settings return. Reinstall the SR.6 Cached plugin ZIP, reinstall its matching Gamescope from Setup, then reboot. To return to stock Gamescope use the runtime removal option in Setup. If the frontend was interrupted, load the plugin in the same account with Auto off so it can retry outstanding restorations.
-
-[SR.6 reference build](https://github.com/wavessevaw/GSF_Kedavra/actions/runs/46138074808) · [RC1 reference audit and measurements](docs/sr-rc1/README.md)
-
-RC2 passes the engine and Vulkan checks, but comparative Deck performance, quality and battery life remain to be verified. [RC2 engine build](https://github.com/wavessevaw/GSF_Kedavra/actions/runs/46231951111).
+Install the inner ZIP through Decky Loader, update the bundled Gamescope from Setup, reboot, then enable Graphics → Super Resolution → Auto. Launch from Steam library. Compare against original SR.2 and native 800p at the same real FPS, refresh, settings and TDP. Disable Auto before rolling back and reinstall matching runtime.
