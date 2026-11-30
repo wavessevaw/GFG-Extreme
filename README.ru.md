@@ -4,18 +4,18 @@
 
 <img src="docs/img/logo.png" alt="GFG Extreme" width="144">
 
-# GFG EXTREME 4.0.2
+# GFG EXTREME 4.0.3
 
-**4.0.2 — Pixel Generation PG.3.** Обучаемая пространственная реконструкция 1024×640 → 1280×800 с 1 876 весами и адаптивным усилением текстур. Один вычислительный проход, без истории кадров и векторов движения. Используется [проверенный в CI runtime PG.3](https://github.com/wavessevaw/GSF_Kedavra/actions/runs/46359464974). Подтверждена работа на Deck по результатам теста сопровождающего проекта; универсальные замеры производительности отсутствуют.
+**4.0.3 — Independent Kedavra Focus.** PG.3 и его адаптивное усиление текстур сохранены. Оригинальный Focus работает дополнительно после SR на 1280×800. При включении SR Focus активируется автоматически; его можно отключить вручную. Без SR сохраняется самостоятельная настройка профиля. Дополнительный проход требует GPU-ресурсов.
 
 
 **MOST POWERFUL DECKY PLUGIN EVER.**
 
 Compositor-Native Frame Generation · Intelligent APU Control · Gamescope Integration · Super Resolution
 
-[**Скачать последнюю**](https://github.com/wavessevaw/GFG-Extreme/releases/tag/v4.0.2) · [Установка](#установка) · [Kedavra](#02--gsf-kedavra) · [Super Resolution](#super-resolution) · [Autopilot](#04--gfg-autopilot) · [Режимы](#06--performance-modes) · [HUD](#08--observability)
+[**Скачать последнюю**](https://github.com/wavessevaw/GFG-Extreme/releases/tag/v4.0.3) · [Установка](#установка) · [Kedavra](#02--gsf-kedavra) · [Super Resolution](#super-resolution) · [Autopilot](#04--gfg-autopilot) · [Режимы](#06--performance-modes) · [HUD](#08--observability)
 
-[![Release](https://img.shields.io/badge/release-4.0.2-fb0d00?style=flat-square)](https://github.com/wavessevaw/GFG-Extreme/releases/tag/v4.0.2)
+[![Release](https://img.shields.io/badge/release-4.0.3-fb0d00?style=flat-square)](https://github.com/wavessevaw/GFG-Extreme/releases/tag/v4.0.3)
 [![Downloads](https://img.shields.io/github/downloads/wavessevaw/GFG-Extreme/total?style=flat-square&color=20242e)](https://github.com/wavessevaw/GFG-Extreme/releases)
 [![Steam Deck](https://img.shields.io/badge/Steam%20Deck-OLED%20%7C%20LCD-20242e?style=flat-square)](#установка)
 [![Decky](https://img.shields.io/badge/Decky%20Loader-plugin-20242e?style=flat-square)](https://github.com/SteamDeckHomebrew/decky-loader)
@@ -75,7 +75,7 @@ Lossless Scaling и сторонние слои генерации не нужн
 
 ## Установка
 
-1. Скачайте **GFG-Extreme-v4_0_2.zip** со страницы [актуального релиза](https://github.com/wavessevaw/GFG-Extreme/releases/tag/v4.0.2).
+1. Скачайте **GFG-Extreme-v4_0_3.zip** со страницы [актуального релиза](https://github.com/wavessevaw/GFG-Extreme/releases/tag/v4.0.3).
 2. В Decky Loader: **Settings → Developer → Install Plugin from ZIP**, выберите файл.
 3. Откройте GFG Extreme. При первой установке выберите **Install engine**, затем **Reboot now**. При обновлении со старой версии выполните **Setup → Engine Install → Reinstall** и перезагрузку. Вкладки откроются после запуска соответствующего Gamescope Kedavra.
 4. Запустите игру и выберите режим на вкладке **Dash**. Больше ничего настраивать не нужно: ни параметров запуска, ни скриптов в Desktop Mode.
@@ -520,7 +520,7 @@ Super Resolution восстанавливает поддерживаемый SDR
 
 **Как использовать:** обновите Gamescope в Setup, перезагрузите Deck, включите Auto и запустите игру из Steam. При подходящем запуске GFG запрашивает 1024×640 и включает переопределение разрешения для встроенного дисплея до запуска. Прежние настройки сохраняются в журнале учётной записи Steam и восстанавливаются при выключении Auto без перезаписи конфликтующих внешних изменений. Уже запущенной игре может потребоваться перезапуск.
 
-SR Auto выбирает Focus в эффективной конфигурации без изменения сохранённых настроек. Активный генератор PG.3 заменяет отдельный Focus; в резервном режиме сохраняется применимый путь Focus. FG может быть включена или выключена. Штатное управление питанием продолжается.
+При активации SR Auto автоматически включает Focus, не меняя сохранённые настройки профиля. Focus можно отключить вручную. Оригинальный Focus работает после PG.3 на выходном разрешении; при резервном режиме SR сохраняет обычный путь обработки. FG может быть включена или выключена. Штатное управление питанием продолжается.
 
 **Статусы Graphics**
 
@@ -685,7 +685,7 @@ GFG Extreme 4.0.0 использует собственный графическ
 * Platform: Steam Deck / SteamOS
 * License: GPL-3.0-or-later, с соблюдением лицензий используемых компонентов
 
-README описывает базовую архитектуру 4.0.0 и изменения 4.0.2.
+README описывает базовую архитектуру 4.0.0 и изменения 4.0.3.
 
 ---
 
@@ -693,6 +693,6 @@ README описывает базовую архитектуру 4.0.0 и изм�
 
 <img src="docs/img/logo.png" alt="GFG Extreme" width="56">
 
-<sub>GFG EXTREME 4.0.2 · POWERED BY GSF KEDAVRA · Сделано для Steam Deck · GPL-3.0-or-later</sub>
+<sub>GFG EXTREME 4.0.3 · POWERED BY GSF KEDAVRA · Сделано для Steam Deck · GPL-3.0-or-later</sub>
 
 </div>

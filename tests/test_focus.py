@@ -68,10 +68,34 @@ class FocusIntegrationTest(unittest.TestCase):
             source = {'fresh': True, 'focus_status': status, 'focus_frames': 123}
             self.assertEqual(Service._engine_view(source), source)
 
-    def test_sr_forces_focus_without_overwriting_saved_profile(self):
+    def test_sr_defaults_to_focus_without_overwriting_saved_profile(self):
         saved = filters.normalize({"focus": False, "sharpen": "dls", "sharpness": 0.35})
         effective = filters.for_sr(saved, True)
         self.assertEqual(filters.to_post(effective), "detail=1")
         self.assertEqual(filters.to_post(shed(effective, 2)), "detail=1")
         self.assertFalse(saved["focus"])
         self.assertEqual(filters.to_post(filters.for_sr(saved, False)), "dls=0.35:0.17")
+
+    def test_sr_focus_override_and_reactivation(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / 'settings.json'
+            store = settings.Settings(path)
+            store.update_profile('default', {'filters': filters.normalize({'focus': True})})
+            self.assertTrue(store.data['engine']['sr_focus'])
+            self.assertTrue(store.set_section('engine', {'super_resolution': True})['sr_focus'])
+            self.assertFalse(store.set_section('engine', {'sr_focus': False})['sr_focus'])
+            store = settings.Settings(path)
+            eng = store.data['engine']
+            saved = store.data['profiles']['default']['filters']
+            self.assertTrue(saved['focus'])
+            self.assertEqual(filters.to_post(filters.for_sr(saved, True, eng['sr_focus'])), '')
+            self.assertEqual(filters.to_post(filters.for_sr(saved, False, eng['sr_focus'])), 'detail=1')
+            self.assertFalse(store.set_section('engine', {'super_resolution': True})['sr_focus'])
+            store.set_section('engine', {'super_resolution': False})
+            self.assertTrue(store.set_section('engine', {'super_resolution': True})['sr_focus'])
+
+    def test_sr_override_off_restores_saved_sharpening(self):
+        saved = filters.normalize({'focus': False, 'sharpen': 'dls', 'sharpness': .35})
+        self.assertEqual(filters.to_post(filters.for_sr(saved, True, False)), 'dls=0.35:0.17')
+        self.assertEqual(filters.to_post(filters.for_sr(saved, True, True)), 'detail=1')
+        self.assertFalse(saved['focus'])

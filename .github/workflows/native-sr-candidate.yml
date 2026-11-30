@@ -1,7 +1,7 @@
-name: Publish GFG Extreme 4.0.2
+name: Publish GFG Extreme 4.0.3
 on:
   push:
-    branches: [release/4.0.2]
+    branches: [release/4.0.3]
 permissions:
   contents: read
   actions: read
@@ -11,8 +11,8 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       ENGINE_REPO: wavessevaw/GSF_Kedavra
-      ENGINE_RUN: "46359464974"
-      ENGINE_SHA: 9feaec7802d0b307b7b57c5ef0bbb9e6c230ba62
+      ENGINE_RUN: "46393489375"
+      ENGINE_SHA: 0c520e3908796fe52d30253bc30a5a04103249f3
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -32,27 +32,27 @@ jobs:
           test "$(gh api repos/$ENGINE_REPO/actions/runs/$ENGINE_RUN --jq .head_sha)" = "$ENGINE_SHA"
           gh run watch "$ENGINE_RUN" --repo "$ENGINE_REPO" --exit-status --interval 20
           gh api repos/$ENGINE_REPO/actions/runs/$ENGINE_RUN/jobs --jq '.jobs[] | [.name,.conclusion] | @tsv' > "$RUNNER_TEMP/engine-jobs"
-          for job in model-and-engine gamescope runtime-on-older-glibc gfg-cascade; do
+          for job in model-and-engine gamescope runtime-on-older-glibc detail-lab plugin decky; do
             grep -Fx "$(printf '%s\tsuccess' "$job")" "$RUNNER_TEMP/engine-jobs"
           done
       - uses: actions/download-artifact@v4
         with:
           github-token: ${{ github.token }}
           repository: wavessevaw/GSF_Kedavra
-          run-id: 46359464974
+          run-id: 46393489375
           name: gamescope-runtime
           path: runtime-build
       - uses: actions/download-artifact@v4
         with:
           github-token: ${{ github.token }}
           repository: wavessevaw/GSF_Kedavra
-          run-id: 46359464974
+          run-id: 46393489375
           name: kedavra-deck-bench
           path: bench-build
       - name: Verify installation archive
         run: |
-          test "$(cat runtime-build/VERSION)" = "kedavra-4.0.2-pre.4-${ENGINE_SHA::7}"
-          bash scripts/build_release.sh 4.0.2 "$PWD/runtime-build" "$PWD/out" "$PWD/bench-build"
+          test "$(cat runtime-build/VERSION)" = "kedavra-4.0.3-focus-${ENGINE_SHA::7}"
+          bash scripts/build_release.sh 4.0.3 "$PWD/runtime-build" "$PWD/out" "$PWD/bench-build"
           cd out
           sha256sum -c SHA256SUMS.txt
           unzip -tq *.zip
@@ -62,14 +62,14 @@ jobs:
           for shader in ../bench-build/*.spv; do
             cmp <(unzip -p *.zip "GFG-Extreme/bench/$(basename "$shader")") "$shader"
           done
-          test "$(unzip -p *.zip GFG-Extreme/package.json | jq -r .version)" = 4.0.2
-          unzip -p *.zip GFG-Extreme/py_modules/gfg_plugin/paths.py | grep -Fx 'VERSION = "4.0.2"'
+          test "$(unzip -p *.zip GFG-Extreme/package.json | jq -r .version)" = 4.0.3
+          unzip -p *.zip GFG-Extreme/py_modules/gfg_plugin/paths.py | grep -Fx 'VERSION = "4.0.3"'
           cd ..
-          bash scripts/build_release.sh 4.0.2 "$PWD/runtime-build" "$RUNNER_TEMP/repeat" "$PWD/bench-build"
+          bash scripts/build_release.sh 4.0.3 "$PWD/runtime-build" "$RUNNER_TEMP/repeat" "$PWD/bench-build"
           cmp out/*.zip "$RUNNER_TEMP"/repeat/*.zip
       - uses: actions/upload-artifact@v4
         with:
-          name: GFG-Extreme-4.0.2
+          name: GFG-Extreme-4.0.3
           path: out/
   release:
     needs: candidate
@@ -83,11 +83,11 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
-          name: GFG-Extreme-4.0.2
+          name: GFG-Extreme-4.0.3
           path: out
       - name: Publish verified PG.3 release
         run: |
           cd out
           sha256sum -c SHA256SUMS.txt
-          unzip -tq GFG-Extreme-v4_0_2.zip
-          gh release create v4.0.2 GFG-Extreme-v4_0_2.zip SHA256SUMS.txt --target "$GITHUB_SHA" --title "GFG Extreme 4.0.2 — Pixel Generation PG.3" --notes-file ../RELEASE_DESCRIPTION_V4_0_2.md --latest
+          unzip -tq GFG-Extreme-v4_0_3.zip
+          gh release create v4.0.3 GFG-Extreme-v4_0_3.zip SHA256SUMS.txt --target "$GITHUB_SHA" --title "GFG Extreme 4.0.3 — Independent Kedavra Focus" --notes-file ../RELEASE_DESCRIPTION_V4_0_3.md --latest

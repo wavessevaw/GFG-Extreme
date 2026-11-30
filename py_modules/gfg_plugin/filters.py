@@ -106,9 +106,9 @@ def is_active(cfg: Dict[str, Any]) -> bool:
     return cfg["focus"] or bool(cfg["effects"]) or cfg["sharpen"] != "none" or cfg["aa"] != "none"
 
 
-def for_sr(cfg: Dict[str, Any], enabled: bool) -> Dict[str, Any]:
-    """SR forces fixed-strength Focus; disabling SR restores the saved filter preference."""
-    return {**cfg, "focus": True} if enabled else cfg
+def for_sr(cfg: Dict[str, Any], enabled: bool, sr_focus: bool = True) -> Dict[str, Any]:
+    """SR defaults to Focus on, with independent manual override; retain saved profile."""
+    return {**cfg, "focus": sr_focus is not False} if enabled else cfg
 
 
 def to_post(cfg: Dict[str, Any]) -> str:

@@ -4,18 +4,18 @@
 
 <img src="docs/img/logo.png" alt="GFG Extreme" width="144">
 
-# GFG EXTREME 4.0.2
+# GFG EXTREME 4.0.3
 
-**4.0.2 — Pixel Generation PG.3.** Learned spatial reconstruction from 1024×640 to 1280×800, with 1,876 weights and adaptive texture refinement. One compute dispatch, no frame history or motion vectors for SR. Uses the [CI-validated PG.3 runtime](https://github.com/wavessevaw/GSF_Kedavra/actions/runs/46359464974). Maintainer testing on Deck was positive; broad hardware performance measurements are not yet available.
+**4.0.3 — Independent Kedavra Focus.** PG.3 and its adaptive texture refinement are unchanged. Genuine Focus runs independently after dedicated SR at 1280×800. Enabling SR enables Focus by default; the switch remains editable. Without SR, the saved standalone preference is restored. The extra pass has a GPU cost.
 
 
 **MOST POWERFUL DECKY PLUGIN EVER.**
 
 Compositor-Native Frame Generation · Intelligent APU Control · Gamescope Integration · Super Resolution
 
-[**Download latest**](https://github.com/wavessevaw/GFG-Extreme/releases/tag/v4.0.2) · [Install](#installation) · [Kedavra](#02--gsf-kedavra) · [Super Resolution](#super-resolution) · [Autopilot](#04--gfg-autopilot) · [Modes](#06--performance-modes) · [HUD](#08--observability)
+[**Download latest**](https://github.com/wavessevaw/GFG-Extreme/releases/tag/v4.0.3) · [Install](#installation) · [Kedavra](#02--gsf-kedavra) · [Super Resolution](#super-resolution) · [Autopilot](#04--gfg-autopilot) · [Modes](#06--performance-modes) · [HUD](#08--observability)
 
-[![Release](https://img.shields.io/badge/release-4.0.2-fb0d00?style=flat-square)](https://github.com/wavessevaw/GFG-Extreme/releases/tag/v4.0.2)
+[![Release](https://img.shields.io/badge/release-4.0.3-fb0d00?style=flat-square)](https://github.com/wavessevaw/GFG-Extreme/releases/tag/v4.0.3)
 [![Downloads](https://img.shields.io/github/downloads/wavessevaw/GFG-Extreme/total?style=flat-square&color=20242e)](https://github.com/wavessevaw/GFG-Extreme/releases)
 [![Steam Deck](https://img.shields.io/badge/Steam%20Deck-OLED%20%7C%20LCD-20242e?style=flat-square)](#installation)
 [![Decky](https://img.shields.io/badge/Decky%20Loader-plugin-20242e?style=flat-square)](https://github.com/SteamDeckHomebrew/decky-loader)
@@ -75,7 +75,7 @@ A closed TDP control loop with feedback that verifies every decision it makes.
 
 ## Installation
 
-1. Download **GFG-Extreme-v4_0_2.zip** from the [latest release](https://github.com/wavessevaw/GFG-Extreme/releases/tag/v4.0.2).
+1. Download **GFG-Extreme-v4_0_3.zip** from the [latest release](https://github.com/wavessevaw/GFG-Extreme/releases/tag/v4.0.3).
 2. In Decky Loader: **Settings → Developer → Install Plugin from ZIP**, pick the file.
 3. Open GFG Extreme. On first installation choose **Install engine**, then **Reboot now**. When updating from an older version, use **Setup → Engine Install → Reinstall** and reboot. The tabs unlock once the matching Kedavra Gamescope runs.
 4. Start a game and choose a mode on **Dash**. Nothing else to set up: no launch options, no Desktop Mode scripts.
@@ -514,7 +514,7 @@ Each stage operates on the result of the preceding stage. The first builds the b
 
 **How to use it:** update Gamescope from Setup, reboot, enable Auto and launch from Steam. For eligible launches, GFG requests 1024×640 and enables the Steam internal-display override before starting the game. Previous settings are journalled per Steam account and restored when Auto is disabled, without overwriting conflicting external changes. An already-running game may need a restart.
 
-SR Auto selects Focus in the effective configuration without modifying saved preferences. The active PG.3 generator replaces standalone Focus; on fallback the eligible Focus path remains available. FG can be on or off. Normal power control continues.
+SR Auto enables Focus on activation without modifying saved standalone preferences. The Focus toggle remains available during SR. The original Focus runs after PG.3 at output resolution; on SR fallback it retains its usual source path. FG can be on or off. Normal power control continues.
 
 **Graphics status**
 
@@ -679,7 +679,7 @@ The 4.0.0 package passed automated backend/frontend tests, sandbox scenarios, en
 * Platform: Steam Deck / SteamOS
 * License: GPL-3.0-or-later, respecting the licences of the components used
 
-This README describes the 4.0.0 base architecture and the 4.0.2 changes.
+This README describes the 4.0.0 base architecture and the 4.0.3 changes.
 
 ---
 
@@ -687,6 +687,6 @@ This README describes the 4.0.0 base architecture and the 4.0.2 changes.
 
 <img src="docs/img/logo.png" alt="GFG Extreme" width="56">
 
-<sub>GFG EXTREME 4.0.2 · POWERED BY GSF KEDAVRA · Made for Steam Deck · GPL-3.0-or-later</sub>
+<sub>GFG EXTREME 4.0.3 · POWERED BY GSF KEDAVRA · Made for Steam Deck · GPL-3.0-or-later</sub>
 
 </div>

@@ -186,7 +186,7 @@ function Graphics({ s, set, cat }) {
   const prof = s.settings.profiles[s.profiles.active] || s.settings.profiles.default;
   const savedFilters = prof.filters || { effects: [], sharpen: "none", sharpness: 0.4, denoise: 0.17, aa: "none" };
   const srFocus = !!s.settings.engine.super_resolution;
-  const f = srFocus ? { ...savedFilters, focus: true } : savedFilters;
+  const f = srFocus ? { ...savedFilters, focus: s.settings.engine.sr_focus !== false } : savedFilters;
   const scope = (s.profiles.active || "").startsWith("app:") ? "game" : "default";
   const put = (changes) => set(() => rpc.setProfile(scope, { filters: { ...savedFilters, ...changes } }));
   const presets = (cat && cat.presets) || [], effects = (cat && cat.effects) || [];
@@ -218,7 +218,7 @@ function Graphics({ s, set, cat }) {
         (engine.sr_output_width || "–") + " × " + (engine.sr_output_height || "–") +
         (s.live.sr_message ? " · " + s.live.sr_message : "")) : null),
     h(Card, { title: "IMAGE CLARITY" },
-      h(Row, { k: "Kedavra Focus", first: true }, srFocus ? h("span", { className: "v" }, "Auto · SR") : h(Tog, { on: !!f.focus, onChange: (v) => put({ focus: v }) })),
+      h(Row, { k: "Kedavra Focus", first: true }, h(Tog, { on: !!f.focus, onChange: (v) => srFocus ? set(() => rpc.setSection("engine", { sr_focus: v })) : put({ focus: v }) })),
       h("div", { className: "sub" }, focusMessage),
       f.focus ? h("div", { className: "note" }, "Focus keeps your CAS/DLS settings saved.") : null),
     h(Card, { title: "LOOK" },

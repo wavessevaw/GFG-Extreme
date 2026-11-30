@@ -55,7 +55,17 @@ const focusCall = await page.evaluate(() => window.__calls.find(c => c[0] === "s
 if (!focusCall || focusCall[1][1].filters.sharpen !== "cas" || focusCall[1][1].filters.sharpness !== 0.5) errors.push("Focus must preserve saved CAS configuration");
 await page.evaluate(() => { window.__state.settings.engine.super_resolution = true; });
 await page.waitForTimeout(1200);
-if (await page.locator(".lrow", { hasText: "Kedavra Focus" }).innerText().then(x => !x.includes("Auto · SR"))) errors.push("SR must force Focus in UI");
+const srFocusToggle = page.locator(".lrow", { hasText: "Kedavra Focus" }).locator(".tog");
+if (!(await srFocusToggle.evaluate(e => e.classList.contains("on")))) errors.push("SR defaults Focus on");
+await srFocusToggle.click();
+await page.waitForTimeout(150);
+if (!(await page.evaluate(() => window.__calls.some(c => c[0] === "set_section" && c[1][0] === "engine" && c[1][1].sr_focus === false)))) errors.push("SR Focus can be manually disabled");
+await page.evaluate(() => { window.__state.settings.engine.sr_focus = false; });
+await page.waitForTimeout(1200);
+if (await srFocusToggle.evaluate(e => e.classList.contains("on"))) errors.push("SR Focus override not reflected in UI");
+await srFocusToggle.click();
+await page.waitForTimeout(150);
+if (!(await page.evaluate(() => window.__calls.some(c => c[0] === "set_section" && c[1][0] === "engine" && c[1][1].sr_focus === true)))) errors.push("SR Focus cannot be re-enabled");
 await page.evaluate(() => { window.__state.settings.engine.super_resolution = false; });
 await page.waitForTimeout(1200);
 await page.locator(".tab", { hasText: "Dash" }).first().click(); await page.waitForTimeout(200);
