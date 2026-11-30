@@ -6,7 +6,7 @@
 
 # GFG EXTREME 4.0.3
 
-**4.0.3 — Independent Kedavra Focus.** PG.3 and its adaptive texture refinement are unchanged. Genuine Focus runs independently after dedicated SR at 1280×800. Enabling SR enables Focus by default; the switch remains editable. Without SR, the saved standalone preference is restored. The extra pass has a GPU cost.
+**4.0.3 — Super Resolution and Kedavra Focus now work together.**
 
 
 **MOST POWERFUL DECKY PLUGIN EVER.**
@@ -73,17 +73,12 @@ A closed TDP control loop with feedback that verifies every decision it makes.
 
 ---
 
-### What's new
+### What's new in GFG Extreme 4
 
-**[4.0.3](https://github.com/wavessevaw/GFG-Extreme/releases/tag/v4.0.3)**
-- Independent Kedavra Focus after SR instead of replacing it with PG.3.
-- Focus starts automatically with SR and can be switched off manually.
-- Telemetry tracks actual Focus processing; PG.3 reconstruction is unchanged.
-
-**[4.0.2](https://github.com/wavessevaw/GFG-Extreme/releases/tag/v4.0.2)**
-- Learned PG.3 reconstruction with 1,876 weights: 1024×640 → 1280×800.
-- Improved fine texture and diagonal reconstruction, with adaptive detail refinement.
-- Single SR compute dispatch without frame history or motion vectors.
+- **[4.0.3](https://github.com/wavessevaw/GFG-Extreme/releases/tag/v4.0.3) — More control over sharpness.** Kedavra Focus works alongside Super Resolution as a separate filter, enabled automatically with an optional manual override.
+- **[4.0.2](https://github.com/wavessevaw/GFG-Extreme/releases/tag/v4.0.2) — More detail.** A learned reconstruction model improves fine textures and detail recovery when upscaling to 800p.
+- **[4.0.1](https://github.com/wavessevaw/GFG-Extreme/releases/tag/v4.0.1) — Smoother edges.** Improved diagonal and jagged-edge handling in Super Resolution and Focus.
+- **[4.0.0](https://github.com/wavessevaw/GFG-Extreme/releases/tag/v4.0.0) — Super Resolution.** Render at 640p instead of 800p (36% fewer pixels), reconstruct to 800p and let GFG manage resolution automatically.
 
 ## Installation
 
