@@ -73,6 +73,10 @@ A closed TDP control loop with feedback that verifies every decision it makes.
 
 ---
 
+## What's new in 4.0.3 — Super Resolution and Focus together
+
+Kedavra Focus now works as a separate sharpening filter after Super Resolution, instead of being replaced by the reconstruction model. It starts automatically with SR and can be disabled manually. The neural reconstruction and texture refinement introduced in 4.0.2 remain unchanged.
+
 ## Installation
 
 1. Download **GFG-Extreme-v4_0_3.zip** from the [latest release](https://github.com/wavessevaw/GFG-Extreme/releases/tag/v4.0.3).
