@@ -1,0 +1,2 @@
+# GFG Extreme 4.0.2-pre.4 — PG.3 candidate
+Conservative retraining of PG.2's 36→16→25 spatial luminance generator. Same 1,876 weights, one pass, no history, same PG.2.1 texture refinement, fixes GLSL reserved qualifier. CPU tests versus PG.2.1: +0.125 dB mean, 36/48 comparisons improve, mean tile-boundary gradient error ratio 0.9223. Area sampling regresses; not a stable replacement. No Deck timing or real game ground-truth results yet. Separate experimental package; pre.2 and pre.3 remain independent.
