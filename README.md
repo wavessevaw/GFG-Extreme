@@ -4,18 +4,18 @@
 
 <img src="docs/img/logo.png" alt="GFG Extreme" width="144">
 
-# GFG EXTREME 4.0.1
+# GFG EXTREME 4.0.2
 
-**4.0.1 — Adaptive Edge Reconstruction.** Directional diagonal edge correction in SR and Kedavra Focus without additional dispatches. Uses the [CI-validated Edge AA runtime](https://github.com/wavessevaw/GSF_Kedavra/actions/runs/46335121667). Extra arithmetic is not free; Steam Deck hardware measurements remain unverified. The remaining architecture is based on 4.0.0.
+**4.0.2 — Pixel Generation PG.3.** Learned spatial reconstruction from 1024×640 to 1280×800, with 1,876 weights and adaptive texture refinement. One compute dispatch, no frame history or motion vectors for SR. Uses the [CI-validated PG.3 runtime](https://github.com/wavessevaw/GSF_Kedavra/actions/runs/46359464974). Maintainer testing on Deck was positive; broad hardware performance measurements are not yet available.
 
 
 **MOST POWERFUL DECKY PLUGIN EVER.**
 
 Compositor-Native Frame Generation · Intelligent APU Control · Gamescope Integration · Super Resolution
 
-[**Download latest**](https://github.com/wavessevaw/GFG-Extreme/releases/tag/v4.0.1) · [Install](#installation) · [Kedavra](#02--gsf-kedavra) · [Super Resolution](#super-resolution) · [Autopilot](#04--gfg-autopilot) · [Modes](#06--performance-modes) · [HUD](#08--observability)
+[**Download latest**](https://github.com/wavessevaw/GFG-Extreme/releases/tag/v4.0.2) · [Install](#installation) · [Kedavra](#02--gsf-kedavra) · [Super Resolution](#super-resolution) · [Autopilot](#04--gfg-autopilot) · [Modes](#06--performance-modes) · [HUD](#08--observability)
 
-[![Release](https://img.shields.io/badge/release-4.0.1-fb0d00?style=flat-square)](https://github.com/wavessevaw/GFG-Extreme/releases/tag/v4.0.1)
+[![Release](https://img.shields.io/badge/release-4.0.2-fb0d00?style=flat-square)](https://github.com/wavessevaw/GFG-Extreme/releases/tag/v4.0.2)
 [![Downloads](https://img.shields.io/github/downloads/wavessevaw/GFG-Extreme/total?style=flat-square&color=20242e)](https://github.com/wavessevaw/GFG-Extreme/releases)
 [![Steam Deck](https://img.shields.io/badge/Steam%20Deck-OLED%20%7C%20LCD-20242e?style=flat-square)](#installation)
 [![Decky](https://img.shields.io/badge/Decky%20Loader-plugin-20242e?style=flat-square)](https://github.com/SteamDeckHomebrew/decky-loader)
@@ -75,7 +75,7 @@ A closed TDP control loop with feedback that verifies every decision it makes.
 
 ## Installation
 
-1. Download **GFG-Extreme-v4_0_1.zip** from the [latest release](https://github.com/wavessevaw/GFG-Extreme/releases/tag/v4.0.1).
+1. Download **GFG-Extreme-v4_0_2.zip** from the [latest release](https://github.com/wavessevaw/GFG-Extreme/releases/tag/v4.0.2).
 2. In Decky Loader: **Settings → Developer → Install Plugin from ZIP**, pick the file.
 3. Open GFG Extreme. On first installation choose **Install engine**, then **Reboot now**. When updating from an older version, use **Setup → Engine Install → Reinstall** and reboot. The tabs unlock once the matching Kedavra Gamescope runs.
 4. Start a game and choose a mode on **Dash**. Nothing else to set up: no launch options, no Desktop Mode scripts.
@@ -131,7 +131,7 @@ It captures source frames, estimates motion at multiple resolutions, reconstruct
 
 Since 3.2 (GSF Kedavra 1.4, "Silk") the presentation moves in eighths of a refresh: after a late game frame the picture briefly runs a little faster instead of skipping a frame, and when the next frame is late it slows down smoothly instead of stopping. Same latency, same GPU work.
 
-GFG Extreme 4.0.0 bundles [GSF Kedavra 1.9.0-sr.8.1](https://github.com/wavessevaw/GSF_Kedavra/tree/a2b8bee6fcd190dc0346015cc9ae3662c56f1755). At 60 Hz (including 59.94 Hz rounded to 60), automatic FG targets 30 real FPS / ×2 across modes, including Battery and docked sessions. Off is respected; Boost yields to this policy.
+GFG Extreme 4.0.0 bundles [GSF Kedavra SR.8.1 base](https://github.com/wavessevaw/GSF_Kedavra/tree/9feaec7802d0b307b7b57c5ef0bbb9e6c230ba62). At 60 Hz (including 59.94 Hz rounded to 60), automatic FG targets 30 real FPS / ×2 across modes, including Battery and docked sessions. Off is respected; Boost yields to this policy.
 
 **Processing pipeline**
 
@@ -161,7 +161,7 @@ GFG Extreme 4.0.0 bundles [GSF Kedavra 1.9.0-sr.8.1](https://github.com/wavessev
 │   Remaining image filters / Focus policy          │
 │                    │                              │
 │   Optional Super Resolution (1024×640 → 1280×800)  │
-│   SR.8.1 cascade / spatial fallback / bypass       │
+│   PG.3 generator / spatial fallback / bypass       │
 │                    │                              │
 │   Final composition + separate HUD / overlays     │
 └────────────────────┬──────────────────────────────┘
@@ -183,7 +183,7 @@ The comparison uses software Vulkan, not Steam Deck hardware.
 | Processing | GPU Compute Shaders |
 | Motion Estimation | Multi-resolution, bidirectional, with temporal seeding |
 | Frame Reconstruction | Motion-compensated interpolation |
-| Super Resolution | Optional SR.8.1, 1024×640 → 1280×800, SDR; one compute dispatch; independent of FG |
+| Super Resolution | Optional PG.3, 1024×640 → 1280×800, SDR; one compute dispatch; independent of FG |
 | Generation control | Dash: automatic point by mode / Off; engine supports fixed and fractional multipliers |
 | Automatic Mode | Base FPS chosen from the game's measured frame rate |
 | Source FPS Control | Kedavra base FPS cap inside Gamescope (Steam's limiter is not used) |
@@ -503,7 +503,7 @@ Each stage operates on the result of the preceding stage. The first builds the b
 |---|---|
 | Input / output | 1024×640 → 1280×800 |
 | Scale | 1.25× per axis |
-| Architecture | Three-stage single-frame spatial cascade (SR.8.1) |
+| Architecture | Single-frame learned spatial generator (PG.3) |
 | Initial perturbation | Adaptive, up to 3.5% of the normalised signal range |
 | GPU execution | One tiled compute dispatch; 16×16 source → 20×20 output |
 | Intermediate storage | Workgroup shared memory; no intermediate global images |
@@ -514,13 +514,13 @@ Each stage operates on the result of the preceding stage. The first builds the b
 
 **How to use it:** update Gamescope from Setup, reboot, enable Auto and launch from Steam. For eligible launches, GFG requests 1024×640 and enables the Steam internal-display override before starting the game. Previous settings are journalled per Steam account and restored when Auto is disabled, without overwriting conflicting external changes. An already-running game may need a restart.
 
-SR Auto selects Focus in the effective configuration without modifying saved preferences. The active SR.8.1 cascade replaces standalone Focus; on fallback the eligible Focus path remains available. FG can be on or off. Normal power control continues.
+SR Auto selects Focus in the effective configuration without modifying saved preferences. The active PG.3 generator replaces standalone Focus; on fallback the eligible Focus path remains available. FG can be on or off. Normal power control continues.
 
 **Graphics status**
 
 | Status | Meaning |
 |---|---|
-| Stochastic SR Intensive | Dedicated SR.8.1 cascade active |
+| Stochastic SR Intensive | Dedicated PG.3 generator active (legacy UI label) |
 | Spatial SR (GPU limit) | Cascade temporarily yielded to compositor spatial fallback |
 | Spatial SR | Spatial path selected, cascade inactive |
 | Bypass | Required source/output geometry or format not confirmed |
@@ -632,7 +632,7 @@ That keeps the generator's direction independent and lets it be tuned directly f
 | GPU Processing | Vulkan Compute |
 | Motion Estimation | Multi-resolution |
 | Frame Reconstruction | Motion-compensated interpolation |
-| Super Resolution | SR.8.1 spatial cascade, fixed 1024×640 → 1280×800 |
+| Super Resolution | PG.3 spatial generator, fixed 1024×640 → 1280×800 |
 | Resolution Management | Steam per-app override + account-scoped restore journal |
 | Image Processing | Vulkan filters / Kedavra Focus |
 | In-game Benchmark | HUD touch input + native frame timing + accepted power point |
@@ -679,7 +679,7 @@ The 4.0.0 package passed automated backend/frontend tests, sandbox scenarios, en
 * Platform: Steam Deck / SteamOS
 * License: GPL-3.0-or-later, respecting the licences of the components used
 
-This README describes the 4.0.0 base architecture and the 4.0.1 changes.
+This README describes the 4.0.0 base architecture and the 4.0.2 changes.
 
 ---
 
@@ -687,6 +687,6 @@ This README describes the 4.0.0 base architecture and the 4.0.1 changes.
 
 <img src="docs/img/logo.png" alt="GFG Extreme" width="56">
 
-<sub>GFG EXTREME 4.0.1 · POWERED BY GSF KEDAVRA · Made for Steam Deck · GPL-3.0-or-later</sub>
+<sub>GFG EXTREME 4.0.2 · POWERED BY GSF KEDAVRA · Made for Steam Deck · GPL-3.0-or-later</sub>
 
 </div>

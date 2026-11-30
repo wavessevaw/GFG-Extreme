@@ -1,7 +1,7 @@
-name: Publish GFG Extreme 4.0.1
+name: Publish GFG Extreme 4.0.2
 on:
   push:
-    branches: [release/4.0.1]
+    branches: [release/4.0.2]
 permissions:
   contents: read
   actions: read
@@ -11,8 +11,8 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       ENGINE_REPO: wavessevaw/GSF_Kedavra
-      ENGINE_RUN: "46335121667"
-      ENGINE_SHA: 08571642fb06a11d4d569d7046616a26bf732f9f
+      ENGINE_RUN: "46359464974"
+      ENGINE_SHA: 9feaec7802d0b307b7b57c5ef0bbb9e6c230ba62
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -39,20 +39,20 @@ jobs:
         with:
           github-token: ${{ github.token }}
           repository: wavessevaw/GSF_Kedavra
-          run-id: 46335121667
+          run-id: 46359464974
           name: gamescope-runtime
           path: runtime-build
       - uses: actions/download-artifact@v4
         with:
           github-token: ${{ github.token }}
           repository: wavessevaw/GSF_Kedavra
-          run-id: 46335121667
+          run-id: 46359464974
           name: kedavra-deck-bench
           path: bench-build
       - name: Verify installation archive
         run: |
-          test "$(cat runtime-build/VERSION)" = "kedavra-4.0.1-pre.2-${ENGINE_SHA::7}"
-          bash scripts/build_release.sh 4.0.1 "$PWD/runtime-build" "$PWD/out" "$PWD/bench-build"
+          test "$(cat runtime-build/VERSION)" = "kedavra-4.0.2-pre.4-${ENGINE_SHA::7}"
+          bash scripts/build_release.sh 4.0.2 "$PWD/runtime-build" "$PWD/out" "$PWD/bench-build"
           cd out
           sha256sum -c SHA256SUMS.txt
           unzip -tq *.zip
@@ -62,14 +62,14 @@ jobs:
           for shader in ../bench-build/*.spv; do
             cmp <(unzip -p *.zip "GFG-Extreme/bench/$(basename "$shader")") "$shader"
           done
-          test "$(unzip -p *.zip GFG-Extreme/package.json | jq -r .version)" = 4.0.1
-          unzip -p *.zip GFG-Extreme/py_modules/gfg_plugin/paths.py | grep -Fx 'VERSION = "4.0.1"'
+          test "$(unzip -p *.zip GFG-Extreme/package.json | jq -r .version)" = 4.0.2
+          unzip -p *.zip GFG-Extreme/py_modules/gfg_plugin/paths.py | grep -Fx 'VERSION = "4.0.2"'
           cd ..
-          bash scripts/build_release.sh 4.0.1 "$PWD/runtime-build" "$RUNNER_TEMP/repeat" "$PWD/bench-build"
+          bash scripts/build_release.sh 4.0.2 "$PWD/runtime-build" "$RUNNER_TEMP/repeat" "$PWD/bench-build"
           cmp out/*.zip "$RUNNER_TEMP"/repeat/*.zip
       - uses: actions/upload-artifact@v4
         with:
-          name: GFG-Extreme-4.0.1
+          name: GFG-Extreme-4.0.2
           path: out/
   release:
     needs: candidate
@@ -83,11 +83,11 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
-          name: GFG-Extreme-4.0.1
+          name: GFG-Extreme-4.0.2
           path: out
-      - name: Publish verified adaptive edge reconstruction release
+      - name: Publish verified PG.3 release
         run: |
           cd out
           sha256sum -c SHA256SUMS.txt
-          unzip -tq GFG-Extreme-v4_0_1.zip
-          gh release create v4.0.1 GFG-Extreme-v4_0_1.zip SHA256SUMS.txt --target "$GITHUB_SHA" --title "GFG Extreme 4.0.1 — Adaptive Edge Reconstruction" --notes-file ../RELEASE_DESCRIPTION_V4_0_1.md --latest
+          unzip -tq GFG-Extreme-v4_0_2.zip
+          gh release create v4.0.2 GFG-Extreme-v4_0_2.zip SHA256SUMS.txt --target "$GITHUB_SHA" --title "GFG Extreme 4.0.2 — Pixel Generation PG.3" --notes-file ../RELEASE_DESCRIPTION_V4_0_2.md --latest
