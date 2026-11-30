@@ -11,8 +11,8 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       ENGINE_REPO: wavessevaw/GSF_Kedavra
-      ENGINE_RUN: "46330809424"
-      ENGINE_SHA: 86b79e2c0ce378bb07862c79af877f473a763b17
+      ENGINE_RUN: "46330938256"
+      ENGINE_SHA: 4971a561506c2676e09b120e148f53b39837642b
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -39,14 +39,14 @@ jobs:
         with:
           github-token: ${{ github.token }}
           repository: wavessevaw/GSF_Kedavra
-          run-id: 46330809424
+          run-id: 46330938256
           name: gamescope-runtime
           path: runtime-build
       - uses: actions/download-artifact@v4
         with:
           github-token: ${{ github.token }}
           repository: wavessevaw/GSF_Kedavra
-          run-id: 46330809424
+          run-id: 46330938256
           name: kedavra-deck-bench
           path: bench-build
       - name: Verify installation archive
