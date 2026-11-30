@@ -73,6 +73,10 @@ A closed TDP control loop with feedback that verifies every decision it makes.
 
 ---
 
+## What's new in 4.0.1 — Cleaner edges
+
+Super Resolution now handles diagonal edges and fine lines more carefully, reducing visible stair-stepping when reconstructing 640p gameplay to 800p. The same edge-aware improvements apply to Kedavra Focus.
+
 ## Installation
 
 1. Download **GFG-Extreme-v4_0_1.zip** from the [latest release](https://github.com/wavessevaw/GFG-Extreme/releases/tag/v4.0.1).
