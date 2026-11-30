@@ -1,7 +1,7 @@
-name: Publish GFG Extreme 4.0.1-pre.2
+name: Publish GFG Extreme 4.0.1
 on:
   push:
-    branches: [experiment/sr-focus-edge-aa]
+    branches: [release/4.0.1]
 permissions:
   contents: read
   actions: read
@@ -52,7 +52,7 @@ jobs:
       - name: Verify installation archive
         run: |
           test "$(cat runtime-build/VERSION)" = "kedavra-4.0.1-pre.2-${ENGINE_SHA::7}"
-          bash scripts/build_release.sh 4.0.1-pre.2 "$PWD/runtime-build" "$PWD/out" "$PWD/bench-build"
+          bash scripts/build_release.sh 4.0.1 "$PWD/runtime-build" "$PWD/out" "$PWD/bench-build"
           cd out
           sha256sum -c SHA256SUMS.txt
           unzip -tq *.zip
@@ -62,14 +62,14 @@ jobs:
           for shader in ../bench-build/*.spv; do
             cmp <(unzip -p *.zip "GFG-Extreme/bench/$(basename "$shader")") "$shader"
           done
-          test "$(unzip -p *.zip GFG-Extreme/package.json | jq -r .version)" = 4.0.1-pre.2
-          unzip -p *.zip GFG-Extreme/py_modules/gfg_plugin/paths.py | grep -Fx 'VERSION = "4.0.1-pre.2"'
+          test "$(unzip -p *.zip GFG-Extreme/package.json | jq -r .version)" = 4.0.1
+          unzip -p *.zip GFG-Extreme/py_modules/gfg_plugin/paths.py | grep -Fx 'VERSION = "4.0.1"'
           cd ..
-          bash scripts/build_release.sh 4.0.1-pre.2 "$PWD/runtime-build" "$RUNNER_TEMP/repeat" "$PWD/bench-build"
+          bash scripts/build_release.sh 4.0.1 "$PWD/runtime-build" "$RUNNER_TEMP/repeat" "$PWD/bench-build"
           cmp out/*.zip "$RUNNER_TEMP"/repeat/*.zip
       - uses: actions/upload-artifact@v4
         with:
-          name: GFG-Extreme-4.0.1-pre.2
+          name: GFG-Extreme-4.0.1
           path: out/
   release:
     needs: candidate
@@ -83,11 +83,11 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
-          name: GFG-Extreme-4.0.1-pre.2
+          name: GFG-Extreme-4.0.1
           path: out
-      - name: Publish verified adaptive edge reconstruction pre-release
+      - name: Publish verified adaptive edge reconstruction release
         run: |
           cd out
           sha256sum -c SHA256SUMS.txt
-          unzip -tq GFG-Extreme-v4_0_1-pre_2.zip
-          gh release create v4.0.1-pre.2 GFG-Extreme-v4_0_1-pre_2.zip SHA256SUMS.txt --target "$GITHUB_SHA" --title "GFG 4.0.1-pre.2 — Adaptive Edge Reconstruction (Experimental)" --notes-file ../RELEASE_DESCRIPTION_V4_0_1_PRE2.md --prerelease --latest=false
+          unzip -tq GFG-Extreme-v4_0_1.zip
+          gh release create v4.0.1 GFG-Extreme-v4_0_1.zip SHA256SUMS.txt --target "$GITHUB_SHA" --title "GFG Extreme 4.0.1 — Adaptive Edge Reconstruction" --notes-file ../RELEASE_DESCRIPTION_V4_0_1.md --latest
