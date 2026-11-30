@@ -481,7 +481,7 @@ function Graphics({ s, set, cat }) {
       Card,
       { title: "KEDAVRA RELIGHT" },
       h(Row, { k: "Kedavra Relight", first: true }, h(Tog, { on: !!f.relight, onChange: (v) => put({ relight: v }) })),
-      h("div", { className: "sub" }, !f.relight ? "Off. Adaptive lighting on the SDR image. Not a contrast filter." : hdr ? "On, but this game is HDR: Relight stays off until an HDR path exists." : "On. One grade pass. Grooves, shading and bright texture. HUD strokes are eased off."),
+      h("div", { className: "sub" }, !f.relight ? "Off. Adaptive lighting on the SDR image. Soft regional exposure." : hdr ? "On, but this game is HDR: Relight stays off until an HDR path exists." : "On. Soft regional lighting, shadow separation and highlight protection."),
       h("div", { className: "note" }, "Experimental, default off. Frame generation, Focus, Super Resolution and the other filters stay as they are. Turn it off to bypass it completely.")
     ),
     h(

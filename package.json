@@ -1,7 +1,7 @@
 {
   "name": "gfg-extreme-plugin",
-  "version": "4.1.0-pre.1",
-  "description": "GFG Extreme 4.1.0-pre.1 experimental Kedavra Relight. Not a replacement for the 4.0.0 stable release.",
+  "version": "4.1.0-pre.2",
+  "description": "GFG Extreme 4.1.0-pre.2 experimental Kedavra Relight. Not a replacement for the 4.0.0 stable release.",
   "type": "module",
   "scripts": {
     "build": "node frontend/build.mjs",
