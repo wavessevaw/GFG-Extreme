@@ -6,8 +6,6 @@
 
 # GFG EXTREME 4.0.3
 
-**4.0.3 — Super Resolution и Kedavra Focus теперь работают вместе.**
-
 
 **MOST POWERFUL DECKY PLUGIN EVER.**
 
@@ -72,13 +70,6 @@ Lossless Scaling и сторонние слои генерации не нужн
 **ONE ENGINE. ONE CONTROL PLANE. ONE PERFORMANCE TARGET.**
 
 ---
-
-### Что нового в GFG Extreme 4
-
-- **[4.0.3](https://github.com/wavessevaw/GFG-Extreme/releases/tag/v4.0.3) — Больше контроля над резкостью.** Kedavra Focus снова работает вместе с Super Resolution как отдельный фильтр. Включается автоматически, отключается по желанию.
-- **[4.0.2](https://github.com/wavessevaw/GFG-Extreme/releases/tag/v4.0.2) — Больше деталей.** Обученная модель реконструкции улучшает восстановление мелких текстур и деталей при масштабировании до 800p.
-- **[4.0.1](https://github.com/wavessevaw/GFG-Extreme/releases/tag/v4.0.1) — Более гладкие контуры.** Улучшена обработка диагоналей и ступенчатых краёв в Super Resolution и Focus.
-- **[4.0.0](https://github.com/wavessevaw/GFG-Extreme/releases/tag/v4.0.0) — Super Resolution.** Игра рендерится в 640p вместо 800p (на 36% меньше пикселей), а GFG восстанавливает изображение до 800p и автоматически управляет разрешением.
 
 ## Установка
 
