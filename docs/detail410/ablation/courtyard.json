@@ -1,0 +1,8 @@
+{
+  "prefilter": {
+    "detail_rms_ratio": 0.906371797628558,
+    "y_psnr_db": 31.07221390430091,
+    "laplacian_rmse": 20.78158070695508,
+    "temporal_mae": 3.5796790719032288
+  }
+}

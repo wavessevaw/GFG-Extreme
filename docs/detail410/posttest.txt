@@ -1,0 +1,66 @@
+parser and plan
+device: SwiftShader Device (Subzero) (SwiftShader driver )
+  SR inverse mode 0: range 96..96
+  SR inverse mode 1: range 119..122
+  SR inverse mode 2: range 96..122
+  SR4 mode 0: SSE 3.191238 spatial 3.191238
+  SR4 mode 1: SSE 0.447934 spatial 3.191238
+  SR4 mode 2: SSE 0.529472 spatial 3.191238
+  SR cache/merge max code difference 1
+  SR8 stage/ablation 1 mean code difference 1.58359
+  SR8 stage/ablation 2 mean code difference 4.55813
+  SR8 stage/ablation 3 mean code difference 1.51422
+  SR8 interior periodic tile difference 0
+  SR8 stage/ablation 4 mean code difference 2.08578
+  PG2 CPU max code difference 0; periodic difference 0; SR8 mean delta 5.16094
+  PG21 mode 0 strength 1 max delta 1 periodic 0 mean delta 0.09641
+  PG21 mode 0 strength 2 max delta 1 periodic 0 mean delta 0.13516
+  PG21 mode 0 strength 3 max delta 1 periodic 0 mean delta 0.17688
+  PG21 mode 1 strength 1 max delta 0 periodic 0 mean delta 0.00000
+  PG21 mode 1 strength 2 max delta 0 periodic 0 mean delta 0.00000
+  PG21 mode 1 strength 3 max delta 0 periodic 0 mean delta 0.00000
+  PG21 mode 2 strength 1 max delta 0 periodic 0 mean delta 0.00000
+  PG21 mode 2 strength 2 max delta 0 periodic 0 mean delta 0.00000
+  PG21 mode 2 strength 3 max delta 0 periodic 0 mean delta 0.00000
+  PG21 mode 3 strength 1 max delta 0 periodic 0 mean delta 0.00000
+  PG21 mode 3 strength 2 max delta 0 periodic 0 mean delta 0.00000
+  PG21 mode 3 strength 3 max delta 0 periodic 0 mean delta 0.00000
+  PG21 mode 4 strength 1 max delta 0 periodic 0 mean delta 0.00000
+  PG21 mode 4 strength 2 max delta 0 periodic 0 mean delta 0.00000
+  PG21 mode 4 strength 3 max delta 0 periodic 0 mean delta 0.00000
+colour looks against the CPU reference
+  levels_plus    max |gpu - cpu| = 0.48/255, 0 px over 1.0
+  curves         max |gpu - cpu| = 0.50/255, 0 px over 1.0
+  vibrance       max |gpu - cpu| = 0.50/255, 0 px over 1.0
+  colourfulness  max |gpu - cpu| = 0.50/255, 0 px over 1.0
+  technicolor2   max |gpu - cpu| = 0.50/255, 0 px over 1.0
+  dpx            max |gpu - cpu| = 0.50/255, 0 px over 1.0
+  technicolor    max |gpu - cpu| = 0.50/255, 0 px over 1.0
+  bleach_bypass  max |gpu - cpu| = 0.50/255, 0 px over 1.0
+  sepia          max |gpu - cpu| = 0.50/255, 0 px over 1.0
+  monochrome     max |gpu - cpu| = 0.50/255, 0 px over 1.0
+  noir           max |gpu - cpu| = 0.50/255, 0 px over 1.0
+  nostalgia      max |gpu - cpu| = 0.48/255, 0 px over 1.0
+  hdr_look       flat: gpu (80,140,222) cpu (80.0,140.5,221.5)
+detail effects on a flat image
+  clarity                flat image: max change 0/255
+  cartoon                flat image: max change 0/255
+  deband                 flat image: max change 0/255
+  cas=1                  flat image: max change 0/255
+  dls=1:0.17             flat image: max change 0/255
+  detail=1               flat image: max change 0/255
+  detail=0               flat image: max change 0/255
+  fxaa                   flat image: max change 0/255
+  smaa                   flat image: max change 0/255
+  chromatic_aberration   flat image: max change 0/255
+sharpening and antialiasing
+  cas=0.5      step: 76..179 -> 69..183
+  dls=0.5:0.17 step: 76..179 -> 67..191
+  Focus diagonal fractional coverage pixels 198
+  fxaa   stairs: 126 intermediate pixels (source 0), 0 changed away from the edge
+  smaa   stairs: 378 intermediate pixels (source 0), 0 changed away from the edge
+finish
+  vignette: centre 160, corner 125 (input 160)
+  film_grain: mean 40.0 (input 40), 88% of pixels differ between two phases
+chains
+PASS: 0 failure(s)

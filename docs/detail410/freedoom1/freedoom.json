@@ -1,0 +1,26 @@
+{
+  "PG.3": {
+    "detail_rms_ratio": 1.1459026455365466,
+    "y_psnr_db": 22.857227990200602,
+    "laplacian_rmse": 60.68608713597376,
+    "temporal_mae": 9.451871156692505
+  },
+  "test.1": {
+    "detail_rms_ratio": 1.1456563423692208,
+    "y_psnr_db": 22.857781012452648,
+    "laplacian_rmse": 60.67884408210678,
+    "temporal_mae": 9.451560735702515
+  },
+  "uncalibrated": {
+    "detail_rms_ratio": 0.7979587863068212,
+    "y_psnr_db": 23.874581599993366,
+    "laplacian_rmse": 50.0986804537118,
+    "temporal_mae": 7.472599267959595
+  },
+  "test.2": {
+    "detail_rms_ratio": 0.8440135771052295,
+    "y_psnr_db": 23.73243175728441,
+    "laplacian_rmse": 50.99786061306273,
+    "temporal_mae": 7.762580871582031
+  }
+}
