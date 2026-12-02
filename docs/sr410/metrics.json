@@ -1,0 +1,44 @@
+{
+  "photos": [
+    {
+      "rgb_psnr_db": 36.087896213438746,
+      "delta_error_mae": 2.3424140214920044
+    },
+    {
+      "rgb_psnr_db": 36.06527118447319,
+      "delta_error_mae": 2.330538034439087
+    },
+    {
+      "rgb_psnr_db": 36.22656175134346,
+      "delta_error_mae": 2.3142154216766357
+    }
+  ],
+  "diagonals": [
+    {
+      "rgb_psnr_db": 23.59036347952906,
+      "delta_error_mae": 10.659213066101074
+    },
+    {
+      "rgb_psnr_db": 27.43280684743266,
+      "delta_error_mae": 8.123417854309082
+    },
+    {
+      "rgb_psnr_db": 27.5213527267498,
+      "delta_error_mae": 8.045463562011719
+    }
+  ],
+  "courtyard": [
+    {
+      "rgb_psnr_db": 29.245195343125037,
+      "delta_error_mae": 4.494985342025757
+    },
+    {
+      "rgb_psnr_db": 29.314836544810564,
+      "delta_error_mae": 4.450598835945129
+    },
+    {
+      "rgb_psnr_db": 29.27915961931584,
+      "delta_error_mae": 4.469345688819885
+    }
+  ]
+}
