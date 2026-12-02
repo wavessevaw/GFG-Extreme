@@ -6,6 +6,7 @@ from PIL import Image, ImageDraw
 parser=argparse.ArgumentParser()
 for key in ("replay","bench","train","out","temp"): parser.add_argument(key,type=Path)
 parser.add_argument("--game",type=Path)
+parser.add_argument("--materials",action="store_true")
 parser.add_argument("--render",type=Path)
 parser.add_argument("--spv",type=Path)
 parser.add_argument("--pre-spv",type=Path)
@@ -27,7 +28,7 @@ def blade(rgb,gain):
     wide=y-(tap(-2,0)+tap(2,0)+tap(0,-2)+tap(0,2))*.25
     span=np.max([l,r,t,b,y],axis=0)-np.min([l,r,t,b,y],axis=0)
     edge=(abs(r-l)+abs(b-t))/(abs(l-y)+abs(r-y)+abs(t-y)+abs(b-y)+.008)
-    gate=(1-smooth(.48,.98,edge))*smooth(.012,.065,span)*(1-smooth(.28,.65,span))
+    gate=(1-.70*smooth(.48,.98,edge))*smooth(.012,.065,span)*(1-smooth(.28,.65,span))
     nw,ne,sw,se=[tap(*xy) for xy in [(-1,-1),(1,-1),(-1,1),(1,1)]]
     guard=np.stack([y,nw,ne,sw,se,tap(-2,0),tap(2,0),tap(0,-2),tap(0,2)])
     gate*=1-smooth(.32,.60,np.ptp(guard,axis=0))
@@ -36,7 +37,7 @@ def blade(rgb,gain):
     rx=support(y-.5*(l+r),t-.5*(nw+ne),b-.5*(sw+se))
     ry=support(y-.5*(t+b),l-.5*(nw+sw),r-.5*(ne+se))
     ridge=(rx*abs(rx)+ry*abs(ry))/(abs(rx)+abs(ry)+.002)
-    delta=np.clip(gate*((gain+.36*(1-smooth(.045,.15,span)))*wide-near+1.35*ridge),-.18*span,.18*span)
+    delta=np.clip(gate*((gain+.36*(1-smooth(.045,.15,span)))*wide-.70*near+.55*ridge),-.18*span,.18*span)
     return np.rint(255*(rgb+np.clip(delta,-rgb.min(2),1-rgb.max(2))[:,:,None]))/255
 def hp(y): return 4*y[1:-1,1:-1]-y[1:-1,:-2]-y[1:-1,2:]-y[:-2,1:-1]-y[2:,1:-1]
 def rgbim(x):return Image.fromarray(np.uint8(np.rint(np.clip(x,0,1)*255)))
@@ -47,6 +48,10 @@ for i,name in enumerate(["brick","grass","gravel"]):
         for y in range(0,800,400): canvas.paste(tex.resize((430,400),Image.Resampling.LANCZOS),(x,y))
 truth=[canvas.crop((f,0,f+1280,800)) for f in range(5)]
 low=[im.resize((1024,640),Image.Resampling.LANCZOS) for im in truth]
+if args.materials:
+    from materials import frame
+    truth=[frame(1280,t) for t in range(5)]
+    low=[frame(1024,t) for t in range(5)]
 if args.game:
     def frames(size):
         return [Image.open(args.game/size/f"{i}.png").convert("RGB") for i in range(5)]
@@ -69,7 +74,7 @@ for i,im in enumerate(truth):
     def read(ext):return np.frombuffer((temp/f'{i}.{ext}').read_bytes(),np.uint8).reshape(800,1280,4)[:,:,:3].astype(np.float32)/255
     ref=np.asarray(im,dtype=np.float32)/255
     sr=read('rgba');focus=read('focus')
-    variants={'Native':ref,'SR':sr,'Focus':focus,'Blade':blade(focus,.48),'Lower target':blade(focus,.32)}
+    variants={'Native':ref,'SR':sr,'Focus':focus,'Blade':blade(focus,-.20),'Lower target':blade(focus,-.32)}
     if args.render:
         raw=subprocess.check_output([args.render,bench,args.spv],input=(temp/f"{i}.focus").read_bytes(),env=env)
         actual=np.frombuffer(raw,np.uint8).reshape(800,1280,4)[:,:,:3]/255
@@ -85,7 +90,7 @@ for i,im in enumerate(truth):
         prev[label]=e
         if not i and j<4:
             for k,xc in enumerate([125,604,1010]): panel.paste(rgbim(x).crop((xc,100,xc+160,180)).resize((320,160),Image.Resampling.NEAREST),(320*k,176*j+16))
-            ImageDraw.Draw(panel).text((4,176*j),label)
+            ImageDraw.Draw(panel).text((4,176*j),{"Focus":"SR + Focus","Blade":"Blade + SR + Focus","Native":"Native 800p"}.get(label,label))
     if not i:
         panel.save(out/'comparison.png')
         for label,x in variants.items(): rgbim(x).save(out/(label+'.png'))

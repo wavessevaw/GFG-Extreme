@@ -26,11 +26,12 @@ float4 BladePS(float4 pos : SV_Position, float2 uv : TEXCOORD0) : SV_Target {
     float span=max(max(max(l,r),max(t,b)),y)-min(min(min(l,r),min(t,b)),y);
     float variation=abs(l-y)+abs(r-y)+abs(t-y)+abs(b-y);
     float edge=(abs(r-l)+abs(b-t))/(variation+.008);
-    float gate=(1-smoothstep(.48,.98,edge))*smoothstep(.012,.065,span)
+    float gate=(1-.70*smoothstep(.48,.98,edge))*smoothstep(.012,.065,span)
               *(1-smoothstep(.28,.65,span));
     // Redistribute curvature between the one- and two-pixel scales.
-    // Isolated peaks lose gain; a broad ridge can regain a tighter crest.
-    float target=.48+.36*(1-smoothstep(.045,.15,span));
+    // Attenuate isolated peaks; reserve positive correction for a ridge
+    // whose curvature recurs along the perpendicular direction.
+    float target=-.20+.36*(1-smoothstep(.045,.15,span));
     // A ridge survives only if its transverse curvature repeats on both sides.
     float nw=BladeL(uv,float2(-1,-1)), ne=BladeL(uv,float2(1,-1));
     float sw=BladeL(uv,float2(-1,1)), se=BladeL(uv,float2(1,1));
@@ -41,7 +42,7 @@ float4 BladePS(float4 pos : SV_Position, float2 uv : TEXCOORD0) : SV_Target {
     float rx=sign(cx)*max(0.,min(abs(cx),min(sign(cx)*(t-.5*(nw+ne)),sign(cx)*(b-.5*(sw+se)))));
     float ry=sign(cy)*max(0.,min(abs(cy),min(sign(cy)*(l-.5*(nw+sw)),sign(cy)*(r-.5*(ne+se)))));
     float ridge=(rx*abs(rx)+ry*abs(ry))/(abs(rx)+abs(ry)+.002);
-    float correction=clamp(gate*(target*wideBand-nearBand+1.35*ridge),-.18*span,.18*span);
+    float correction=clamp(gate*(target*wideBand-.70*nearBand+.55*ridge),-.18*span,.18*span);
     c.rgb+=clamp(correction,-min(c.r,min(c.g,c.b)),1-max(c.r,max(c.g,c.b)));
 #endif
     return c;
