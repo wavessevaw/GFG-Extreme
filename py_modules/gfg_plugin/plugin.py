@@ -8,6 +8,7 @@ from __future__ import annotations
 import asyncio
 import json
 import os
+import subprocess
 import time
 from pathlib import Path
 from typing import Any, Dict, Optional
@@ -26,7 +27,7 @@ from .host_sensors import HostSensors, device_name
 from .kedavra.ctl import Control
 from .kedavra.controller import ControllerLease
 from .kedavra.hud import Hud
-from .kedavra.install import Installer, bench
+from .kedavra.install import Installer, bench, clean_env
 from .legacy_cleanup import LegacyCleanup
 from .migration import Migration
 from .service import Service
@@ -164,6 +165,11 @@ class Plugin:
             task.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
         async with self.lock:
+            if getattr(self, "_blade_selected", False):
+                try:
+                    await self._write_blade(False)
+                except (OSError, RuntimeError, subprocess.SubprocessError) as err:
+                    self.log.record("blade", "disable", ok=False, error=str(err))
             await self._worker(self.service.stop)
         await self._worker(self.telemetry.flush)
         if hasattr(self, "controller_lease"):
@@ -208,6 +214,31 @@ class Plugin:
         app = (self.state or {}).get("app") or 0
         key, _ = self.settings.profile_for(app)
         return {"active": key, "game_key": profile_key(app), "names": {k: v["name"] for k, v in self.settings.data["profiles"].items()}}
+
+    async def set_blade(self, enabled: bool) -> Dict[str, Any]:
+        if not isinstance(enabled, bool):
+            raise ValueError("Blade expects an on/off selection")
+        async with self.lock:
+            if self.stopping:
+                raise RuntimeError("Plugin is stopping")
+            await self._write_blade(enabled)
+            self._blade_selected = enabled
+        return {"requested": enabled}
+
+    async def _write_blade(self, enabled: bool) -> None:
+        uid, gid = self.owner or (1000, 1000)
+        if not uid:
+            raise RuntimeError("Blade requires a Steam user account")
+        files = PLUGIN_DIR / "py_modules/gfg_plugin/blade"
+        env = dict(clean_env(), HOME=str(self.home), DISPLAY=":0",
+                   XDG_RUNTIME_DIR=f"/run/user/{uid}")
+        result = await self._worker(
+            subprocess.run, ["/usr/bin/python3", "-I", "-c", (files/"control.py").read_text(),
+                             "on" if enabled else "off"],
+            input=(files/"KedavraBlade.fx").read_bytes(), capture_output=True,
+            user=uid, group=gid, extra_groups=[], env=env, timeout=15)
+        if result.returncode:
+            raise RuntimeError(result.stderr.decode(errors="replace").strip())
 
     async def get_catalog(self) -> Dict[str, Any]:
         return filters.catalog()

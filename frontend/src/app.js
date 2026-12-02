@@ -22,7 +22,7 @@ const call = (name) => { const f = callable(name); return async (...a) => {
     if (errs.last && errs.last.name === name) { errs.last = null; errs.subs.forEach((g) => g()); } return r; }
   catch (e) { errs.last = { name, message: String((e && e.message) || e) }; errs.subs.forEach((g) => g()); throw e; } }; };
 const rpc = {
-  state: call("get_state"), catalog: call("get_catalog"), setProfile: call("set_profile"), dropGame: call("drop_game_profile"),
+  blade: call("set_blade"), state: call("get_state"), catalog: call("get_catalog"), setProfile: call("set_profile"), dropGame: call("drop_game_profile"),
   srLaunch: call("sr_launch"), setSection: call("set_section"), install: call("engine_install"), uninstall: call("engine_uninstall"), reboot: call("reboot"),
   diagnose: call("diagnose"), bench: call("run_bench"), report: call("save_report"), startCapture: call("start_capture"),
   stopCapture: call("stop_capture"), captures: call("list_captures"), logs: call("get_logs"), takeOver: call("take_over"),
@@ -184,6 +184,7 @@ function lookSummary(f, names) {
 }
 function Graphics({ s, set, cat }) {
   const prof = s.settings.profiles[s.profiles.active] || s.settings.profiles.default;
+  const [bladeStatus, setBladeStatus] = useState("");
   const savedFilters = prof.filters || { effects: [], sharpen: "none", sharpness: 0.4, denoise: 0.17, aa: "none" };
   const srFocus = !!s.settings.engine.super_resolution;
   const f = srFocus ? { ...savedFilters, focus: s.settings.engine.sr_focus !== false } : savedFilters;
@@ -221,6 +222,12 @@ function Graphics({ s, set, cat }) {
       h(Row, { k: "Kedavra Focus", first: true }, h(Tog, { on: !!f.focus, onChange: (v) => srFocus ? set(() => rpc.setSection("engine", { sr_focus: v })) : put({ focus: v }) })),
       h("div", { className: "sub" }, focusMessage),
       f.focus ? h("div", { className: "note" }, "Focus keeps your CAS/DLS settings saved.") : null),
+    h(Card, { title: "KEDAVRA BLADE" },
+      h("div", { className: "btns" }, ...[true, false].map(v =>
+        h(Focusable, { key: String(v), className: "btn", onClick: () => set(async () => {
+          await rpc.blade(v); setBladeStatus(v ? "Selected for this session" : "Off");
+        }) }, v ? "Enable" : "Disable"))),
+      bladeStatus ? h("div", { className: "sub" }, bladeStatus) : null),
     h(Card, { title: "LOOK" },
       h("div", { className: "fgrid" }, presets.map((p) =>
         h(Focusable, { key: p.id, className: "ftile" + (active === p.id ? " on" : ""), onClick: () => set(() => rpc.setProfile(scope, { filters: { ...p.filters, focus: !!savedFilters.focus } })) },

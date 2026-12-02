@@ -187,6 +187,7 @@ var call = (name) => {
   };
 };
 var rpc = {
+  blade: call("set_blade"),
   state: call("get_state"),
   catalog: call("get_catalog"),
   setProfile: call("set_profile"),
@@ -431,6 +432,7 @@ function lookSummary(f, names) {
 }
 function Graphics({ s, set, cat }) {
   const prof = s.settings.profiles[s.profiles.active] || s.settings.profiles.default;
+  const [bladeStatus, setBladeStatus] = useState("");
   const savedFilters = prof.filters || { effects: [], sharpen: "none", sharpness: 0.4, denoise: 0.17, aa: "none" };
   const srFocus = !!s.settings.engine.super_resolution;
   const f = srFocus ? { ...savedFilters, focus: s.settings.engine.sr_focus !== false } : savedFilters;
@@ -475,6 +477,15 @@ function Graphics({ s, set, cat }) {
       h(Row, { k: "Kedavra Focus", first: true }, h(Tog, { on: !!f.focus, onChange: (v) => srFocus ? set(() => rpc.setSection("engine", { sr_focus: v })) : put({ focus: v }) })),
       h("div", { className: "sub" }, focusMessage),
       f.focus ? h("div", { className: "note" }, "Focus keeps your CAS/DLS settings saved.") : null
+    ),
+    h(
+      Card,
+      { title: "KEDAVRA BLADE" },
+      h("div", { className: "btns" }, ...[true, false].map((v) => h(Focusable, { key: String(v), className: "btn", onClick: () => set(async () => {
+        await rpc.blade(v);
+        setBladeStatus(v ? "Selected for this session" : "Off");
+      }) }, v ? "Enable" : "Disable"))),
+      bladeStatus ? h("div", { className: "sub" }, bladeStatus) : null
     ),
     h(
       Card,
