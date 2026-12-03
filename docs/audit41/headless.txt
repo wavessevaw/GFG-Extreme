@@ -1,0 +1,15 @@
+[gamescope] [[0;34mInfo[0m]  [0;37mconsole:[0m gamescope version aa289ea+ (gcc 16.2.0)
+No CAP_SYS_NICE, falling back to regular-priority compute and threads.
+Performance will be affected.
+[gamescope] [[0;34mInfo[0m]  [0;37mscriptmgr:[0m Loading scripts from: '/usr/share/gamescope/scripts'
+[gamescope] [[0;33mWarn[0m]  [0;37mscriptmgr:[0m Directory '/usr/share/gamescope/scripts' does not exist
+[gamescope] [[0;34mInfo[0m]  [0;37mscriptmgr:[0m Loading scripts from: '/etc/gamescope/scripts'
+[gamescope] [[0;33mWarn[0m]  [0;37mscriptmgr:[0m Directory '/etc/gamescope/scripts' does not exist
+[gamescope] [[0;34mInfo[0m]  [0;37mscriptmgr:[0m Loading scripts from: '/home/agent/.config/gamescope/scripts'
+[gamescope] [[0;33mWarn[0m]  [0;37mscriptmgr:[0m Directory '/home/agent/.config/gamescope/scripts' does not exist
+[gamescope] [[0;34mInfo[0m]  [0;37mvulkan:[0m selecting physical device 'SwiftShader Device (Subzero)': queue family 0 (general queue family 0)
+[gamescope] [[0;34mInfo[0m]  [0;37mvulkan:[0m physical device does not support DRM format modifiers
+[gamescope] [[0;33mWarn[0m]  [0;37mvulkan:[0m physical device doesn't support VK_EXT_physical_device_drm
+[gamescope] [[0;31mError[0m] [0;37mvulkan:[0m Missing required extension: VK_EXT_external_memory_dma_buf
+[gamescope] [[0;31mError[0m] [0;37mvulkan:[0m Missing required extension: VK_EXT_robustness2
+Failed to create backend.
