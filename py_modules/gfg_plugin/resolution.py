@@ -8,8 +8,8 @@ class ResolutionController:
         self.height = 640
         self.message = "Off"
 
-    def enabled(self):
-        return self.settings.data["engine"].get("super_resolution", False)
+    def enabled(self, app=0):
+        return self.settings.core_for(app)["super_resolution"]
 
     def start(self, app, launch):
         self.ctl.set_var("kfg_sr", f"{app}:640:0")
@@ -19,7 +19,7 @@ class ResolutionController:
         self.message = "Waiting for Steam 640p surface" if launch else "Observing current surface"
 
     def launch(self, app):
-        if not self.enabled() or type(app) is not int or not 1 < app <= 0xffffffff or app == 769:
+        if type(app) is not int or not 1 < app <= 0xffffffff or app == 769 or not self.enabled(app):
             return False
         st = self.ctl.status() or {}
         if not st.get("fresh") or not st.get("sr_capable") or (st.get("sr_output_width"), st.get("sr_output_height")) != (1280, 800):
@@ -36,7 +36,8 @@ class ResolutionController:
         self.message = "Waiting for launch" if self.enabled() else "Off"
 
     def tick(self, game, st):
-        if not self.enabled():
+        target = self.app if self.pending_until > self.clock() else game
+        if not self.enabled(target):
             self.stop()
             return
         if not st.get("fresh") or not st.get("sr_capable"):

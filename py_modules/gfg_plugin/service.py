@@ -176,14 +176,6 @@ class Service:
         self.ticks += 1
         st = self.ctl.status() or {}
         fresh = bool(st.get("fresh"))
-        if fresh and st.get("blade_capable") and "blade_enabled" in st:
-            desired = self.settings.data["engine"].get("blade", False)
-            if bool(st["blade_enabled"]) != desired:
-                try:
-                    self.ctl.set_var("kfg_blade", int(desired))
-                except (RuntimeError, OSError) as exc:
-                    if self.journal:
-                        self.journal("service", "blade-restore", error=str(exc))
         rates = self.rates.update(st) if fresh else None
         if not fresh:
             self.rates.prev = None
@@ -201,6 +193,15 @@ class Service:
             self._end_session("game-exit")
             self.app = 0
             self._reset_after_game()
+        core = self.settings.core_for(self.app)
+        if fresh and st.get("blade_capable") and "blade_enabled" in st:
+            desired = core["blade"]
+            if bool(st["blade_enabled"]) != desired:
+                try:
+                    self.ctl.set_var("kfg_blade", int(desired))
+                except (RuntimeError, OSError) as exc:
+                    if self.journal:
+                        self.journal("service", "blade-restore", error=str(exc))
         try:
             self.resolution.tick(self.app if game else 0, st)
         except (OSError, RuntimeError) as error:
@@ -214,7 +215,7 @@ class Service:
         self._hdr_output(bool(data["engine"].get("hdr_output", True)), fresh, now)
         profile_key, profile = self.settings.profile_for(self.app)
         # Independent SR Focus override, without changing saved standalone profiles.
-        profile = {**profile, "filters": filters.for_sr(profile["filters"], data["engine"].get("super_resolution", False), data["engine"].get("sr_focus", True))}
+        profile = {**profile, "filters": filters.for_sr(profile["filters"], core["super_resolution"], core["sr_focus"])}
         sensors = self.sensors.sample() if self.sensors else {}
         power = self._power(now)
         temp = sensors.get("temp_c")
@@ -252,7 +253,7 @@ class Service:
                                 on_battery=power.get("external_power") is False and power.get("discharging") is True)
         if benchmarking:
             if self.hud is not None:
-                self.hud.tick(True, st, {"benchmark": self.benchmark.status()},
+                self.hud.tick(True, st, {"benchmark": self.benchmark.status(), "sr_requested": core["super_resolution"]},
                               data["hud"]["position"], data["hud"]["detail"])
             self.snapshot = {**self.snapshot, "optimizer": self.optimizer.status if self.optimizer else {}, "engine": self._engine_view(st), "benchmark": self.benchmark.status(), "live": live}
             return self.snapshot
@@ -382,7 +383,7 @@ class Service:
         hud_cfg = data["hud"]
         if self.hud is not None:
             # Not managed (paused, or Governor off): the HUD still shows the TDP the Deck runs at.
-            extra = {"tdp_w": g.get("tdp_w") if g.get("owned") else g.get("observed_tdp_w"), "draw_w": g.get("draw_w"),
+            extra = {"sr_requested": core["super_resolution"], "tdp_w": g.get("tdp_w") if g.get("owned") else g.get("observed_tdp_w"), "draw_w": g.get("draw_w"),
                      "ceiling_w": g.get("ceiling_w"), "temp_c": temp, "managing": g.get("managing"),
                      "battery": {**power, "hours_left": hours}, "benchmark": self.benchmark.status()}
             try:
@@ -478,7 +479,7 @@ class Service:
 
     @staticmethod
     def _engine_view(st: Dict[str, Any]) -> Dict[str, Any]:
-        keys = ("filtered_reuse", "flip_real","flip_gen","flip_repeat","flip_cut","flip_unknown","flip_missed","flip_uneven","over_budget","degrade","ring_miss","bypass","source_late","blade_capable", "blade_enabled", "blade_frames", "sr_capable", "sr_selected", "sr_cascade_active", "sr_cascade_frames", "sr_inverse_active", "sr_inverse_frames", "sr_history_frames", "sr_gpu_limited", "sr_cache_builds", "sr_width", "sr_height", "sr_output_width", "sr_output_height",
+        keys = ("sr_active", "focus_active", "filtered_reuse", "flip_real","flip_gen","flip_repeat","flip_cut","flip_unknown","flip_missed","flip_uneven","over_budget","degrade","ring_miss","bypass","source_late","blade_capable", "blade_active", "blade_enabled", "blade_frames", "sr_capable", "sr_selected", "sr_cascade_active", "sr_cascade_frames", "sr_inverse_active", "sr_inverse_frames", "sr_history_frames", "sr_gpu_limited", "sr_cache_builds", "sr_width", "sr_height", "sr_output_width", "sr_output_height",
                 "sr_managed_app", "sr_virtual_width", "sr_virtual_height", "engine", "fresh", "state", "multiplier", "cap_fps", "base_fps", "auto", "auto_floor",
                 "focus_status", "focus_frames", "post", "post_active", "post_error", "gpu_us_avg", "gpu_post_us_avg", "gpu_analysis_us_avg", "analysis_pairs", "last_problem",
                 "steam_ui", "width", "height", "message", "trace", "transfer", "hdr_enabled", "post_hdr_limited")

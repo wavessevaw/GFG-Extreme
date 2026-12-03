@@ -42,7 +42,8 @@ class MemSettings(settings_mod.Settings):
         self.exists = True
         self.data = settings_mod.normalize(data)
 
-    def save(self) -> None:
+    def _commit(self, data) -> None:
+        self.data = data
         self.rev = getattr(self, "rev", 0) + 1
 
 

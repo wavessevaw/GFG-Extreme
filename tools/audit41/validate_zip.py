@@ -39,6 +39,10 @@ with tempfile.TemporaryDirectory() as work:
     assert (plugin/"runtime/VERSION").read_text().strip() == "kedavra-" + paths.VERSION
     assert b"kfg_blade" in binary and b"blade_capable" in binary
     fields=dict(blade_capable=True,blade_enabled=True,blade_frames=17)
+    if paths.VERSION == "4.1.0-audit.2":
+        assert all(key in binary for key in (b"blade_active", b"focus_active", b"sr_active"))
+        fields["blade_active"] = True
+        assert b"set_core" in (plugin/"dist/index.js").read_bytes()
     assert Service._engine_view(fields)==fields
     libs=plugin/"runtime/lib"
     assert (libs/"libsamplerate.so.0").is_file()

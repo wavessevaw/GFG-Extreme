@@ -223,7 +223,6 @@ class Plugin:
                 raise RuntimeError("Plugin is stopping")
             await self._write_blade(enabled)
             await self._worker(self.settings.set_section, "engine", {"blade": enabled})
-            self._blade_selected = enabled
         return {"requested": enabled}
 
     async def _write_blade(self, enabled: bool) -> None:
@@ -231,6 +230,16 @@ class Plugin:
         if not (status.get("fresh") and status.get("blade_capable")):
             raise RuntimeError("Kedavra Blade requires the test Gamescope runtime. Install it in Setup and reboot.")
         await self._worker(self.ctl.set_var, "kfg_blade", int(enabled))
+
+    async def set_core(self, key: str, technology: str, enabled: bool) -> Dict[str, Any]:
+        async with self.lock:
+            if self.stopping:
+                raise RuntimeError("Plugin is stopping")
+            current = self._profiles()["active"]
+            if current != key:
+                raise ValueError("Game profile changed. Open Dash and try again.")
+            await self._worker(self.settings.set_core, key, technology, enabled)
+        return {"requested": enabled}
 
     async def get_catalog(self) -> Dict[str, Any]:
         return filters.catalog()
@@ -249,7 +258,8 @@ class Plugin:
                 key = self.settings.make_game_profile(app, (changes or {}).get("name", ""))
             else:
                 key = "default"
-            profile = await self._worker(self.settings.update_profile, key, allowed)
+            profile = (await self._worker(self.settings.update_profile, key, allowed)
+                       if allowed else self.settings.data["profiles"][key])
         self.log.record("ui", "set-profile", key=key, **allowed)
         return {"key": key, "profile": profile}
 

@@ -146,10 +146,13 @@ class Installer:
         runtime = Path(runtime)
         if not (runtime / "lib" / LOADER).exists():
             return [f"runtime has no lib/{LOADER}: the zip was built by an old version"]
-        rc, out = self.run(self._loader(runtime, "--list", runtime / "bin/gamescope"))
-        missing = [l.strip() for l in out.splitlines() if "not found" in l]
-        if rc != 0 and not missing:
-            missing = [out.strip()[-400:] or f"the loader exited with code {rc}"]
+        missing = []
+        for name in ("gamescope", "gamescopectl"):
+            rc, out = self.run(self._loader(runtime, "--list", runtime / "bin" / name))
+            errors = [line.strip() for line in out.splitlines() if "not found" in line]
+            if rc and not errors:
+                errors.append(out.strip()[-400:] or f"loader exited with code {rc}")
+            missing.extend(f"{name}: {error}" for error in errors)
         return missing
 
     def _mounted(self):

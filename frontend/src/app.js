@@ -8,21 +8,20 @@ const { useState, useEffect, useCallback } = R;
 const h = (t, p, ...c) => R.createElement(t, p, ...c);
 
 // Every backend call goes through here: a failure is shown, never swallowed.
-let srAuto;
-let restoreSteamSettings;
+// Steam may launch an app with its own SR preference while Dash shows another profile.
+let launchSettings;
+let stateVersion = 0;
+const srFor = (id, settings = launchSettings) =>
+  settings?.profiles?.["app:" + id]?.core?.super_resolution ?? settings?.engine?.super_resolution;
 const errs = { last: null, subs: new Set() };
 const call = (name) => { const f = callable(name); return async (...a) => {
+  const request = name === "get_state" ? ++stateVersion : 0;
   try { const r = await f(...a);
-    if (name === "get_state" && typeof r?.settings?.engine?.super_resolution === "boolean")
-      srAuto = r.settings.engine.super_resolution;
-    if (name === "set_section" && a[0] === "engine" && typeof r?.super_resolution === "boolean") {
-      srAuto = r.super_resolution;
-      if (!srAuto) await restoreSteamSettings?.();
-    }
+    if (request === stateVersion && name === "get_state" && r?.settings) launchSettings = r.settings;
     if (errs.last && errs.last.name === name) { errs.last = null; errs.subs.forEach((g) => g()); } return r; }
   catch (e) { errs.last = { name, message: String((e && e.message) || e) }; errs.subs.forEach((g) => g()); throw e; } }; };
 const rpc = {
-  blade: call("set_blade"), state: call("get_state"), catalog: call("get_catalog"), setProfile: call("set_profile"), dropGame: call("drop_game_profile"),
+  core: call("set_core"), state: call("get_state"), catalog: call("get_catalog"), setProfile: call("set_profile"), dropGame: call("drop_game_profile"),
   srLaunch: call("sr_launch"), setSection: call("set_section"), install: call("engine_install"), uninstall: call("engine_uninstall"), reboot: call("reboot"),
   diagnose: call("diagnose"), bench: call("run_bench"), report: call("save_report"), startCapture: call("start_capture"),
   stopCapture: call("stop_capture"), captures: call("list_captures"), logs: call("get_logs"), takeOver: call("take_over"),
@@ -58,8 +57,8 @@ function Ring({ size, stroke, frac, label, sub }) {
   return h("div", { className: "ring", style: { width: size, height: size } },
     h("svg", { viewBox: `0 0 ${size} ${size}`, width: size, height: size },
       h("circle", { cx: size / 2, cy: size / 2, r, fill: "none", stroke: "#26262d", strokeWidth: stroke }),
-      h("circle", { cx: size / 2, cy: size / 2, r, fill: "none", stroke: "#fb0d00", strokeOpacity: 0.25, strokeWidth: stroke + 5, strokeLinecap: "round", strokeDasharray: c, strokeDashoffset: off }),
-      h("circle", { className: "arcg", cx: size / 2, cy: size / 2, r, fill: "none", stroke: "#fb0d00", strokeWidth: stroke, strokeLinecap: "round", strokeDasharray: c, strokeDashoffset: off })),
+      h("circle", { cx: size / 2, cy: size / 2, r, fill: "none", stroke: "var(--red)", strokeOpacity: 0.25, strokeWidth: stroke + 5, strokeLinecap: "round", strokeDasharray: c, strokeDashoffset: off }),
+      h("circle", { className: "arcg", cx: size / 2, cy: size / 2, r, fill: "none", stroke: "var(--red)", strokeWidth: stroke, strokeLinecap: "round", strokeDasharray: c, strokeDashoffset: off })),
     h("div", { className: "n" }, h("img", { className: "wolfimg", src: LOGO, width: Math.round(size * 0.34), height: Math.round(size * 0.34) }),
       h("div", { className: "big", style: { fontSize: big } }, label), sub && size >= 100 ? h("div", { className: "sm", style: { fontSize: size >= 170 ? 9.5 : 8 } }, sub) : null));
 }
@@ -68,7 +67,7 @@ function Arc({ frac, label, sub }) {
   return h("div", { className: "arc" },
     h("svg", { viewBox: "0 0 190 104", width: 190, height: 104 },
       h("path", { d: "M12 98 A83 83 0 0 1 178 98", fill: "none", stroke: "#26262d", strokeWidth: 9, strokeLinecap: "round" }),
-      h("path", { className: "arcg", d: "M12 98 A83 83 0 0 1 178 98", fill: "none", stroke: "#fb0d00", strokeWidth: 9, strokeLinecap: "round", strokeDasharray: len, strokeDashoffset: off, style: { filter: "drop-shadow(0 0 6px rgba(251,13,0,.75))" } })),
+      h("path", { className: "arcg", d: "M12 98 A83 83 0 0 1 178 98", fill: "none", stroke: "var(--red)", strokeWidth: 9, strokeLinecap: "round", strokeDasharray: len, strokeDashoffset: off, style: { filter: "drop-shadow(0 0 6px var(--arc-glow))" } })),
     h("div", { className: "n" }, h("img", { className: "wolfimg", src: LOGO, width: 34, height: 34 }),
       h("div", { className: "big", style: { fontSize: 28 } }, label), sub ? h("div", { className: "sm", style: { fontSize: 9 } }, sub) : null));
 }
@@ -121,6 +120,48 @@ const ICON = {
   quality: svg(h("path", { d: "M6 3h12l3 6-9 12L3 9z" }), h("path", { d: "M3 9h18M9.5 3L12 21M14.5 3L12 21" })),
 };
 
+const coreIcons = {
+  super_resolution: svg(h("path", {d:"M2 5h6v6H2zM2 14h6v6H2zM11 5h4v4h-4zM11 12h4v4h-4zM18 5h3v3h-3zM18 11h3v3h-3zM18 17h3v3h-3z"})),
+  focus: svg(h("path", {d:"M8 3H3v5m13-5h5v5M3 16v5h5m8 0h5v-5"}), h("circle", {cx:12,cy:12,r:3.5})),
+  blade: svg(h("path", {d:"m2 17 7-11m-3 13L16 4m-5 16L21 5m-4 13 5-7"})),
+};
+function selectedCore(s) {
+  const profile = s.settings.profiles[s.profiles.active] || s.settings.profiles.default;
+  const core = {...s.settings.engine, ...profile.core};
+  return {super_resolution: !!core.super_resolution, focus: core.super_resolution ? core.sr_focus !== false : !!profile.filters?.focus,
+    blade: !!core.blade};
+}
+function coreStatus(s, feature, selected) {
+  if (!selected) return "OFF";
+  const live = s.live || {}, engine = live.engine || {};
+  if (!engine.fresh || live.controller) return "ON · WAIT";
+  if (feature === "blade" && !engine.blade_capable ||
+      feature === "super_resolution" && !engine.sr_capable) return "ON · SETUP";
+  if (!live.game || engine.steam_ui) return "ON · WAIT";
+  if (feature === "focus" && engine.post_error) return "ON · ERROR";
+  if (["pq", "scrgb", "hdr10"].includes(engine.transfer)) return "ON · HDR";
+  if (engine.transfer !== "sdr") return "ON · WAIT";
+  if (feature === "super_resolution" && engine.sr_gpu_limited && engine.sr_selected) return "ON · LIMIT";
+  const processing = feature === "super_resolution" ? engine.sr_active :
+    feature === "focus" ? engine.focus_active : engine.blade_enabled && engine.blade_active;
+  return processing ? "ON · LIVE" : "ON · WAIT";
+}
+function KedavraCore({s, set}) {
+  const selected = selectedCore(s);
+  const F = window.DFL?.Focusable;
+  function button(key, title, caption) {
+    const on = selected[key], status = coreStatus(s, key, on);
+    const change = () => set(() => rpc.core(s.profiles.active, key, !on));
+    const props = {key, className: "core-key " + key + (on ? " on" : ""), role: "button",
+      "aria-label": title + ", " + status, "aria-pressed": on, onClick: change};
+    return h(F || "button", F ? {...props, onActivate: change} : {...props, type:"button"},
+      h("span", {className:"mico"}, coreIcons[key]),
+      h("span", {className:"core-copy"}, h("b", null, title), h("small", null, caption)),
+      h("span", {className:"core-state" + (status.endsWith("ERROR") ? " failed" : "")}, status));
+  }
+  return h(Card, {title:"KEDAVRA CORE", cls:"core"}, h("div", {className:"core-grid"},
+    button("super_resolution","Super Resolution","640 → 800p"), button("focus","FOCUS","CLARITY"), button("blade","BLADE","TEXTURE")));
+}
 // ---------------------------------------------------------------- tabs
 function Dash({ s, set }) {
   const [layout, next] = useLayout();
@@ -164,8 +205,7 @@ function Dash({ s, set }) {
         h("div", { className: "tile mode m-" + k + (prof.fg !== "off" && prof.objective === k ? " on" : "") },
         h("div", { className: "mico" }, ICON[k]), h("div", null, h("b", null, name),
         h("span", null, k === "autopilot" && prof.objective === "autopilot" && live.objective && live.objective !== "autopilot" ? "now " + (OBJ[live.objective] || [live.objective])[0] : objSub(k, sub, above)))))))),
-    h(Card, { title: "SETTINGS APPLY TO" }, h(Seg, { value: scope, options: [["game", "This game"], ["default", "All games"]],
-      onChange: (v) => set(() => (v === "game" ? rpc.setProfile("game", {}) : rpc.dropGame())) })));
+    h(KedavraCore, {s, set}));
 }
 
 // Look as in 2.1.6: colour swatch per preset, a summary line, then sharpening, antialiasing and
@@ -185,8 +225,7 @@ function lookSummary(f, names) {
 function Graphics({ s, set, cat }) {
   const prof = s.settings.profiles[s.profiles.active] || s.settings.profiles.default;
   const savedFilters = prof.filters || { effects: [], sharpen: "none", sharpness: 0.4, denoise: 0.17, aa: "none" };
-  const srFocus = !!s.settings.engine.super_resolution;
-  const f = srFocus ? { ...savedFilters, focus: s.settings.engine.sr_focus !== false } : savedFilters;
+  const f = {...savedFilters, focus: selectedCore(s).focus};
   const scope = (s.profiles.active || "").startsWith("app:") ? "game" : "default";
   const put = (changes) => set(() => rpc.setProfile(scope, { filters: { ...savedFilters, ...changes } }));
   const presets = (cat && cat.presets) || [], effects = (cat && cat.effects) || [];
@@ -195,38 +234,13 @@ function Graphics({ s, set, cat }) {
   const active = f.focus ? "custom" : (presets.find((p) => same(f, p.filters)) || {}).id || "custom";
   const hud = s.settings.hud;
   const hdr = ((s.live || {}).engine || {}).transfer && s.live.engine.transfer !== "sdr";
-  const engine = (s.live || {}).engine || {};
-  const focusMessage = ((s.live || {}).controller || ((s.coexist || {}).control_error)) || (!f.focus ? "Smart sharpness. Cleaner edges. More detail."
-    : !engine.fresh ? "Waiting for a live Gamescope status."
-    : engine.post_error ? "Focus error: " + engine.post_error
-    : engine.focus_status === "hdr_bypass" || hdr ? "Bypassed for HDR. Focus processes SDR images only."
-    : engine.focus_status === "processing" ? "Processing SDR frames: " + (engine.focus_frames || 0)
-    : engine.focus_status === "steam_ui" ? "Steam UI is not filtered. Game passes: " + (engine.focus_frames || 0)
-    : "Focus requested; processing not confirmed by Gamescope.");
   const chain = f.effects || [];
   const step = (k, dv) => put({ [k]: Math.max(0, Math.min(1, Math.round(((f[k] || 0) + dv) * 20) / 20)) });
   const stepper = (k) => h("div", { className: "step" }, h(Focusable, { className: "b", onClick: () => step(k, -0.05) }, "−"),
     h("span", { className: "val" }, Math.round((f[k] || 0) * 100) + "%"), h(Focusable, { className: "b", onClick: () => step(k, 0.05) }, "+"));
   return h("div", null,
-    h(Card, { title: "SUPER RESOLUTION" },
-      h(Row, { k: "Auto", first: true }, h(Tog, { on: !!s.settings.engine.super_resolution,
-        onChange: v => set(() => rpc.setSection("engine", { super_resolution: v })) })),
-      s.settings.engine.super_resolution ? h("div", { className: "sub" },
-        !engine.fresh || !engine.sr_capable ? "Waiting for compatible Gamescope" :
-        (engine.sr_selected ? (engine.sr_cascade_active ? "Stochastic SR Intensive" : engine.sr_gpu_limited ? "Spatial SR (GPU limit)" : "Spatial SR") : "Bypass") + " · " +
-        (engine.sr_width || "–") + " × " + (engine.sr_height || "–") + " → " +
-        (engine.sr_output_width || "–") + " × " + (engine.sr_output_height || "–") +
-        (s.live.sr_message ? " · " + s.live.sr_message : "")) : null),
-    h(Card, { title: "IMAGE CLARITY" },
-      h(Row, { k: "Kedavra Focus", first: true }, h(Tog, { on: !!f.focus, onChange: (v) => srFocus ? set(() => rpc.setSection("engine", { sr_focus: v })) : put({ focus: v }) })),
-      h("div", { className: "sub" }, focusMessage),
-      f.focus ? h("div", { className: "note" }, "Focus keeps your CAS/DLS settings saved.") : null),
-    h(Card, { title: "KEDAVRA BLADE" },
-      h(Row, { k: "Surface detail", first: true }, h(Tog, { on: !!engine.blade_enabled,
-        onChange: v => set(() => rpc.blade(v)) })),
-      h("div", { className: "sub" }, !engine.fresh || !engine.blade_capable
-        ? "Requires the Blade test runtime in Setup."
-        : engine.blade_enabled ? "Enabled · processed frames this session: " + (engine.blade_frames || 0) : "Off")),
+    h(Card, { title: "SETTINGS APPLY TO" }, h(Seg, { value: scope, options: [["game", "This game"], ["default", "All games"]],
+      onChange: (v) => set(() => (v === "game" ? rpc.setProfile("game", {}) : rpc.dropGame())) })),
     h(Card, { title: "LOOK" },
       h("div", { className: "fgrid" }, presets.map((p) =>
         h(Focusable, { key: p.id, className: "ftile" + (active === p.id ? " on" : ""), onClick: () => set(() => rpc.setProfile(scope, { filters: { ...p.filters, focus: !!savedFilters.focus } })) },
@@ -410,7 +424,14 @@ function Content() {
   const [cat, setCat] = useState(null);
   const [tab, setTab] = useState(0);
   const [, bump] = useState(0);
-  const load = useCallback(() => rpc.state().then(setS).catch(() => {}), []);
+  const latest = R.useRef(0);
+  const load = useCallback(async () => {
+    const request = ++latest.current;
+    try {
+      const state = await rpc.state();
+      if (request === latest.current) setS(state);
+    } catch (e) { /* rpc reports the operation in the panel. */ }
+  }, []);
   useEffect(() => { load(); rpc.catalog().then(setCat).catch(() => {}); const t = setInterval(load, 1000); const f = () => bump((x) => x + 1); errs.subs.add(f); return () => { clearInterval(t); errs.subs.delete(f); }; }, []);
   const set = async (f) => { try { await f(); } catch (e) {} load(); };
   const step = (d) => setTab((t) => (t + d + TABS.length) % TABS.length);
@@ -419,7 +440,7 @@ function Content() {
   const gated = !!(s && s.gate && s.gate.state && s.gate.state !== "ready");
   const body = !s ? h("div", { className: "sub" }, "Loading…") : gated ? h(Gate, { g: s.gate, set, version: s.version })
     : h([Dash, Graphics, Engine, Setup][tab], { s, set, cat });
-  return h(Focusable, { className: "gfg", onButtonDown },
+  return h(Focusable, { className: "gfg" + (s && selectedCore(s).super_resolution ? " ice" : ""), onButtonDown },
     h("style", null, css),
     h("div", { className: "top" }, h("div", { className: "brand" }, h("img", { src: LOGO }), "GFG ·", h("b", null, "EXTREME")),
       h("div", { className: "chip" }, h("i"), (s && s.device) || "Steam Deck")),
@@ -547,7 +568,7 @@ function installSteamResolution() {
     const task = (async () => {
       const s = await deadline(rpc.state(), 1500);
       const e = s?.live?.engine;
-      if (!s?.settings?.engine?.super_resolution || s?.gate?.state && s.gate.state !== "ready" ||
+      if (!srFor(id, s?.settings) || s?.gate?.state && s.gate.state !== "ready" ||
           !e?.fresh || !e?.sr_capable || e.sr_output_width !== 1280 || e.sr_output_height !== 800 ||
           s.live.game && s.live.app === id) return false;
       if (!apps?.SetAppResolutionOverride || !apps?.GetResolutionOverrideForApp || !apps?.ToggleOverrideResolutionForInternalDisplay || !apps?.RegisterForAppDetails)
@@ -555,7 +576,7 @@ function installSteamResolution() {
       assertOwner(generation);
       const before = await read(id);
       assertOwner(generation);
-      if (disposed || restoring || srAuto === false) return false;
+      if (disposed || restoring || srFor(id) === false) return false;
       if (journal.has(id) && (before.resolution !== target || !before.internal)) return false;
 
       if (before.resolution === target && before.internal) { prepared.set(id, Date.now()); return true; }
@@ -571,7 +592,7 @@ function installSteamResolution() {
         }
         const current = await read(id);
         assertOwner(generation);
-        if (current.resolution !== target || disposed || restoring || srAuto === false)
+        if (current.resolution !== target || disposed || restoring || srFor(id) === false)
           throw new Error("Steam resolution preparation interrupted");
         if (!current.internal) {
           journal.get(id).changedInternal = true;
@@ -580,7 +601,7 @@ function installSteamResolution() {
         }
         await wait(id, x => x.resolution === target && x.internal);
         assertOwner(generation);
-        if (disposed || restoring || srAuto === false) throw new Error("Steam resolution preparation interrupted");
+        if (disposed || restoring || srFor(id) === false) throw new Error("Steam resolution preparation interrupted");
         prepared.set(id, Date.now());
         return true;
       } catch (error) {
@@ -594,11 +615,11 @@ function installSteamResolution() {
   const original = apps?.RunGame;
   const wrapped = function(...args) {
     const id = appId(args[0]);
-    if (!id || disposed || (srAuto === false && !journal.has(id))) return original.apply(this, args);
+    if (!id || disposed || (srFor(id) === false && !journal.has(id))) return original.apply(this, args);
     if (pendingLaunch.has(id)) return;
     pendingLaunch.add(id);
     // RunGame is a void API. Release the original call only after the setting is confirmed.
-    const ready = srAuto === false ? restore() : prepare(id);
+    const ready = srFor(id) === false ? restore(true) : prepare(id);
     ready.then(() => original.apply(this, args)).catch(report).finally(() => pendingLaunch.delete(id));
   };
   let hooked = false;
@@ -607,32 +628,31 @@ function installSteamResolution() {
   }
   const sub = apps?.RegisterForGameActionStart?.((_id, app, action) => {
     const id = appId(app);
-    if (action !== "LaunchApp" || !id || srAuto === false) return;
+    if (action !== "LaunchApp" || !id || srFor(id) === false) return;
     rpc.srLaunch(id).catch(() => {});
     // Other launch surfaces can bypass RunGame. Best effort only, no forced restart.
     if (!pendingLaunch.has(id) && Date.now() - (prepared.get(id) || 0) > 5000) prepare(id);
   });
-  const restore = () => {
+  const restore = (disabledOnly = false) => {
     if (restoring) return restoring;
     restoring = (async () => {
       await Promise.allSettled(Array.from(inflight.values()));
       for (const id of journal.keys()) {
+        if (disabledOnly && srFor(id) !== false) continue;
         try { await restoreOne(id); } catch (e) { report(e); }
       }
     })().finally(() => { restoring = false; });
     return restoring;
   };
-  restoreSteamSettings = restore;
   const timer = setInterval(async () => {
     if (disposed || restoring || !journal.size) return;
     try {
       const s = await deadline(rpc.state(), 1500);
-      if (s?.settings?.engine?.super_resolution === false) await restore();
+      if ([...journal.keys()].some(id => srFor(id, s?.settings) === false)) await restore(true);
     } catch (e) { report(e); }
   }, 2000);
   return () => {
     disposed = true;
-    if (restoreSteamSettings === restore) restoreSteamSettings = undefined;
     clearInterval(timer);
     sub?.unregister?.();
     accountSub?.unregister?.();

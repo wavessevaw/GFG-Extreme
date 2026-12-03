@@ -43,6 +43,7 @@ PANEL = (6, 9, 7)
 TRACK = (255, 255, 255)
 TRACK_ALPHA = 0.14
 RED = (255, 120, 40)    # a problem (amber-red, apart from the GFG accent)
+ICE = (57, 185, 244)
 ACCENT = (251, 13, 0)   # GFG Extreme red
 GREEN = (82, 214, 74)
 YELLOW = (227, 192, 74)
@@ -303,7 +304,7 @@ def live_for(st: Dict[str, Any], rates: Optional[Dict[str, float]]) -> Dict[str,
             "unsupported": rates.get("unsupported", 0.0)}
 
 
-def items_for(st: Dict[str, Any], rates: Optional[Dict[str, float]]) -> List[Dict[str, Any]]:
+def items_for(st: Dict[str, Any], rates: Optional[Dict[str, float]], accent=ACCENT) -> List[Dict[str, Any]]:
     refresh = 1e9 / st["refresh_ns"] if _num(st.get("refresh_ns")) else 90.0
     active = st.get("state") == "active"
     lv = live_for(st, rates)
@@ -326,7 +327,7 @@ def items_for(st: Dict[str, Any], rates: Optional[Dict[str, float]]) -> List[Dic
         text = f"x{mult}" if active and mult > 1 else "OFF"
     label = f"CAP {base}" if base else ("AUTO" if st.get("auto") else "GEN")
     items.append({
-        "size": 48, "w": 3.5, "frac": gen_share if active else 0.0, "rgb": ACCENT if active else GREY,
+        "size": 48, "w": 3.5, "frac": gen_share if active else 0.0, "rgb": accent if active else GREY,
         "text": text, "style": "val", "label": label})
     if active and lv["pace"] is not None:
         new = lv["pace"]
@@ -360,7 +361,8 @@ def gfg_items(st: Dict[str, Any], rates: Optional[Dict[str, float]], extra: Dict
               detail: str = "standard") -> List[Dict[str, Any]]:
     """The approved 3.0 HUD: FPS, TDP, multiplier, temperature, battery, pacing. One number per
     ring, the unit in the label, no glow."""
-    base = items_for(st, rates)
+    accent = ICE if extra.get("sr_requested") else ACCENT
+    base = items_for(st, rates, accent)
     # The real frame rate goes under the ring, so the number stays centred like the others.
     real = base[0].get("sub")
     named = {"FPS": {**base[0], "sub": None, "label": f"FPS · {real}" if real else "FPS"}, "MULT": base[1]}
@@ -369,7 +371,7 @@ def gfg_items(st: Dict[str, Any], rates: Optional[Dict[str, float]], extra: Dict
     tdp = _num(extra.get("tdp_w"))
     if tdp is not None:
         ceiling = _num(extra.get("ceiling_w")) or 15.0
-        named["TDP"] = {"size": 48, "w": 3.5, "frac": tdp / max(ceiling, tdp), "rgb": ACCENT,
+        named["TDP"] = {"size": 48, "w": 3.5, "frac": tdp / max(ceiling, tdp), "rgb": accent,
                         "text": f"{tdp:.1f}" if tdp < 10 else f"{tdp:.0f}", "style": "val", "label": "TDP W"}
     temp = _num(extra.get("temp_c"))
     if temp is not None:
@@ -530,14 +532,13 @@ class Hud:
         self.seq += 1
         phase = bench.get("phase")
         if phase in ("settle", "measure", "result", "aborted") or bench.get("restore_pending"):
-            w, h, px = render_benchmark(bench, scale)
+            w, h, px = render_benchmark(bench, scale, ICE if (extra or {}).get("sr_requested") else ACCENT)
             mode = 3 if phase == "result" and not bench.get("validating") and not bench.get("restore_pending") else 2
             self.last_key = None
             self.shown = True
             return publish(self.path,w,h,px,corner="centre",margin=0,seq=self.seq,input_mode=mode)
         items = items_for(status, rates) if extra is None else gfg_items(status, rates, extra, detail)
         key = json.dumps([scale, corner, items], sort_keys=True, default=str)
-        self.seq += 1
         if key == self.last_key:
             # Same picture: refresh the file time only, so Gamescope keeps showing it.
             try:
@@ -546,12 +547,15 @@ class Hud:
             except OSError:
                 pass
         w, h, px = render(status, rates, scale, items)
-        self.last_key = key
-        self.shown = True
-        return publish(self.path, w, h, px, corner=corner, margin=round(12 * scale), seq=self.seq, input_mode=1 if status.get("hud_input_version") == 1 else 0)
+        ok = publish(self.path, w, h, px, corner=corner, margin=round(12 * scale), seq=self.seq,
+                     input_mode=1 if status.get("hud_input_version") == 1 else 0)
+        if ok:
+            self.last_key = key
+            self.shown = True
+        return ok
 
 
-def render_benchmark(bench, scale):
+def render_benchmark(bench, scale, accent=ACCENT):
     """Reuse the 3.3.3 centre panel, ring and five live telemetry cells.
 
     The ring shows quick scan progress; the full operation has a 15-second budget.
@@ -571,7 +575,7 @@ def render_benchmark(bench, scale):
         return "--" if value is None else f"{value:.{digits}f}"
     result = bench.get("result") or {}
     measured = result.get("measured") or {}
-    text(12, "GFG BENCHMARK", "lab", ACCENT)
+    text(12, "GFG BENCHMARK", "lab", accent)
     if bench.get("phase") == "aborted":
         text(44, "BENCHMARK CANCELLED", "fps", WHITE)
         text(96, bench.get("reason") or bench.get("message") or "")
@@ -580,7 +584,7 @@ def render_benchmark(bench, scale):
         if result.get("applicable"):
             text(30, "BENCHMARK DONE", "fps", WHITE)
             text(64, str(result.get("mode", "")).upper() + " | TARGET " + _fmt(result.get("target")) + " FPS")
-            text(84, _fmt(result.get("tdp"), 1) + " W | " + _fmt(measured.get("fps"), 1) + " NATIVE FPS", "val", ACCENT)
+            text(84, _fmt(result.get("tdp"), 1) + " W | " + _fmt(measured.get("fps"), 1) + " NATIVE FPS", "val", accent)
             text(110, "APU " + _fmt(measured.get("draw_w"), 1) + " W | P99 " + _fmt(measured.get("p99_ms"), 1) + " MS")
             text(128, "STABILITY: " + ("PASSED" if result.get("passed") else "PROVISIONAL"))
             text(158, "APPLY", "val", WHITE, w * .25)
@@ -596,7 +600,7 @@ def render_benchmark(bench, scale):
         text(56, stage + " | " + _fmt(bench.get("tdp"), 1) + " W | TARGET " + _fmt(bench.get("target")))
         progress = min(1., max(0., float(bench.get("window_progress") or 0.)))
         cy = 104 * s
-        cv.ring(cx, cy, 58 * s, 6 * s, progress, ACCENT)
+        cv.ring(cx, cy, 58 * s, 6 * s, progress, accent)
         cv.text(cx, cy - _digit_mid(f"fps@{s}"), _fmt(bench.get("native_fps")), f"fps@{s}", WHITE)
         text(84, "POINT " + str(bench.get("tested", 0)), "lab", LABEL, w * .18)
         text(106, "LOSS " + _fmt(bench.get("loss_pct"), 1) + "%", "lab", LABEL, w * .18)

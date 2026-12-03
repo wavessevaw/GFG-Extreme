@@ -24,6 +24,7 @@ HUD_POSITIONS = ("top-left", "top-right", "bottom-left", "bottom-right")
 HUD_DETAILS = ("minimal", "standard")
 BASE_FPS_RANGE = (20, 90)
 DEFAULT_PROFILE = "default"
+CORE_FIELDS = ("super_resolution", "sr_focus", "blade")
 
 
 def default_profile() -> Dict[str, Any]:
@@ -63,7 +64,10 @@ def _int_in(value: Any, low: int, high: int, default: int) -> int:
 def normalize_profile(raw: Any, name: str = "Default") -> Dict[str, Any]:
     raw = raw if isinstance(raw, dict) else {}
     base = default_profile()
+    overrides = raw.get("core")
+    core = {k: overrides[k] for k in CORE_FIELDS if type(overrides.get(k)) is bool} if isinstance(overrides, dict) else {}
     return {
+        **({"core": core} if core else {}),
         "name": str(raw.get("name") or name)[:80],
         # Dash offers only Off; every other stored choice now means the mode picks the multiplier.
         "fg": "off" if raw.get("fg") == "off" else "auto",
@@ -115,14 +119,20 @@ class Settings:
         self.exists = self.path.exists()
         self.data = normalize(read_json(self.path, {}))
 
-    def save(self) -> None:
-        self.rev = getattr(self, "rev", 0) + 1   # the service re-runs its idle pipeline on a change
-        write_json_atomic(self.path, self.data, self.owner)
+    def _commit(self, data):
+        write_json_atomic(self.path, data, self.owner)
+        self.data = data
+        self.rev = getattr(self, "rev", 0) + 1
         self.exists = True
 
+    def save(self) -> None:
+        self._commit(self.data)
+
     def replace(self, data: Dict[str, Any]) -> None:
-        self.data = normalize(data)
-        self.save()
+        self._commit(normalize(data))
+
+    def _set_profiles(self, profiles):
+        self._commit({**self.data, "profiles": profiles})
 
     # ---------------------------------------------------------------- profiles
     def profile_for(self, app_id: Any) -> Tuple[str, Dict[str, Any]]:
@@ -131,12 +141,34 @@ class Settings:
             return key, copy.deepcopy(self.data["profiles"][key])
         return DEFAULT_PROFILE, copy.deepcopy(self.data["profiles"][DEFAULT_PROFILE])
 
+    def core_for(self, app_id):
+        profile = self.data["profiles"].get(profile_key(app_id), {})
+        return {key: profile.get("core", {}).get(key, self.data["engine"][key]) for key in CORE_FIELDS}
+
+    def set_core(self, key, technology, enabled):
+        if type(enabled) is not bool or technology not in ("super_resolution", "focus", "blade"):
+            raise ValueError("Invalid technology selection")
+        profiles = self.data["profiles"]
+        if key not in profiles:
+            raise ValueError("Profile is no longer available")
+        profile = profiles[key]
+        selected = self.data["engine"] if key == DEFAULT_PROFILE else self.core_for(key[4:])
+        if technology == "focus" and not selected["super_resolution"]:
+            return self.update_profile(key, {"filters": {**profile["filters"], "focus": enabled}})
+        field = "sr_focus" if technology == "focus" else technology
+        changes = {field: enabled}
+        if field == "super_resolution" and enabled and not selected[field]:
+            changes["sr_focus"] = True
+        if key == DEFAULT_PROFILE:
+            return self.set_section("engine", changes)
+        return self.update_profile(key, {"core": {**profile.get("core", {}), **changes}})
+
     def update_profile(self, key: str, changes: Dict[str, Any]) -> Dict[str, Any]:
         if key not in self.data["profiles"]:
             raise KeyError(key)
         merged = {**self.data["profiles"][key], **changes}
-        self.data["profiles"][key] = normalize_profile(merged, self.data["profiles"][key]["name"])
-        self.save()
+        profile = normalize_profile(merged, self.data["profiles"][key]["name"])
+        self._set_profiles({**self.data["profiles"], key: profile})
         return copy.deepcopy(self.data["profiles"][key])
 
     def make_game_profile(self, app_id: Any, name: str = "") -> str:
@@ -146,14 +178,13 @@ class Settings:
         if key not in self.data["profiles"]:
             base = copy.deepcopy(self.data["profiles"][DEFAULT_PROFILE])
             base["name"] = name or key
-            self.data["profiles"][key] = normalize_profile(base, base["name"])
-            self.save()
+            self._set_profiles({**self.data["profiles"], key: normalize_profile(base, base["name"])})
         return key
 
     def drop_game_profile(self, app_id: Any) -> bool:
         key = profile_key(app_id)
-        if key and self.data["profiles"].pop(key, None) is not None:
-            self.save()
+        if key in self.data["profiles"]:
+            self._set_profiles({k: p for k, p in self.data["profiles"].items() if k != key})
             return True
         return False
 
@@ -167,6 +198,5 @@ class Settings:
         # during this activation is independent of the standalone profile.
         if section == "engine" and changes.get("super_resolution") is True and not self.data["engine"]["super_resolution"]:
             candidate["engine"]["sr_focus"] = True
-        self.data = normalize(candidate)
-        self.save()
+        self.replace(candidate)
         return copy.deepcopy(self.data[section])

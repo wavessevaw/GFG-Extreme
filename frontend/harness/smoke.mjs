@@ -9,12 +9,12 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..")
 const app = await build({ entryPoints: [path.join(root, "frontend/src/app.js")], bundle: true, format: "iife", globalName: "GFGPlugin", write: false, target: "es2020" });
 const rb = await build({ stdin: { contents: 'import * as React from "react"; import { createRoot } from "react-dom/client"; window.React = React; window.__createRoot = createRoot;', resolveDir: root }, bundle: true, format: "iife", write: false, define: { "process.env.NODE_ENV": '"production"' } });
 const settings = { profiles: { default: { name: "Default", fg: "auto", base_fps: 45, objective: "autopilot", filters: { effects: ["vibrance"], sharpen: "cas", sharpness: 0.5, denoise: 0.17, aa: "none" } } },
-  hud: { enabled: true, position: "top-right", detail: "standard" }, autopilot: { preference: "auto" }, power: { enabled: true, split: true, gpu_clock: true }, engine: { hdr: true }, telemetry: { level: "standard" } };
+  hud: { enabled: true, position: "top-right", detail: "standard" }, autopilot: { preference: "auto" }, power: { enabled: true, split: true, gpu_clock: true }, engine: { hdr: true, super_resolution: false, sr_focus: true, blade: false }, telemetry: { level: "standard" } };
 const state = { version: "3.0.0", codename: "Independence", device: "Steam Deck OLED", settings, profiles: { active: "default", game_key: "app:1245620", names: { default: "Default" } },
   migration: { from: "2.1.6", steps: ["Settings moved (backup kept)", "MAKO removed, system restored"] }, coexist: { standalone: false }, capture: {},
   live: { game: true, app: 1245620, refresh: 90, objective: "balanced", live: { fps: 90, real: 30, pace: 0.998 },
     pilot: { phase: "locked", point: 30, reason: "point 30 holds: locked" }, policy: { state: "confirmed", epoch: 412 },
-    engine: { state: "active", multiplier: 3, cap_fps: 30, auto: true, auto_floor: 24, gpu_us_avg: 2100, transfer: "sdr" },
+    engine: { fresh: true, sr_capable: true, blade_capable: true, state: "active", multiplier: 3, cap_fps: 30, auto: true, auto_floor: 24, gpu_us_avg: 2100, transfer: "sdr" },
     governor: { tdp_w: 9.5, ceiling_w: 15, draw_w: 10.8, owned: true }, sensors: { temp_c: 68, cpu_top_core_pct: 41, gpu_busy_pct: 96, gpu_clock_mhz: 1600, fan_rpm: 3900 },
     split: { phase: "hold", cap_khz: 1800000, max_khz: 3500000, measured: true, pairs: 3, gain_pct: 6.8 }, gpu_clock: { phase: "observe" } } };
 const catalog = { presets: [["off","Off"],["sharp","Sharp"],["vivid","Vivid"],["hdr","HDR look"],["cinema","Cinema"],["noir","Noir"],["retro","Retro"],["smooth","Smooth"]].map(([id,name]) => ({ id, name, filters: id === "vivid" ? { effects: ["vibrance"], sharpen: "cas", aa: "none" } : {} })),
@@ -29,10 +29,15 @@ window.SteamClient = { Apps: {
   ToggleOverrideResolutionForInternalDisplay: id => { window.__steamCalls.push(["toggle", id]); window.__internal = !window.__internal; },
   RegisterForGameActionStart: cb => { window.__launch = cb; return {unregister: () => { window.__launch = null; }}; } } };
 window.__calls = []; window.__state = ${JSON.stringify(state)}; const __cat = ${JSON.stringify(catalog)};
-var callable = (n) => async (...a) => { window.__calls.push([n, a]); return ({ get_state: () => structuredClone(window.__state), get_catalog: () => __cat, diagnose: () => ({ checks: [{ key: "a", ok: true, text: "Gamescope KEDAVRA 3.0.0 installed" }, { key: "b", ok: true, text: "Running after reboot (confirmed)" }, { key: "c", ok: true, text: "Libraries found on this SteamOS" }] }) }[n] || (() => ({})))(...a); };
+var callable = (n) => async (...a) => { window.__calls.push([n, a]); return ({ get_state: () => structuredClone(window.__state), set_core: (key, tech, on) => {
+ const engine = window.__state.settings.engine, profile = window.__state.settings.profiles[key];
+ if (tech === "focus" && !engine.super_resolution) profile.filters.focus = on;
+ else if (tech === "focus") engine.sr_focus = on;
+ else { engine[tech] = on; if (tech === "super_resolution" && on) engine.sr_focus = true; }
+ return {requested:on}; }, get_catalog: () => __cat, diagnose: () => ({ checks: [{ key: "a", ok: true, text: "Gamescope KEDAVRA 3.0.0 installed" }, { key: "b", ok: true, text: "Running after reboot (confirmed)" }, { key: "c", ok: true, text: "Libraries found on this SteamOS" }] }) }[n] || (() => ({})))(...a); };
 var definePlugin = (f) => f; window.__toasts = []; var toaster = { toast: (t) => window.__toasts.push(t) };`;
 const b = await chromium.launch({ args: ["--no-sandbox"], ...(process.env.GFG_CHROMIUM ? { executablePath: process.env.GFG_CHROMIUM } : {}) });
-const page = await b.newPage({ viewport: { width: 330, height: 1400 }, deviceScaleFactor: 2 });
+const page = await b.newPage({ viewport: { width: 330, height: 1400 }, deviceScaleFactor: 2, hasTouch:true });
 const errors = []; page.on("pageerror", (e) => errors.push(String(e)));
 await page.route("https://deck.test/**", route => route.fulfill({body:"<html></html>",contentType:"text/html"}));
 await page.goto("https://deck.test/");
@@ -45,32 +50,47 @@ for (const [i, t] of ["Dash", "Graphics", "Engine", "Setup"].entries()) {
   await page.locator(".tab", { hasText: t }).first().click(); await page.waitForTimeout(300);
   if (outDir) await page.locator("#r").screenshot({ path: path.join(outDir, `ui-${i + 1}-${t.toLowerCase()}.png`) });
   const text = await page.locator("#r").innerText();
-  for (const want of { Dash: ["Steam Deck OLED", "CPU TOP", "FAN", "k rpm"], Graphics: ["SUPER RESOLUTION", "Kedavra Focus", "LOOK", "SHARPENING", "ANTI-ALIASING", "Top right", "Bottom right", "Standard"], Engine: ["POWER SPLIT", "GPU clock ceiling", "1.8 GHz"], Setup: ["Take over", "Frame generation in HDR games"] }[t])
+  for (const want of { Dash: ["Steam Deck OLED", "CPU TOP", "FAN", "k rpm", "KEDAVRA CORE", "Super Resolution", "CLARITY", "TEXTURE"], Graphics: ["SETTINGS APPLY TO", "LOOK", "SHARPENING", "ANTI-ALIASING", "Top right", "Bottom right", "Standard"], Engine: ["POWER SPLIT", "GPU clock ceiling", "1.8 GHz"], Setup: ["Take over", "Frame generation in HDR games"] }[t])
     if (!text.includes(want) && !(t === "Setup" && want === "Take over")) errors.push(`${t}: missing "${want}"`);
 }
-await page.locator(".tab", { hasText: "Graphics" }).first().click(); await page.waitForTimeout(200);
-await page.locator(".lrow", { hasText: "Surface detail" }).locator(".tog").click();
-await page.waitForFunction(() => window.__calls.some(([name, args]) => name === "set_blade" && args[0] === true));
-await page.locator(".lrow", { hasText: "Kedavra Focus" }).locator(".tog").click();
-await page.waitForTimeout(150);
-const focusCall = await page.evaluate(() => window.__calls.find(c => c[0] === "set_profile" && c[1]?.[1]?.filters?.focus === true));
-if (!focusCall || focusCall[1][1].filters.sharpen !== "cas" || focusCall[1][1].filters.sharpness !== 0.5) errors.push("Focus must preserve saved CAS configuration");
-await page.evaluate(() => { window.__state.settings.engine.super_resolution = true; });
-await page.waitForTimeout(1200);
-const srFocusToggle = page.locator(".lrow", { hasText: "Kedavra Focus" }).locator(".tog");
-if (!(await srFocusToggle.evaluate(e => e.classList.contains("on")))) errors.push("SR defaults Focus on");
-await srFocusToggle.click();
-await page.waitForTimeout(150);
-if (!(await page.evaluate(() => window.__calls.some(c => c[0] === "set_section" && c[1][0] === "engine" && c[1][1].sr_focus === false)))) errors.push("SR Focus can be manually disabled");
-await page.evaluate(() => { window.__state.settings.engine.sr_focus = false; });
-await page.waitForTimeout(1200);
-if (await srFocusToggle.evaluate(e => e.classList.contains("on"))) errors.push("SR Focus override not reflected in UI");
-await srFocusToggle.click();
-await page.waitForTimeout(150);
-if (!(await page.evaluate(() => window.__calls.some(c => c[0] === "set_section" && c[1][0] === "engine" && c[1][1].sr_focus === true)))) errors.push("SR Focus cannot be re-enabled");
-await page.evaluate(() => { window.__state.settings.engine.super_resolution = false; });
-await page.waitForTimeout(1200);
-await page.locator(".tab", { hasText: "Dash" }).first().click(); await page.waitForTimeout(200);
+await page.locator(".tab", {hasText:"Dash"}).click();
+const keys = Object.fromEntries(["super_resolution","focus","blade"].map(k => [k,page.locator(".core-key."+k)]));
+async function selected(key, value) {
+  await page.waitForFunction(([k,v]) => document.querySelector(".core-key."+k)?.getAttribute("aria-pressed") === String(v), [key,value]);
+}
+const thermal = await page.locator(".mini .mg").nth(1).getAttribute("stroke");
+await keys.blade.tap(); await selected("blade", true);
+if (!(await keys.blade.innerText()).includes("WAIT")) errors.push("Saved selection incorrectly reported as running");
+await keys.focus.focus(); await page.keyboard.press("Enter"); await selected("focus",true);
+await keys.focus.tap(); await selected("focus",false);
+await page.evaluate(() => {
+ window.__themeFrames = [];
+ const start = performance.now();
+ function sample() {
+   window.__themeFrames.push(parseFloat(getComputedStyle(document.querySelector(".gfg")).getPropertyValue("--gfg-ice")));
+   if (performance.now() - start < 1200) requestAnimationFrame(sample);
+ }
+ sample();
+});
+await keys.super_resolution.tap(); await selected("super_resolution",true); await selected("focus",true);
+await page.waitForTimeout(360);
+if ((await page.locator(".mini .mg").nth(1).getAttribute("stroke")) !== thermal) errors.push("Thermal gauge recoloured");
+if (await page.locator(".gfg.ice").count() !== 1) errors.push("Ice theme missing");
+if (!(await page.evaluate(() => window.__themeFrames.some(v=>v>0 && v<100)))) errors.push("Palette changed without intermediate colours");
+await keys.focus.tap(); await selected("focus",false);
+await keys.focus.tap(); await selected("focus",true);
+for (const [i,t] of ["Dash","Graphics","Engine","Setup"].entries()) {
+ await page.locator(".tab",{hasText:t}).first().click();
+ if (await page.locator(".gfg.ice").count() !== 1) errors.push("Theme lost in "+t);
+ if (t !== "Dash" && await page.locator(".core-key").count()) errors.push("Duplicate controls");
+ if (outDir) await page.locator("#r").screenshot({path:path.join(outDir,"ice-"+t.toLowerCase()+".png")});
+}
+await page.locator(".tab",{hasText:"Dash"}).click();
+await page.setViewportSize({width:300,height:1100}); await page.locator("#r").evaluate(e=>e.style.width="300px");
+if (await page.locator(".core").evaluate(e=>e.scrollWidth>e.clientWidth)) errors.push("Core overflows narrow Dash");
+await keys.super_resolution.tap(); await selected("super_resolution",false); await selected("focus",false); await selected("blade",true);
+await page.locator("#r").evaluate(e=>e.style.width="330px"); await page.setViewportSize({width:330,height:1400});
+await page.waitForTimeout(360);
 await page.locator(".herotap").first().click(); await page.waitForTimeout(200);
 const classic = await page.locator(".ring").first().evaluate((e) => e.style.width);
 await page.locator(".tile", { hasText: "Battery" }).first().click(); await page.waitForTimeout(100);
@@ -122,6 +142,27 @@ await page.evaluate(() => {
 });
 await page.waitForFunction(() => window.__resolution === 'Native' && !window.__internal, null, {timeout:5000});
 await page.evaluate(() => window.__recoveryPlugin.onDismount());
+// Exercise the Decky callback contract as well as native keyboard and touch.
+await page.evaluate(() => {
+ window.DFL.Focusable = ({onActivate,onClick,onButtonDown,...rest}) =>
+   React.createElement("div",{...rest,tabIndex:0,onClick,onKeyDown:e=>{
+     if(e.key==="Enter" && onActivate){ e.stopPropagation(); onActivate(); }
+     if(e.key==="PageDown" && onButtonDown) onButtonDown({detail:{button:6}});
+   }});
+ window.__state.settings.engine.super_resolution = false;
+ window.__state.profiles.active = "app:42";
+ window.__state.settings.profiles["app:42"] = {...window.__state.settings.profiles.default, core:{super_resolution:true,blade:false}};
+ window.__state.live.game = true;
+ window.__state.live.engine.blade_capable = false;
+});
+await page.waitForTimeout(1400);
+await page.locator(".tab",{hasText:"Dash"}).click();
+await page.locator(".core-key.blade").focus();
+await page.keyboard.press("Enter");
+if (!(await page.evaluate(()=>window.__calls.some(([n,a])=>n==="set_core" && a[0]==="app:42" && a[1]==="blade")))) errors.push("DFL activation or profile targeting failed");
+if (!(await page.locator(".gfg").evaluate(el=>el.classList.contains("ice")))) errors.push("Per-game theme ignored");
+await page.keyboard.press("PageDown");
+if (!(await page.locator(".tab.on").innerText()).includes("Graphics")) errors.push("Bumper navigation failed");
 console.log(JSON.stringify({ errors, classic, calls, launchCalls, steamCalls }));
 await b.close();
 if (errors.length || classic !== "176px" || !calls.length) process.exit(1);
