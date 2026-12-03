@@ -134,9 +134,13 @@ class Installer:
     @staticmethod
     def _fix_modes(runtime):
         # Decky unpacks the zip without file modes; the loader must be executable.
-        for d in ("bin", "lib"):
-            for f in (Path(runtime) / d).iterdir():
-                f.chmod(0o755)
+        runtime = Path(runtime)
+        runtime.chmod(0o755)
+        for directory in ("bin", "lib"):
+            folder = runtime / directory
+            folder.chmod(0o755)
+            for path in folder.iterdir():
+                path.chmod(0o755 if directory == "bin" or path.name == LOADER else 0o644)
 
     def _missing_libs(self, runtime):
         runtime = Path(runtime)
@@ -214,7 +218,7 @@ class Installer:
         if missing:
             shutil.rmtree(tmp)
             raise RuntimeError("Gamescope KEDAVRA would not start, missing libraries: " + "; ".join(missing[:6]))
-        rc, out = self.run(self._loader(tmp, tmp / "bin/gamescope", "--version"))
+        rc, out = self.run(self._loader(tmp, tmp / "bin/gamescope", "--version"), env={**clean_env(), "LD_BIND_NOW": "1"})
         if rc != 0:
             shutil.rmtree(tmp)
             raise RuntimeError("Gamescope KEDAVRA --version failed: " + out.strip()[-400:])
@@ -222,40 +226,57 @@ class Installer:
         if rc != 0:
             shutil.rmtree(tmp)
             raise RuntimeError("setcap: " + out.strip()[-300:])
-        if self.runtime.exists():
-            # On SteamOS both directories are on the same filesystem. Swap them
-            # atomically so the boot unit always sees a complete runtime.
-            exchange = getattr(ctypes.CDLL(None, use_errno=True), "renameat2", None)
-            if exchange is None:
-                raise RuntimeError("Atomic runtime upgrade is unavailable")
-            at_fdcwd, rename_exchange = -100, 2
-            if exchange(at_fdcwd, os.fsencode(tmp), at_fdcwd, os.fsencode(self.runtime), rename_exchange):
-                err = ctypes.get_errno()
-                raise OSError(err, os.strerror(err), str(self.runtime))
-            shutil.rmtree(tmp)
+        previous = self.runtime.exists()
+        scripts = (self.boot, self.tune, self.untune, self.unit)
+        backup = {p: p.read_bytes() if p.exists() else None for p in scripts}
+        if previous:
+            self._exchange_runtime(tmp)
         else:
             tmp.rename(self.runtime)
-        self.state.mkdir(parents=True, exist_ok=True)
+        try:
+            self.var.chmod(0o755)
+            self.state.mkdir(parents=True, exist_ok=True)
+            self.boot.write_text(BOOT_SH.format(state=self.state, runtime=self.runtime, loader=LOADER))
+            self.tune.write_text(tune_script(self.state, self.profile_orig, self.profile_done))
+            self.untune.write_text(restore_script(self.profile_orig, self.profile_done))
+            self.unit.parent.mkdir(parents=True, exist_ok=True)
+            self.unit.write_text(UNIT.format(boot=self.boot, tune=self.tune))
+            for args in (["systemctl", "daemon-reload"], ["systemctl", "enable", UNIT_NAME]):
+                rc, out = self.run(args)
+                if rc:
+                    raise RuntimeError(f"{' '.join(args)}: {out.strip()[-300:]}")
+        except Exception:
+            if previous:
+                self._exchange_runtime(tmp)
+            else:
+                self.runtime.rename(tmp)
+            for path, content in backup.items():
+                if content is None:
+                    path.unlink(missing_ok=True)
+                else:
+                    path.write_bytes(content)
+            self.run(["systemctl", "daemon-reload"])
+            raise
+        if tmp.exists():
+            shutil.rmtree(tmp)
         for f in ("disabled", "trial", "healthy", "auto_rollback", "ldd_failed"):
             (self.state / f).unlink(missing_ok=True)
-        self.boot.write_text(BOOT_SH.format(state=self.state, runtime=self.runtime, loader=LOADER))
-        self.tune.write_text(tune_script(self.state, self.profile_orig, self.profile_done))
-        self.untune.write_text(restore_script(self.profile_orig, self.profile_done))
-        self.unit.parent.mkdir(parents=True, exist_ok=True)
-        self.unit.write_text(UNIT.format(boot=self.boot, tune=self.tune))
         try:
             self.limits.parent.mkdir(parents=True, exist_ok=True)
             self.limits.write_text(LIMITS)
         except OSError:
             pass
-        # The profile is runtime settings only: on now, and at every boot from the unit.
         self.run(["sh", str(self.tune)])
-        self.run(["systemctl", "daemon-reload"])
-        rc, out = self.run(["systemctl", "enable", UNIT_NAME])
-        if rc != 0:
-            raise RuntimeError("systemctl enable: " + out.strip()[-300:])
         return {"installed": self.bundled_version(), "needs_reboot": True,
                 "message": "Installed. Reboot the Deck: Gaming Mode will start with Gamescope KEDAVRA."}
+
+    def _exchange_runtime(self, other):
+        exchange = getattr(ctypes.CDLL(None, use_errno=True), "renameat2", None)
+        if exchange is None:
+            raise RuntimeError("Atomic runtime upgrade is unavailable")
+        if exchange(-100, os.fsencode(other), -100, os.fsencode(self.runtime), 2):
+            err = ctypes.get_errno()
+            raise OSError(err, os.strerror(err), str(self.runtime))
 
     def uninstall(self):
         restore_error = ""

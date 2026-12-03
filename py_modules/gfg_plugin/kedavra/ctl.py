@@ -125,7 +125,7 @@ class Control:
     def _capture_info(self):
         if not self.capture:
             return None
-        return {**self.capture, "elapsed_s": round(self.clock() - self.capture["started"], 1)}
+        return {**self.capture, "active": True, "elapsed_s": round(self.clock() - self.capture["started"], 1)}
 
     def start_capture(self, label="run"):
         if self.capture:
@@ -148,8 +148,8 @@ class Control:
         if not self.capture:
             raise RuntimeError("no capture running")
         cap = self.capture
-        self.capture = None
         self._ctl("kfg_trace", "")
+        self.capture = None
         # Gamescope closes the file on its trace thread and then drops it from the status
         # (rewritten once a second): analyse only after that, so the last rows are in.
         for _ in range(30):

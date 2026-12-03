@@ -222,6 +222,7 @@ class Plugin:
             if self.stopping:
                 raise RuntimeError("Plugin is stopping")
             await self._write_blade(enabled)
+            await self._worker(self.settings.set_section, "engine", {"blade": enabled})
             self._blade_selected = enabled
         return {"requested": enabled}
 

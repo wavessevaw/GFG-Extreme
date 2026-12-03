@@ -13,6 +13,7 @@ class BladeTest(unittest.IsolatedAsyncioTestCase):
         self.plugin.lock = asyncio.Lock()
         self.plugin.stopping = False
         self.plugin.ctl = Mock()
+        self.plugin.settings = Mock()
 
         async def worker(call, *args):
             return call(*args)
@@ -22,6 +23,7 @@ class BladeTest(unittest.IsolatedAsyncioTestCase):
         self.plugin.ctl.status.return_value = {"fresh": True, "blade_capable": True}
         for enabled in (True, False):
             await self.plugin.set_blade(enabled)
+            self.plugin.settings.set_section.assert_called_with("engine", {"blade": enabled})
             self.plugin.ctl.set_var.assert_called_with("kfg_blade", int(enabled))
         self.assertEqual(self.plugin.ctl.set_var.call_count, 2)
 

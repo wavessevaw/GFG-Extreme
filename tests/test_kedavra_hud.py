@@ -71,6 +71,17 @@ class HudTest(unittest.TestCase):
         self.assertIsNone(lv["real"])
         self.assertIsNone(lv["fps"])
 
+    def test_presented_cut_holds_count_as_repeats_on_hud(self):
+        st = status(0, 0, 0, 0, 0, 0)
+        rates = dict(flips=90, sources=30, real=30, gen=60, repeat=0,
+                     flip_real=30, flip_gen=0, flip_repeat=60, flip_unknown=0,
+                     flip_missed=0, flip_uneven=0)
+        rows = kedavra_hud.items_for(st, rates)
+        self.assertEqual(rows[0]["text"], "30")
+        self.assertEqual(rows[2]["text"], "33.3")
+        rates["flip_unknown"] = 1
+        self.assertIsNone(kedavra_hud.live_for(st,rates)["pace"])
+
     def test_base_cap_label(self):
         items = kedavra_hud.items_for(status(0, 0, 0, 0, 0, 0, base_fps=40, auto=False), None)
         self.assertEqual(items[1]["label"], "CAP 40")

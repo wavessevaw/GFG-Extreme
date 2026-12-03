@@ -125,6 +125,19 @@ class InstallerTest(unittest.TestCase):
         self.assertEqual(self.inst.installed_version(), "candidate")
         self.assertFalse((self.inst.var / "runtime.new").exists())
 
+    def test_failed_activation_restores_installed_runtime_and_scripts(self):
+        self.inst.install()
+        self.inst.boot.write_text("original")
+        (self.inst.bundle / "VERSION").write_text("candidate")
+        self.inst.run = lambda args, **kw: (1, "denied") if args[:2]==["systemctl","enable"] else self.sys(args, **kw)
+        with self.assertRaisesRegex(RuntimeError, "systemctl enable"):
+            self.inst.install()
+        self.assertEqual(self.inst.installed_version(), "kedavra-test")
+        self.assertEqual(self.inst.boot.read_text(), "original")
+        self.inst.run = self.sys
+        self.inst.install()
+        self.assertEqual(self.inst.installed_version(), "candidate")
+
     def test_uninstall(self):
         self.inst.install()
         self.sys.mounted = True

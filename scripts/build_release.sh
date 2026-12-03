@@ -29,6 +29,8 @@ if [ -n "$bench" ]; then
   if [ -f "$bench/kfg_bladetest" ]; then cp "$bench/kfg_bladetest" "$p/bench/"; fi
   chmod 755 "$p"/bench/kfg_*test
 fi
+find "$p" -type d -exec chmod 755 {} +
+find "$p" -type f -exec chmod a+r {} +
 # Normalize member order and timestamps for reproducible candidate packages.
 export TZ=UTC LC_ALL=C
 epoch=$(git -C "$root" show -s --format=%ct HEAD)
@@ -36,5 +38,8 @@ find "$p" -exec touch -h -d "@$epoch" {} +
 name="GFG-Extreme-v${version//./_}.zip"
 mkdir -p "$out"
 (cd "$work" && find GFG-Extreme -print | sort | zip -q -X -y "$name" -@)
+if [[ "$version" == 4.1.0-audit.* ]]; then
+  python3 "$root/tools/audit41/validate_zip.py" "$work/$name"
+fi
 mv "$work/$name" "$out/"
 (cd "$out" && sha256sum "$name" > SHA256SUMS.txt && cat SHA256SUMS.txt)

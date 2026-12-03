@@ -79,7 +79,7 @@ def in_windows(t_s, windows):
     return any(a <= t_s < b for a, b in windows)
 
 
-def analyze(rows, sources=None, skip_s=2.0, exclude=(), expect_mult=None, only_active=True):
+def analyze(rows, sources=None, skip_s=2.0, exclude=(), expect_mult=None, only_active=False):
     if not rows:
         return {"error": "empty trace"}
     t0 = float(rows[0]["flip_ns"])
@@ -102,11 +102,12 @@ def analyze(rows, sources=None, skip_s=2.0, exclude=(), expect_mult=None, only_a
 
     # Interval error between consecutive newly presented frames. Consecutive rows
     # must be adjacent in the selection (an excluded window breaks the chain).
-    idx = {id(r): i for i, r in enumerate(sel)}
+    idx = {id(r): i for i, r in enumerate(rows)}
+    selected = {id(r) for r in sel}
     errors, devs = [], []
     for a, b in zip(new, new[1:]):
         dt = float(b["flip_ns"]) - float(a["flip_ns"])
-        if dt > 20 * float(b["refresh_ns"]) or a["refresh_ns"] != b["refresh_ns"]:
+        if a["refresh_ns"] != b["refresh_ns"] or any(id(r) not in selected for r in rows[idx[id(a)]+1:idx[id(b)]]):
             continue  # chain broken by an exclusion window or a state change
         target = float(b["refresh_ns"])
         errors.append(abs(dt - target) / 1e6)
@@ -163,6 +164,8 @@ def analyze(rows, sources=None, skip_s=2.0, exclude=(), expect_mult=None, only_a
         "refresh_hz": 1e9 / refresh_ns,
         "kinds": dict(kinds),
         "repeat_reasons": dict(reasons),
+        "states": dict(Counter(r.get("state","unknown") for r in sel)),
+        "unverified": kinds.get("unverified", 0),
         "missed_fraction": missed,
         "interval_error_ms": {
             "p50": pct(errors, 0.5), "p95": pct(errors, 0.95), "p99": pct(errors, 0.99), "max": max(errors) if errors else None,
@@ -181,6 +184,7 @@ def analyze(rows, sources=None, skip_s=2.0, exclude=(), expect_mult=None, only_a
         "compose_late": sum(1 for r in sel if r.get("compose_late") == "1"),
     }
     checks = {
+        "classified_presentations": not report["unverified"],
         "p95_interval_error": report["interval_error_ms"]["p95"] is not None and report["interval_error_ms"]["p95"] <= LIMITS["p95_interval_error_ms"],
         "p99_interval_error": report["interval_error_ms"]["p99"] is not None and report["interval_error_ms"]["p99"] <= LIMITS["p99_interval_error_ms"],
         "missed_below_0.5pct": missed < LIMITS["missed_fraction"],
@@ -207,7 +211,9 @@ def main():
     ap.add_argument("--skip", type=float, default=2.0, help="warm-up seconds excluded")
     ap.add_argument("--exclude", action="append", default=[], help="A:B seconds excluded (transitions)")
     ap.add_argument("--expect-mult", type=int)
-    ap.add_argument("--all-states", action="store_true", help="include passthrough/degraded rows")
+    scope = ap.add_mutually_exclusive_group()
+    scope.add_argument("--active-only", action="store_true", help="restrict evaluation to active FG")
+    scope.add_argument("--all-states", action="store_true", help="include passthrough/degraded rows")
     ap.add_argument("--origin", default=None, help="label recorded in the report, e.g. 'model' or 'deck-kms'")
     ap.add_argument("--json", help="write report JSON here")
     ap.add_argument("--assert-pass", action="store_true", help="exit 1 unless every check passes")
@@ -218,7 +224,7 @@ def main():
     for w in a.exclude:
         lo, hi = w.split(":")
         windows.append((float(lo), float(hi)))
-    rep = analyze(rows, sources, a.skip, windows, a.expect_mult, not a.all_states)
+    rep = analyze(rows, sources, a.skip, windows, a.expect_mult, a.active_only)
     rep["origin"] = a.origin or (rows[0].get("origin") if rows and rows[0].get("origin") else "unlabelled")
     out = json.dumps(rep, indent=2, sort_keys=True)
     if a.json:

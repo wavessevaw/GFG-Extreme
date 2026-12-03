@@ -229,6 +229,7 @@ class Rates:
 
     KEYS = ("flips", "sources", "real", "gen", "repeat")
     OPTIONAL = ("unsupported", "degrade")
+    PRESENTED = ("flip_real", "flip_gen", "flip_repeat", "flip_unknown", "flip_missed", "flip_uneven", "flip_cut")
 
     def __init__(self) -> None:
         self.prev: Optional[Dict[str, Any]] = None
@@ -252,6 +253,10 @@ class Rates:
         for k in self.OPTIONAL:
             a, b = _num(prev.get(k)), _num(st.get(k))
             out[k] = (b - a) / dt if a is not None and b is not None and b >= a else 0.0
+        for k in self.PRESENTED:
+            a, b = _num(prev.get(k)), _num(st.get(k))
+            if a is not None and b is not None and b >= a:
+                out[k] = (b-a)/dt
         return out
 
 
@@ -273,6 +278,15 @@ def live_for(st: Dict[str, Any], rates: Optional[Dict[str, float]]) -> Dict[str,
         # No rates yet, or Steam's own UI is on screen: its repaints are not game frames.
         return {"fps": None, "real": None, "pace": None, "gen_share": None, "unsupported": 0.0}
     real = rates["sources"]
+    if active and "flip_real" in rates:
+        new = rates["flip_real"] + rates["flip_gen"]
+        presented = new + rates["flip_unknown"] + rates["flip_repeat"]
+        expected = presented + rates["flip_missed"]
+        known = presented > 0 and not rates["flip_unknown"]
+        return {"fps": new if known else None, "real": real,
+                "pace": min(new, max(0., presented-rates["flip_uneven"])) / expected if known else None,
+                "gen_share": rates["flip_gen"]/presented if known else None,
+                "unsupported": rates.get("unsupported", 0.)}
     shown = rates["real"] + rates["gen"] + rates["repeat"]
     # New frames per second, never more than the flips that carried them.
     fps = min(rates["flips"], rates["real"] + rates["gen"]) if active else min(rates["flips"], real)
@@ -296,7 +310,7 @@ def items_for(st: Dict[str, Any], rates: Optional[Dict[str, float]]) -> List[Dic
         "text": str(round(fps)) if fps is not None else "—", "style": "fps",
         "sub": f"{round(real)} REAL" if real is not None else None, "label": "FPS"}]
     mult = st.get("multiplier") if isinstance(st.get("multiplier"), int) else 1
-    gen_share = rates["gen"] / shown if rates and shown > 0 else 0.0
+    gen_share = lv["gen_share"] or 0.0
     # Auto picks its cap too (30, 35, 40 or 45 at 90 Hz): x2.6 at 35, not the scheduler's 3.
     cap = st.get("cap_fps") if isinstance(st.get("cap_fps"), int) else 0
     eff = base or (cap if st.get("auto") else 0)
@@ -308,8 +322,8 @@ def items_for(st: Dict[str, Any], rates: Optional[Dict[str, float]]) -> List[Dic
     items.append({
         "size": 48, "w": 3.5, "frac": gen_share if active else 0.0, "rgb": ACCENT if active else GREY,
         "text": text, "style": "val", "label": label})
-    if active and rates and shown > 0:
-        new = 1.0 - rates["repeat"] / shown
+    if active and lv["pace"] is not None:
+        new = lv["pace"]
         rgb = GREEN if new >= 0.995 else (YELLOW if new >= 0.97 else RED)
         items.append({"size": 48, "w": 3.5, "frac": new, "rgb": rgb,
                       "text": f"{min(99.9, 100 * new):.1f}" if new < 0.9995 else "100", "style": "val",
