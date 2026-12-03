@@ -1,0 +1,10 @@
+{
+  "before": {
+    "warp": "cut=0 identical=0 mc=0.0137 zero=0.0476",
+    "psnr_db": 19.03670310974121
+  },
+  "after": {
+    "warp": "cut=0 identical=0 mc=0.0137 zero=0.0476",
+    "psnr_db": 19.03670310974121
+  }
+}

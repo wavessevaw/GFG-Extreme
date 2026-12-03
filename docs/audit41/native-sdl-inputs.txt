@@ -1,0 +1,2 @@
+ee3ccdd9b5fead3ea6b55622df02b962ef7f0afd6dc193139e5b9c088f56a43f  /usr/lib/x86_64-linux-gnu/libSDL2-2.0.so.0
+2c6ac93554ae3297ad18e81d377c39d291141e4d40a73e6f7281e49a7fcb033b  /usr/lib/x86_64-linux-gnu/libsamplerate.so.0

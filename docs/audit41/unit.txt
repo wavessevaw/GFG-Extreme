@@ -1,0 +1,145 @@
+.................../opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/tempfile.py:940: ResourceWarning: Implicitly cleaning up <TemporaryDirectory '/tmp/gfg-vcpu-woul3f7t'>
+  _warnings.warn(warn_message, ResourceWarning)
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/tempfile.py:940: ResourceWarning: Implicitly cleaning up <TemporaryDirectory '/tmp/gfg-vcpu-4zqgf6vm'>
+  _warnings.warn(warn_message, ResourceWarning)
+../opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/tempfile.py:940: ResourceWarning: Implicitly cleaning up <TemporaryDirectory '/tmp/gfg-vcpu-xzoeh8_u'>
+  _warnings.warn(warn_message, ResourceWarning)
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/tempfile.py:940: ResourceWarning: Implicitly cleaning up <TemporaryDirectory '/tmp/gfg-vcpu-3g5o44n_'>
+  _warnings.warn(warn_message, ResourceWarning)
+.............../opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/tempfile.py:940: ResourceWarning: Implicitly cleaning up <TemporaryDirectory '/tmp/gfg-vcpu-si9a9n_w'>
+  _warnings.warn(warn_message, ResourceWarning)
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/tempfile.py:940: ResourceWarning: Implicitly cleaning up <TemporaryDirectory '/tmp/gfg-vcpu-bau7_nh_'>
+  _warnings.warn(warn_message, ResourceWarning)
+............................................................../opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/tempfile.py:940: ResourceWarning: Implicitly cleaning up <TemporaryDirectory '/tmp/gfg-vcpu-097jt942'>
+  _warnings.warn(warn_message, ResourceWarning)
+../opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/tempfile.py:940: ResourceWarning: Implicitly cleaning up <TemporaryDirectory '/tmp/gfg-vcpu-w3vxd8vk'>
+  _warnings.warn(warn_message, ResourceWarning)
+............/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/tempfile.py:940: ResourceWarning: Implicitly cleaning up <TemporaryDirectory '/tmp/gfg-vcpu-5zoc3air'>
+  _warnings.warn(warn_message, ResourceWarning)
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/tempfile.py:940: ResourceWarning: Implicitly cleaning up <TemporaryDirectory '/tmp/gfg-vcpu-eig0ub_a'>
+  _warnings.warn(warn_message, ResourceWarning)
+.........................../opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/tempfile.py:940: ResourceWarning: Implicitly cleaning up <TemporaryDirectory '/tmp/gfg-vcpu-yz4fxjvu'>
+  _warnings.warn(warn_message, ResourceWarning)
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/tempfile.py:940: ResourceWarning: Implicitly cleaning up <TemporaryDirectory '/tmp/gfg-vcpu-h312jv7h'>
+  _warnings.warn(warn_message, ResourceWarning)
+................/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/tempfile.py:940: ResourceWarning: Implicitly cleaning up <TemporaryDirectory '/tmp/gfg-vcpu-te1jqsen'>
+  _warnings.warn(warn_message, ResourceWarning)
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/tempfile.py:940: ResourceWarning: Implicitly cleaning up <TemporaryDirectory '/tmp/gfg-vcpu-ki119c_7'>
+  _warnings.warn(warn_message, ResourceWarning)
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/tempfile.py:940: ResourceWarning: Implicitly cleaning up <TemporaryDirectory '/tmp/gfg-vcpu-16h2i6yl'>
+  _warnings.warn(warn_message, ResourceWarning)
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/tempfile.py:940: ResourceWarning: Implicitly cleaning up <TemporaryDirectory '/tmp/gfg-vcpu-d52qik2j'>
+  _warnings.warn(warn_message, ResourceWarning)
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/tempfile.py:940: ResourceWarning: Implicitly cleaning up <TemporaryDirectory '/tmp/gfg-vcpu-lffh19w1'>
+  _warnings.warn(warn_message, ResourceWarning)
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/tempfile.py:940: ResourceWarning: Implicitly cleaning up <TemporaryDirectory '/tmp/gfg-vcpu-72k49cht'>
+  _warnings.warn(warn_message, ResourceWarning)
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/tempfile.py:940: ResourceWarning: Implicitly cleaning up <TemporaryDirectory '/tmp/gfg-vcpu-n7zshrkp'>
+  _warnings.warn(warn_message, ResourceWarning)
+......./opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/tempfile.py:940: ResourceWarning: Implicitly cleaning up <TemporaryDirectory '/tmp/gfg-vcpu-mstlid6w'>
+  _warnings.warn(warn_message, ResourceWarning)
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/tempfile.py:940: ResourceWarning: Implicitly cleaning up <TemporaryDirectory '/tmp/gfg-vcpu-cynlbwu5'>
+  _warnings.warn(warn_message, ResourceWarning)
+....../opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/tempfile.py:940: ResourceWarning: Implicitly cleaning up <TemporaryDirectory '/tmp/gfg-vcpu-7xsvg6xr'>
+  _warnings.warn(warn_message, ResourceWarning)
+............................................................./opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/tempfile.py:940: ResourceWarning: Implicitly cleaning up <TemporaryDirectory '/tmp/gfg-vcpu-i2mk6g4i'>
+  _warnings.warn(warn_message, ResourceWarning)
+../opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/tempfile.py:940: ResourceWarning: Implicitly cleaning up <TemporaryDirectory '/tmp/gfg-vcpu-x4z5s8iq'>
+  _warnings.warn(warn_message, ResourceWarning)
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/tempfile.py:940: ResourceWarning: Implicitly cleaning up <TemporaryDirectory '/tmp/gfg-vcpu-1uhxzhv6'>
+  _warnings.warn(warn_message, ResourceWarning)
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/tempfile.py:940: ResourceWarning: Implicitly cleaning up <TemporaryDirectory '/tmp/gfg-vcpu-pxygsws8'>
+  _warnings.warn(warn_message, ResourceWarning)
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/tempfile.py:940: ResourceWarning: Implicitly cleaning up <TemporaryDirectory '/tmp/gfg-vcpu-0t2kvtn_'>
+  _warnings.warn(warn_message, ResourceWarning)
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/tempfile.py:940: ResourceWarning: Implicitly cleaning up <TemporaryDirectory '/tmp/gfg-vcpu-y3ykb2q5'>
+  _warnings.warn(warn_message, ResourceWarning)
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/tempfile.py:940: ResourceWarning: Implicitly cleaning up <TemporaryDirectory '/tmp/gfg-vcpu-ndgpjsrr'>
+  _warnings.warn(warn_message, ResourceWarning)
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/tempfile.py:940: ResourceWarning: Implicitly cleaning up <TemporaryDirectory '/tmp/gfg-vcpu-qlmdl_91'>
+  _warnings.warn(warn_message, ResourceWarning)
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/tempfile.py:940: ResourceWarning: Implicitly cleaning up <TemporaryDirectory '/tmp/gfg-vcpu-6tisl3ep'>
+  _warnings.warn(warn_message, ResourceWarning)
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/tempfile.py:940: ResourceWarning: Implicitly cleaning up <TemporaryDirectory '/tmp/gfg-vcpu-9cyse_ca'>
+  _warnings.warn(warn_message, ResourceWarning)
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/tempfile.py:940: ResourceWarning: Implicitly cleaning up <TemporaryDirectory '/tmp/gfg-vcpu-00kxdnob'>
+  _warnings.warn(warn_message, ResourceWarning)
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/tempfile.py:940: ResourceWarning: Implicitly cleaning up <TemporaryDirectory '/tmp/gfg-vcpu-p2vz91rx'>
+  _warnings.warn(warn_message, ResourceWarning)
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/tempfile.py:940: ResourceWarning: Implicitly cleaning up <TemporaryDirectory '/tmp/gfg-vcpu-gnuzcqjv'>
+  _warnings.warn(warn_message, ResourceWarning)
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/tempfile.py:940: ResourceWarning: Implicitly cleaning up <TemporaryDirectory '/tmp/gfg-vcpu-vl4cy8mb'>
+  _warnings.warn(warn_message, ResourceWarning)
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/tempfile.py:940: ResourceWarning: Implicitly cleaning up <TemporaryDirectory '/tmp/gfg-vcpu-b8ad106j'>
+  _warnings.warn(warn_message, ResourceWarning)
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/tempfile.py:940: ResourceWarning: Implicitly cleaning up <TemporaryDirectory '/tmp/gfg-vcpu-dhlrqsyy'>
+  _warnings.warn(warn_message, ResourceWarning)
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/tempfile.py:940: ResourceWarning: Implicitly cleaning up <TemporaryDirectory '/tmp/gfg-vcpu-d0qgx3rw'>
+  _warnings.warn(warn_message, ResourceWarning)
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/tempfile.py:940: ResourceWarning: Implicitly cleaning up <TemporaryDirectory '/tmp/gfg-vcpu-95cpf6bg'>
+  _warnings.warn(warn_message, ResourceWarning)
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/tempfile.py:940: ResourceWarning: Implicitly cleaning up <TemporaryDirectory '/tmp/gfg-vcpu-rc6mjls2'>
+  _warnings.warn(warn_message, ResourceWarning)
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/tempfile.py:940: ResourceWarning: Implicitly cleaning up <TemporaryDirectory '/tmp/gfg-vcpu-zf254t88'>
+  _warnings.warn(warn_message, ResourceWarning)
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/tempfile.py:940: ResourceWarning: Implicitly cleaning up <TemporaryDirectory '/tmp/gfg-vcpu-m6ghfu5t'>
+  _warnings.warn(warn_message, ResourceWarning)
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/tempfile.py:940: ResourceWarning: Implicitly cleaning up <TemporaryDirectory '/tmp/gfg-vcpu-fs27ofmt'>
+  _warnings.warn(warn_message, ResourceWarning)
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/tempfile.py:940: ResourceWarning: Implicitly cleaning up <TemporaryDirectory '/tmp/gfg-vcpu-hsi2dzd4'>
+  _warnings.warn(warn_message, ResourceWarning)
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/tempfile.py:940: ResourceWarning: Implicitly cleaning up <TemporaryDirectory '/tmp/gfg-vcpu-gq8sgtqx'>
+  _warnings.warn(warn_message, ResourceWarning)
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/tempfile.py:940: ResourceWarning: Implicitly cleaning up <TemporaryDirectory '/tmp/gfg-vcpu-qdec8lyc'>
+  _warnings.warn(warn_message, ResourceWarning)
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/tempfile.py:940: ResourceWarning: Implicitly cleaning up <TemporaryDirectory '/tmp/gfg-vcpu-5mxvibfe'>
+  _warnings.warn(warn_message, ResourceWarning)
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/tempfile.py:940: ResourceWarning: Implicitly cleaning up <TemporaryDirectory '/tmp/gfg-vcpu-5hgl57u6'>
+  _warnings.warn(warn_message, ResourceWarning)
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/tempfile.py:940: ResourceWarning: Implicitly cleaning up <TemporaryDirectory '/tmp/gfg-vcpu-lpv8bgbs'>
+  _warnings.warn(warn_message, ResourceWarning)
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/tempfile.py:940: ResourceWarning: Implicitly cleaning up <TemporaryDirectory '/tmp/gfg-vcpu-kjh9i17t'>
+  _warnings.warn(warn_message, ResourceWarning)
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/tempfile.py:940: ResourceWarning: Implicitly cleaning up <TemporaryDirectory '/tmp/gfg-vcpu-4n9hnq8w'>
+  _warnings.warn(warn_message, ResourceWarning)
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/tempfile.py:940: ResourceWarning: Implicitly cleaning up <TemporaryDirectory '/tmp/gfg-vcpu-nowfa4de'>
+  _warnings.warn(warn_message, ResourceWarning)
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/tempfile.py:940: ResourceWarning: Implicitly cleaning up <TemporaryDirectory '/tmp/gfg-vcpu-_ki8p5r_'>
+  _warnings.warn(warn_message, ResourceWarning)
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/tempfile.py:940: ResourceWarning: Implicitly cleaning up <TemporaryDirectory '/tmp/gfg-vcpu-4b4aq9xy'>
+  _warnings.warn(warn_message, ResourceWarning)
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/tempfile.py:940: ResourceWarning: Implicitly cleaning up <TemporaryDirectory '/tmp/gfg-vcpu-igetkibh'>
+  _warnings.warn(warn_message, ResourceWarning)
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/tempfile.py:940: ResourceWarning: Implicitly cleaning up <TemporaryDirectory '/tmp/gfg-vcpu-uegs32ip'>
+  _warnings.warn(warn_message, ResourceWarning)
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/tempfile.py:940: ResourceWarning: Implicitly cleaning up <TemporaryDirectory '/tmp/gfg-vcpu-2iskwfdv'>
+  _warnings.warn(warn_message, ResourceWarning)
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/tempfile.py:940: ResourceWarning: Implicitly cleaning up <TemporaryDirectory '/tmp/gfg-vcpu-kp0puhaf'>
+  _warnings.warn(warn_message, ResourceWarning)
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/tempfile.py:940: ResourceWarning: Implicitly cleaning up <TemporaryDirectory '/tmp/gfg-vcpu-y7nwtixy'>
+  _warnings.warn(warn_message, ResourceWarning)
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/tempfile.py:940: ResourceWarning: Implicitly cleaning up <TemporaryDirectory '/tmp/gfg-vcpu-kvbueopy'>
+  _warnings.warn(warn_message, ResourceWarning)
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/tempfile.py:940: ResourceWarning: Implicitly cleaning up <TemporaryDirectory '/tmp/gfg-vcpu-y2aen_5j'>
+  _warnings.warn(warn_message, ResourceWarning)
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/tempfile.py:940: ResourceWarning: Implicitly cleaning up <TemporaryDirectory '/tmp/gfg-vcpu-rvplygac'>
+  _warnings.warn(warn_message, ResourceWarning)
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/tempfile.py:940: ResourceWarning: Implicitly cleaning up <TemporaryDirectory '/tmp/gfg-vcpu-4d5_25px'>
+  _warnings.warn(warn_message, ResourceWarning)
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/tempfile.py:940: ResourceWarning: Implicitly cleaning up <TemporaryDirectory '/tmp/gfg-vcpu-nodrr5nu'>
+  _warnings.warn(warn_message, ResourceWarning)
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/tempfile.py:940: ResourceWarning: Implicitly cleaning up <TemporaryDirectory '/tmp/gfg-vcpu-fzdol7vd'>
+  _warnings.warn(warn_message, ResourceWarning)
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/tempfile.py:940: ResourceWarning: Implicitly cleaning up <TemporaryDirectory '/tmp/gfg-vcpu-pzro0sw2'>
+  _warnings.warn(warn_message, ResourceWarning)
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/tempfile.py:940: ResourceWarning: Implicitly cleaning up <TemporaryDirectory '/tmp/gfg-vcpu-tqba02ob'>
+  _warnings.warn(warn_message, ResourceWarning)
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/tempfile.py:940: ResourceWarning: Implicitly cleaning up <TemporaryDirectory '/tmp/gfg-vcpu-p95_2r4o'>
+  _warnings.warn(warn_message, ResourceWarning)
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/tempfile.py:940: ResourceWarning: Implicitly cleaning up <TemporaryDirectory '/tmp/gfg-vcpu-rjsebsag'>
+  _warnings.warn(warn_message, ResourceWarning)
+................
+----------------------------------------------------------------------
+Ran 247 tests in 12.896s
+
+OK

@@ -1,0 +1,16 @@
+/tmp/audit-sr-opt exact: True 1906.492
+1735.229
+1783.687
+
+/tmp/blade-native/embedded exact: True 2012.890
+1704.009
+1831.967
+
+/tmp/blade-native/embedded exact: True 1853.245
+1733.485
+1758.633
+
+/tmp/audit-sr-opt exact: True 2056.819
+1921.925
+1866.404
+

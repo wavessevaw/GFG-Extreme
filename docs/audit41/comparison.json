@@ -1,0 +1,82 @@
+{
+  "game-before": {
+    "ms": {
+      "SR": 1706.754,
+      "Focus": 440.437771,
+      "Blade after SR": 512.883,
+      "Blade after Focus": 587.215
+    },
+    "native_psnr_db": {
+      "SR": 23.631118774414062,
+      "Focus": 23.252695083618164,
+      "SR+Blade": 23.344079971313477,
+      "full": 23.499969482421875
+    },
+    "sha256": {
+      "SR": "728b67956f85c921c0c678d38519d0d92f5844ac2d83c98f45a3335dfad86d41",
+      "Focus": "3ba2f03bb8ee0812c58c5d1498e5dcf19b12796393a10647bdb30df8aac45f02",
+      "SR+Blade": "d186187786d31491d702bda1923ccf42f0a908d7df97eef731e6a4ebf615622e",
+      "full": "7a3fbbfef5d0573e0f5b28e4c9ee11a60118bc86d6ae5725fb6a5c2e3632957a"
+    }
+  },
+  "game-after": {
+    "ms": {
+      "SR": 2450.298,
+      "Focus": 446.72045,
+      "Blade after SR": 386.068,
+      "Blade after Focus": 405.339
+    },
+    "native_psnr_db": {
+      "SR": 23.631118774414062,
+      "Focus": 23.252695083618164,
+      "SR+Blade": 23.344079971313477,
+      "full": 23.499969482421875
+    },
+    "sha256": {
+      "SR": "728b67956f85c921c0c678d38519d0d92f5844ac2d83c98f45a3335dfad86d41",
+      "Focus": "3ba2f03bb8ee0812c58c5d1498e5dcf19b12796393a10647bdb30df8aac45f02",
+      "SR+Blade": "d186187786d31491d702bda1923ccf42f0a908d7df97eef731e6a4ebf615622e",
+      "full": "7a3fbbfef5d0573e0f5b28e4c9ee11a60118bc86d6ae5725fb6a5c2e3632957a"
+    }
+  },
+  "materials-before": {
+    "ms": {
+      "SR": 2025.188,
+      "Focus": 412.489753,
+      "Blade after SR": 441.235,
+      "Blade after Focus": 411.333
+    },
+    "native_psnr_db": {
+      "SR": 34.103111267089844,
+      "Focus": 29.644943237304688,
+      "SR+Blade": 33.244110107421875,
+      "full": 31.155738830566406
+    },
+    "sha256": {
+      "SR": "9eac80abdef237a820008a9e82f16e8831f298bbcc9e0409d89e7075e18ae3f7",
+      "Focus": "6ae6a25e4a920a2df9bacd10996274a1148241ce38cfd144aa64b18e3c17b0cf",
+      "SR+Blade": "ceabbafb0ab9c4a3201362d09dff1e0019c1ed2ec6a1d7a547ff91e685de14b1",
+      "full": "d2899669db34d5c2c417d90cec4052c419490b82ae18a7dc2af1607f0a2b8f0f"
+    }
+  },
+  "materials-after": {
+    "ms": {
+      "SR": 1703.648,
+      "Focus": 461.844335,
+      "Blade after SR": 380.379,
+      "Blade after Focus": 373.332
+    },
+    "native_psnr_db": {
+      "SR": 34.103111267089844,
+      "Focus": 29.644943237304688,
+      "SR+Blade": 33.244110107421875,
+      "full": 31.155738830566406
+    },
+    "sha256": {
+      "SR": "9eac80abdef237a820008a9e82f16e8831f298bbcc9e0409d89e7075e18ae3f7",
+      "Focus": "6ae6a25e4a920a2df9bacd10996274a1148241ce38cfd144aa64b18e3c17b0cf",
+      "SR+Blade": "ceabbafb0ab9c4a3201362d09dff1e0019c1ed2ec6a1d7a547ff91e685de14b1",
+      "full": "d2899669db34d5c2c417d90cec4052c419490b82ae18a7dc2af1607f0a2b8f0f"
+    }
+  }
+}
