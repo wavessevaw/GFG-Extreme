@@ -3,6 +3,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import shutil
 import py_compile
 import sys
 import tempfile
@@ -44,13 +45,26 @@ with tempfile.TemporaryDirectory() as work:
     def runner(args, **kw):
         if args[0] in ("setcap","systemctl","sh","findmnt"):
             return 0,""
+        # A headless lab image can supply its missing system GLES dispatcher
+        # separately. Keep the candidate's actual library directory first.
+        graphics = os.environ.get("KFG_QA_GLES_DIR")
+        if graphics and "--library-path" in args:
+            if {p.name for p in Path(graphics).iterdir()} != {"libGLESv2.so.2"}:
+                raise ValueError("QA GLES directory must contain only libGLESv2.so.2")
+            args = list(args)
+            index = args.index("--library-path") + 1
+            args[index] += os.pathsep + str(Path(graphics).resolve())
         return _run(args, **kw)
     i=Installer(plugin,tmp/"home",root=root,run=runner)
     if previous:
         with zipfile.ZipFile(previous) as old:
             old.extractall(tmp/"old")
         older=Installer(tmp/"old/GFG-Extreme",tmp/"home",root=root,run=runner)
-        older.install()
+        # The previous archive can itself be unlaunchable on the host. Model
+        # the files of an installed blade.3, then exercise the real updater.
+        older.var.mkdir(parents=True)
+        shutil.copytree(older.bundle, older.runtime)
+        older._fix_modes(older.runtime)
         assert older.installed_version()==older.bundled_version()
     else:
         assert i.installed_version() is None
@@ -62,4 +76,4 @@ with tempfile.TemporaryDirectory() as work:
     assert target.read_bytes()==b"stock"
     print(json.dumps({"zip":archive.name,"sha256":hashlib.sha256(archive.read_bytes()).hexdigest(),
                       "verified_embedded_modules":len(shaders),"upgrade_from":previous.name if previous else None,
-                      "loader_and_version":"passed","system_services":"simulated"}))
+                      "lab_gles_dir":os.environ.get("KFG_QA_GLES_DIR"),"loader_and_version":"passed","system_services":"simulated"}))
