@@ -280,10 +280,15 @@ class Plugin:
         async with self.lock:
             if self.stopping:
                 return {"ok": False, "error": "Plugin is stopping"}
-            result = await self._worker(self.inst.install)
-            await self._worker(self.coexist.mark_owner)
-            self._host_cache = {}
+            try:
+                result = await self._worker(self.inst.install)
+            except Exception as err:
+                decky.logger.exception("KEDAVRA engine installation failed")
+                result = {"ok": False, "error": f"{type(err).__name__}: {err}"}
             ok = result.get("ok", True) is not False
+            if ok:
+                await self._worker(self.coexist.mark_owner)
+            self._host_cache = {}
             record = {"version": self.inst.bundled_version(), "boot_id": engine_gate.boot_id() if ok else "",
                       "error": "" if ok else str(result.get("log") or result.get("error") or "install failed")}
             try:

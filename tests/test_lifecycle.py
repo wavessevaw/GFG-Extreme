@@ -1,5 +1,7 @@
 import asyncio
 import sys
+import tempfile
+from pathlib import Path
 import threading
 import types
 import unittest
@@ -75,6 +77,19 @@ class LifecycleTest(unittest.IsolatedAsyncioTestCase):
         release.set()
         await asyncio.wait_for(p._unload(), 5)
         p.log.record.assert_called_once_with('plugin', 'unload')
+
+    async def test_update_failure_reaches_gate_with_original_reason(self):
+        p = Plugin(); p.telemetry = Mock(); p.lock = asyncio.Lock(); p.stopping = False
+        p.log = Mock(); p.inst = Mock(); p.coexist = Mock(); p.owner = None
+        p.inst.bundled_version.return_value = "test-runtime"
+        p.inst.install.side_effect = RuntimeError("loader: missing library")
+        with tempfile.TemporaryDirectory() as home:
+            p.data = Path(home)
+            r = await p.engine_install()
+            self.assertFalse(r["ok"])
+            self.assertIn("missing library", r["error"])
+            self.assertIn(r["error"], (p.data / "engine-install.json").read_text())
+            p.coexist.mark_owner.assert_not_called()
 
     async def test_uninstall_invalidates_caches_and_rejects_after_stop(self):
         p = Plugin(); p.telemetry = Mock(); p.lock = asyncio.Lock(); p.stopping = False; p.log = Mock()
