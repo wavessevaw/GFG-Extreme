@@ -1,0 +1,18 @@
+{
+  "Native 800p": {
+    "high_band_rmse": 0.0,
+    "temporal_mae": 0.0
+  },
+  "SR": {
+    "high_band_rmse": 27.04008759843681,
+    "temporal_mae": 2.53068366776342
+  },
+  "SR + Focus": {
+    "high_band_rmse": 29.424119136809043,
+    "temporal_mae": 3.1841548162957896
+  },
+  "SR + Focus + Blade": {
+    "high_band_rmse": 28.357328000905014,
+    "temporal_mae": 2.8476173255754555
+  }
+}

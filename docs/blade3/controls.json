@@ -1,0 +1,29 @@
+{
+  "0": {
+    "straight_edge_max": 0,
+    "text_max": 0,
+    "alpha_max": 0,
+    "translucent_max": 0,
+    "flat_max": 0,
+    "noise_in": 2.019850682142013,
+    "noise_out": 2.0210761403793414
+  },
+  "1": {
+    "straight_edge_max": 0,
+    "text_max": 8,
+    "alpha_max": 0,
+    "translucent_max": 0,
+    "flat_max": 0,
+    "noise_in": 2.019850682142013,
+    "noise_out": 2.0418922844341143
+  },
+  "3": {
+    "straight_edge_max": 0,
+    "text_max": 8,
+    "alpha_max": 0,
+    "translucent_max": 0,
+    "flat_max": 0,
+    "noise_in": 2.019850682142013,
+    "noise_out": 1.9111825907016984
+  }
+}

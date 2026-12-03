@@ -1,0 +1,1 @@
+Blade 1280x800, 4 warmups, 21 dispatches: median 377.910 ms, p95 402.921 ms
