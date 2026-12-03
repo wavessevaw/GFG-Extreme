@@ -421,8 +421,9 @@ class Installer:
                     z.write(t, "captures/" + t.name)
                     if t.with_suffix(".json").exists():
                         z.write(t.with_suffix(".json"), "captures/" + t.with_suffix(".json").name)
-                if (out_dir / "bench.json").exists():
-                    z.write(out_dir / "bench.json", "bench.json")
+                for filename in ("bench.json", "stack-bench.json"):
+                    if (out_dir / filename).exists():
+                        z.write(out_dir / filename, filename)
                 for arc, src in extra:
                     try:
                         z.write(src, arc)
@@ -466,4 +467,19 @@ def bench(plugin_dir, out_dir, run=_run):
         summary["device"] = json.loads(out.read_text()).get("device")
     except (OSError, ValueError):
         pass
+    stack = b / "kfg_stacktest"
+    if stack.exists():
+        metrics_path = Path(out_dir) / "stack-bench.json"
+        metrics_path.unlink(missing_ok=True)
+        try:
+            stack.chmod(0o755)
+            rc, log = run([str(stack), str(b), "--benchmark"], timeout=180)
+            if rc:
+                raise RuntimeError(log.strip()[-300:] or f"exit {rc}")
+            measurement = json.loads(log)
+            total = measurement["stack"]
+            summary["log"] += f"\nSR + Focus + Blade: {total['median_ms']:.3f} ms (p95 {total['p95_ms']:.3f} ms)"
+            metrics_path.write_text(json.dumps(measurement, indent=2))
+        except (OSError, ValueError, KeyError, TypeError, RuntimeError) as err:
+            summary.update(ok=False, error=f"Filter benchmark: {err}")
     return summary

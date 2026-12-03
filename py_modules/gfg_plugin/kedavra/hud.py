@@ -253,10 +253,12 @@ class Rates:
         for k in self.OPTIONAL:
             a, b = _num(prev.get(k)), _num(st.get(k))
             out[k] = (b - a) / dt if a is not None and b is not None and b >= a else 0.0
-        for k in self.PRESENTED:
-            a, b = _num(prev.get(k)), _num(st.get(k))
-            if a is not None and b is not None and b >= a:
-                out[k] = (b-a)/dt
+        if any(k in st for k in self.PRESENTED):
+            for k in self.PRESENTED:
+                a, b = _num(prev.get(k)), _num(st.get(k))
+                if a is None or b is None or b < a:
+                    return None
+                out[k] = (b - a) / dt
         return out
 
 
@@ -281,7 +283,11 @@ def live_for(st: Dict[str, Any], rates: Optional[Dict[str, float]]) -> Dict[str,
     if active and "flip_real" in rates:
         new = rates["flip_real"] + rates["flip_gen"]
         presented = new + rates["flip_unknown"] + rates["flip_repeat"]
-        expected = presented + rates["flip_missed"]
+        refresh_ns = _num(st.get("refresh_ns"))
+        refresh_hz = 1e9 / refresh_ns if refresh_ns and refresh_ns > 0 else 0
+        # A long display stall can leave too few flips to reconstruct every
+        # missing slot. Count the target grid over this status window as well.
+        expected = max(presented + rates["flip_missed"], refresh_hz)
         known = presented > 0 and not rates["flip_unknown"]
         return {"fps": new if known else None, "real": real,
                 "pace": min(new, max(0., presented-rates["flip_uneven"])) / expected if known else None,

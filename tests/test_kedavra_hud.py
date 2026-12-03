@@ -79,6 +79,8 @@ class HudTest(unittest.TestCase):
         rows = kedavra_hud.items_for(st, rates)
         self.assertEqual(rows[0]["text"], "30")
         self.assertEqual(rows[2]["text"], "33.3")
+        rates["flip_repeat"] = 0
+        self.assertAlmostEqual(kedavra_hud.live_for(st, rates)["pace"], 1 / 3, places=5)
         rates["flip_unknown"] = 1
         self.assertIsNone(kedavra_hud.live_for(st,rates)["pace"])
 

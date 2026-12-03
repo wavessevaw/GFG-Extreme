@@ -31,7 +31,12 @@ with tempfile.TemporaryDirectory() as work:
     assert paths.VERSION == json.loads((plugin/"package.json").read_text())["version"]
     binary=(plugin/"runtime/bin/gamescope").read_bytes()
     shaders=list((plugin/"bench").glob("*.spv"))
-    assert shaders and all(p.read_bytes() in binary for p in shaders)
+    expected = {"copy", "reduce", "me", "stats", "select", "warp", "post", "smaa_edge",
+                "smaa_weight", "smaa_blend", "sr_inverse", "sr_merge"}
+    assert {p.stem.removeprefix("kfg_") for p in shaders} == expected
+    assert all(p.read_bytes() in binary for p in shaders)
+    assert (plugin/"bench/kfg_stacktest").is_file()
+    assert (plugin/"runtime/VERSION").read_text().strip() == "kedavra-" + paths.VERSION
     assert b"kfg_blade" in binary and b"blade_capable" in binary
     fields=dict(blade_capable=True,blade_enabled=True,blade_frames=17)
     assert Service._engine_view(fields)==fields
