@@ -1,26 +1,33 @@
-import os
-import tempfile
+import asyncio
 import unittest
-from unittest.mock import patch
-from pathlib import Path
+from unittest.mock import Mock
 import helpers
-from gfg_plugin.blade import control
+import sys, types
+sys.modules.setdefault("decky", types.SimpleNamespace(logger=Mock()))
+from gfg_plugin.plugin import Plugin
 
-class BladeTest(unittest.TestCase):
-    def test_select_and_release_only_owned_effect(self):
-        state={control.ATOM:'OTHER.fx'}
-        def prop(*args):
-            if args==("GAMESCOPE_XWAYLAND_SERVER_ID",): return "server(CARDINAL) = 0"
-            if args[0]=="-f": state[control.ATOM]=args[-1]
-            elif args[0]=="-remove": state.pop(control.ATOM,None)
-            return f'prop(UTF8_STRING) = "{state[args[0]]}"' if args[0] in state else "not found"
-        with tempfile.TemporaryDirectory() as home, patch.dict(os.environ,HOME=home), patch.object(control,"xprop",prop):
-            with self.assertRaises(ValueError): control.run(True,b"effect")
-            control.run(False,b"")
-            self.assertEqual(state[control.ATOM],"OTHER.fx")
-            state.clear()
-            control.run(True,b"effect")
-            self.assertEqual(state[control.ATOM],control.NAME)
-            self.assertEqual((Path(home)/".local/share/gamescope/reshade/Shaders"/control.NAME).read_bytes(),b"effect")
-            control.run(False,b"")
-            self.assertFalse(state)
+
+class BladeTest(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        self.plugin = Plugin()
+        self.plugin.lock = asyncio.Lock()
+        self.plugin.stopping = False
+        self.plugin.ctl = Mock()
+
+        async def worker(call, *args):
+            return call(*args)
+        self.plugin._worker = worker
+
+    async def test_switch_does_not_change_focus_or_sr(self):
+        self.plugin.ctl.status.return_value = {"fresh": True, "blade_capable": True}
+        for enabled in (True, False):
+            await self.plugin.set_blade(enabled)
+            self.plugin.ctl.set_var.assert_called_with("kfg_blade", int(enabled))
+        self.assertEqual(self.plugin.ctl.set_var.call_count, 2)
+
+    async def test_old_or_stale_runtime(self):
+        for status in ({"fresh": True}, {"fresh": False, "blade_capable": True}):
+            self.plugin.ctl.status.return_value = status
+            with self.assertRaises(RuntimeError):
+                await self.plugin.set_blade(True)
+        self.plugin.ctl.set_var.assert_not_called()

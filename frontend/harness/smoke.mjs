@@ -49,6 +49,8 @@ for (const [i, t] of ["Dash", "Graphics", "Engine", "Setup"].entries()) {
     if (!text.includes(want) && !(t === "Setup" && want === "Take over")) errors.push(`${t}: missing "${want}"`);
 }
 await page.locator(".tab", { hasText: "Graphics" }).first().click(); await page.waitForTimeout(200);
+await page.locator(".lrow", { hasText: "Surface detail" }).locator(".tog").click();
+await page.waitForFunction(() => window.__calls.some(([name, args]) => name === "set_blade" && args[0] === true));
 await page.locator(".lrow", { hasText: "Kedavra Focus" }).locator(".tog").click();
 await page.waitForTimeout(150);
 const focusCall = await page.evaluate(() => window.__calls.find(c => c[0] === "set_profile" && c[1]?.[1]?.filters?.focus === true));

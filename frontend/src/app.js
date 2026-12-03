@@ -184,7 +184,6 @@ function lookSummary(f, names) {
 }
 function Graphics({ s, set, cat }) {
   const prof = s.settings.profiles[s.profiles.active] || s.settings.profiles.default;
-  const [bladeStatus, setBladeStatus] = useState("");
   const savedFilters = prof.filters || { effects: [], sharpen: "none", sharpness: 0.4, denoise: 0.17, aa: "none" };
   const srFocus = !!s.settings.engine.super_resolution;
   const f = srFocus ? { ...savedFilters, focus: s.settings.engine.sr_focus !== false } : savedFilters;
@@ -223,11 +222,11 @@ function Graphics({ s, set, cat }) {
       h("div", { className: "sub" }, focusMessage),
       f.focus ? h("div", { className: "note" }, "Focus keeps your CAS/DLS settings saved.") : null),
     h(Card, { title: "KEDAVRA BLADE" },
-      h("div", { className: "btns" }, ...[true, false].map(v =>
-        h(Focusable, { key: String(v), className: "btn", onClick: () => set(async () => {
-          await rpc.blade(v); setBladeStatus(v ? "Selected for this session" : "Off");
-        }) }, v ? "Enable" : "Disable"))),
-      bladeStatus ? h("div", { className: "sub" }, bladeStatus) : null),
+      h(Row, { k: "Surface detail", first: true }, h(Tog, { on: !!engine.blade_enabled,
+        onChange: v => set(() => rpc.blade(v)) })),
+      h("div", { className: "sub" }, !engine.fresh || !engine.blade_capable
+        ? "Requires the Blade test runtime in Setup."
+        : engine.blade_enabled ? "Enabled · processed frames this session: " + (engine.blade_frames || 0) : "Off")),
     h(Card, { title: "LOOK" },
       h("div", { className: "fgrid" }, presets.map((p) =>
         h(Focusable, { key: p.id, className: "ftile" + (active === p.id ? " on" : ""), onClick: () => set(() => rpc.setProfile(scope, { filters: { ...p.filters, focus: !!savedFilters.focus } })) },

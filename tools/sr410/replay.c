@@ -5,7 +5,11 @@
 
 int main(int argc, char **argv)
 {
+#ifdef BLADE_TRAINING_CROP
+    enum { W=192, H=128, X=240, Y=160 };
+#else
     enum { W=1024, H=640, X=1280, Y=800 };
+#endif
     static uint8_t input[W*H*4], output[X*Y*4];
     kfg_vk vk;
     sr4_test_env env={0};

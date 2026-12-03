@@ -8,6 +8,7 @@ import json
 
 p=argparse.ArgumentParser()
 for name in ('capture','replay','bench','render','spv','out','temp'):p.add_argument(name,type=Path)
+p.add_argument("--native-replay", type=Path, help="Execute terminal Blade with SR and Focus flags")
 a=p.parse_args()
 a.out.mkdir(parents=True,exist_ok=True)
 a.temp.mkdir(parents=True,exist_ok=True)
@@ -22,7 +23,6 @@ def frames(raw,w):
     n=w*(w*5//8)*4
     assert len(raw)==count*n
     for i in range(count): yield raw[i*n:(i+1)*n]
-processed=b''.join(subprocess.check_output([a.render,a.bench,a.spv,'1024','640'],input=x) for x in frames(low,1024))
 def sr(raw):
     return subprocess.check_output([a.replay,a.bench],input=raw)
 def focus(raw):
@@ -35,8 +35,16 @@ def focus(raw):
     subprocess.run([a.bench/'kfg_posttest','--spv',a.bench,'--batch',manifest],stdout=subprocess.DEVNULL,check=True)
     return b''.join((a.temp/f'{i}.dst').read_bytes() for i in range(count))
 plain=sr(low)
-series=[reference,plain,focus(plain),focus(sr(processed))]
-labels=['Native 800p','SR','SR + Focus','Blade + SR + Focus']
+focused=focus(plain)
+if a.native_replay:
+    final=subprocess.check_output([a.native_replay,a.bench,'3'],input=focused)
+    name='SR + Focus + Blade'
+else:
+    processed=b''.join(subprocess.check_output([a.render,a.bench,a.spv,'1024','640'],input=x) for x in frames(low,1024))
+    final=focus(sr(processed))
+    name='Blade + SR + Focus'
+series=[reference,plain,focused,final]
+labels=['Native 800p','SR','SR + Focus',name]
 panels=[]; metrics={};prev={}
 for group in zip(*(frames(v,1280) for v in series)):
     panel=Image.new('RGB',(4*270,232))

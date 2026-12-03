@@ -27,7 +27,7 @@ from .host_sensors import HostSensors, device_name
 from .kedavra.ctl import Control
 from .kedavra.controller import ControllerLease
 from .kedavra.hud import Hud
-from .kedavra.install import Installer, bench, clean_env
+from .kedavra.install import Installer, bench
 from .legacy_cleanup import LegacyCleanup
 from .migration import Migration
 from .service import Service
@@ -226,19 +226,10 @@ class Plugin:
         return {"requested": enabled}
 
     async def _write_blade(self, enabled: bool) -> None:
-        uid, gid = self.owner or (1000, 1000)
-        if not uid:
-            raise RuntimeError("Blade requires a Steam user account")
-        files = PLUGIN_DIR / "py_modules/gfg_plugin/blade"
-        env = dict(clean_env(), HOME=str(self.home), DISPLAY=":0",
-                   XDG_RUNTIME_DIR=f"/run/user/{uid}")
-        result = await self._worker(
-            subprocess.run, ["/usr/bin/python3", "-I", "-c", (files/"control.py").read_text(),
-                             "on" if enabled else "off"],
-            input=(files/"KedavraBlade.fx").read_bytes(), capture_output=True,
-            user=uid, group=gid, extra_groups=[], env=env, timeout=15)
-        if result.returncode:
-            raise RuntimeError(result.stderr.decode(errors="replace").strip())
+        status = await self._worker(self.ctl.status)
+        if not (status.get("fresh") and status.get("blade_capable")):
+            raise RuntimeError("Kedavra Blade requires the test Gamescope runtime. Install it in Setup and reboot.")
+        await self._worker(self.ctl.set_var, "kfg_blade", int(enabled))
 
     async def get_catalog(self) -> Dict[str, Any]:
         return filters.catalog()
