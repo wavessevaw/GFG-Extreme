@@ -26,6 +26,7 @@ if [ -n "$bench" ]; then
   mkdir -p "$p/bench"
   cp "$bench"/kfg_vktest "$bench"/*.spv "$p/bench/"
   if [ -f "$bench/kfg_posttest" ]; then cp "$bench/kfg_posttest" "$p/bench/"; fi
+  if [ -f "$bench/kfg_bladetest" ]; then cp "$bench/kfg_bladetest" "$p/bench/"; fi
   chmod 755 "$p"/bench/kfg_*test
 fi
 # Normalize member order and timestamps for reproducible candidate packages.
