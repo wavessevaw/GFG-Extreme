@@ -1,0 +1,40 @@
+name: Unified.2 Governor candidate
+on:
+  push:
+    branches: [test/4.1.0-unified.2]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          ref: e3333269211684bba61e93af465fb2a2adbe6b0d
+          path: before
+      - name: Test controllers and compare sessions
+        run: |
+          mkdir -p evidence
+          python3 -m unittest discover -s tests
+          python3 -m sandbox.run --report evidence/sandbox.md
+          python3 tools/power2/compare.py before evidence/before.json
+          python3 tools/power2/compare.py . evidence/after.json
+      - name: Package verified unified.1 engine with updated controller
+        run: |
+          curl -fsSL --retry 3 https://raw.githubusercontent.com/wavessevaw/GFG-Extreme/1b7ed0efed6bb8a0607135c0a47b374902c9bee7/test-builds/GFG-Extreme-v4_1_0-unified_1.zip -o before.zip
+          echo '6dea3f7bfb1bf20ec30fc1cd0b445a08c29700d223d9c2524ddef576f133349f  before.zip' | sha256sum -c
+          unzip -q before.zip -d previous
+          p="$PWD/previous/GFG-Extreme"
+          echo kedavra-4.1.0-unified.2 > "$p/runtime/VERSION"
+          bash scripts/build_release.sh 4.1.0-unified.2 "$p/runtime" out "$p/bench"
+          python3 tools/audit41/validate_zip.py out/*.zip before.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Governor-comparison
+          path: evidence
+      - uses: actions/upload-artifact@v4
+        with:
+          name: GFG-Extreme-unified.2-Decky
+          path: out

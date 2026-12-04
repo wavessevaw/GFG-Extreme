@@ -194,6 +194,10 @@ class PowerGovernor:
         self.learned = False
         self.fast = True
         self.fail_streak = 0                    # failed windows in a row (bold: a raise needs 2)
+        self.trial = None
+        self.pipeline = None
+        self.last_trial = "none"
+        self.failed_window = {}
         self.stable = False                     # the level is locked (no probing down)
         self.stable_cap = 0
         self.stable_tdp: Optional[float] = None
@@ -259,7 +263,7 @@ class PowerGovernor:
         failures = self.model.floor_failures(key) if self.model else {}
         for point, (tdp, age, n) in failures.items():
             if point.startswith("cap") and point[3:].isdigit():
-                left = min(FLOOR_BACKOFF_MAX_S, FLOOR_BACKOFF_S * 2 ** (max(1, n) - 1)) - age
+                left = self._retry_delay(max(1, n)) - age
                 if left > 0:
                     self.floors[int(point[3:])] = (float(tdp), now + left, max(1, n))
         self._note("governor-start", key=key, objective=objective, ceiling_w=self.ceiling)
@@ -310,11 +314,31 @@ class PowerGovernor:
             return 0.0
         return f[0] + (1.0 + BALANCED_MARGIN_W if self.objective == "balanced" else 1.0)
 
+    def _retry_delay(self, count: int) -> float:
+        if self.objective in ("battery", "autopilot"):
+            start, limit = (28, 180) if self.objective == "battery" else (45, 240)
+        else:
+            start, limit = FLOOR_BACKOFF_S, FLOOR_BACKOFF_MAX_S
+        return min(limit, start * 2 ** min(8, count - 1))
+
+    def _cancel_trial(self, reason):
+        if self.trial is None:
+            return
+        previous = self.probe_from
+        self.trial = None
+        self.probe_from = None
+        self.last_trial = reason
+        if previous is not None and self.owned and not self.paused:
+            self._write(previous, reason)
+
     def _failed(self, cap: int, tdp: float) -> None:
         """A step to ``tdp`` did not hold: a floor that expires, longer when it repeats."""
         prev = self.floors.get(cap)
         n = prev[2] + 1 if prev and abs(prev[0] - tdp) < 0.55 else 1
-        backoff = min(FLOOR_BACKOFF_MAX_S, FLOOR_BACKOFF_S * 2 ** (n - 1))
+        backoff = self._retry_delay(n)
+        self.failed_window = dict(self.last)
+        self.trial = None
+        self.last_trial = self.last.get("reason", "failed")
         self.floors[cap] = (tdp, self.clock() + backoff, n)
         if self.model:
             self.model.record_floor_failure(self.key, f"cap{cap}", tdp, count=n)
@@ -451,6 +475,18 @@ class PowerGovernor:
         if self.paused or not self.owned:
             return self.status()
 
+        context = (sample.get("pipeline"), self.objective, self.ac)
+        if self.pipeline != context:
+            self._cancel_trial("pipeline-changed")
+            if self.pipeline is not None and self.objective in ("autopilot", "battery"):
+                self.floors.clear()
+                self._unlock("pipeline-changed")
+                self.window, self.window_start = [], now
+            self.pipeline = context
+        if self.trial is not None and (sample.get("hold_ceiling") or self._probing(sample)
+                                       or self.epoch != sample.get("epoch") or self.cap != sample.get("cap")
+                                       or sample.get("fresh") is False):
+            self._cancel_trial("incomparable-window")
         temp = sample.get("temp_c")
         if self._thermal(now, temp):
             return self.status()
@@ -489,6 +525,14 @@ class PowerGovernor:
             self.last = {"ok": None, "reason": "no-cap"}
             return self.status()
         real = sample.get("real")
+        if self.trial is not None and self.probe_from is not None:
+            bad = (real is None or not math.isfinite(real) or real < self.trial["real"] * 0.94
+                   or (sample.get("pace") is not None and self.trial.get("pace") is not None
+                       and sample["pace"] < self.trial["pace"] - 0.04))
+            self.trial["bad_ticks"] = self.trial.get("bad_ticks", 0) + 1 if bad else 0
+            if self.trial["bad_ticks"] >= 2:
+                self._reject_trial("cadence-or-data")
+                return self.status()
         self.recent.append(None if real is None else float(real))
         if self._fast_guard(now, sample):
             return self.status()
@@ -510,11 +554,36 @@ class PowerGovernor:
             verdict = {"ok": None, "reason": "no-data"}   # missed ticks: too few seconds were seen
         draws = [s["draw_w"] for s in self.window if isinstance(s.get("draw_w"), (int, float))]
         verdict["draw"] = round(statistics.median(draws), 2) if draws else None
+        for key in ("unique", "board_w", "gpu", "cpu", "post_us", "fg_us", "frame_tail"):
+            values = [v for row in self.window if isinstance(v := row.get(key), (int,float)) and math.isfinite(v)]
+            verdict[key] = statistics.median(values) if len(values) >= COVERAGE * len(self.window) else None
         self.window = []
         self.window_start = now
         self.last = verdict
         self._decide(now, verdict, temp, self._probing(sample))
         return self.status()
+
+    def _reject_trial(self, reason):
+        old = self.probe_from
+        self._failed(self.cap, self.tdp)
+        self.probe_from = None
+        self.last_trial = reason
+        self._write(old, reason)
+        self._note("governor-trial", result=reason, restored=old)
+
+    def _trial_result(self, verdict):
+        base = self.trial
+        for key, fraction in (("unique", .98), ("real", .99), ("p5", .97)):
+            if base.get(key) is not None and (verdict.get(key) is None or verdict[key] < fraction * base[key]):
+                return "cadence-loss"
+        if base.get("frame_tail") and (not verdict.get("frame_tail") or verdict["frame_tail"] > 1.08 * base["frame_tail"]):
+            return "frametime-loss"
+        before, after = base.get("draw"), verdict.get("draw")
+        if before is None or after is None or not math.isfinite(after) or before - after < .15:
+            return "no-measured-saving"
+        if base.get("board_w") and verdict.get("board_w") and verdict["board_w"] > base["board_w"] + .4:
+            return "device-draw-increased"
+        return "accepted"
 
     def _stable_check(self, draw: Any) -> bool:
         """True while the level is locked (no step down this window)."""
@@ -523,6 +592,15 @@ class PowerGovernor:
         floor = self.floors.get(self.cap)
         retry_due = (self.objective in ("autopilot", "battery") and self.tdp is not None
                      and self.tdp >= low + 0.5 and floor is not None and self.clock() >= floor[1])
+        if floor and self.stable and self.objective in ("autopilot","battery") and not retry_due:
+            since = self.clock() - (floor[1] - self._retry_delay(floor[2]))
+            # Two independent signs of headroom can reopen a failed boundary early.
+            improved = sum(self.last.get(k) is not None and self.failed_window.get(k) is not None
+                           and self.failed_window[k] - self.last[k] > threshold
+                           for k, threshold in (("draw", .4), ("gpu", 6), ("cpu", 8), ("post_us", 150), ("fg_us", 250)))
+            if improved >= 2 and since >= (20 if self.objective == "battery" else 32):
+                self.floors[self.cap] = (floor[0], self.clock(), floor[2])
+                retry_due = True
         if retry_due:
             if self.stable:
                 self._unlock("floor-expired")
@@ -647,6 +725,14 @@ class PowerGovernor:
             self.thermal_ceiling = max(self._limits()["low"] or MIN_TDP_W, (self.thermal_ceiling or self.tdp) - 1.0)
             self._write(self.tdp, "hot")
             return
+        if self.trial is not None and self.probe_from is not None:
+            result = self._trial_result(verdict) if verdict["ok"] is True else verdict["reason"]
+            if result != "accepted":
+                self._reject_trial(result)
+                return
+            self.last_trial = result
+            self.trial = None
+            self._note("governor-trial", result=result, watts=self.tdp)
         if verdict["ok"] is False:
             self.healthy_since = None
             self.fast = False
@@ -727,7 +813,14 @@ class PowerGovernor:
         if target > self.tdp - 0.45:
             return
         frm = self.tdp
+        active_trial = previous and self.objective in ("battery", "autopilot")
+        if active_trial and (draw is None or not math.isfinite(draw)):
+            self.last_trial = "missing-power"
+            return
         if self._write(target, "window-held"):
+            if active_trial:
+                self.trial = dict(verdict)
+                self.last_trial = "testing-boundary"
             self.probe_from = frm
             self.recheck_baseline = ((self.cap, verdict["real"], verdict.get("pace"))
                                      if previous and self.objective in ("autopilot", "battery") else None)
@@ -782,6 +875,8 @@ class PowerGovernor:
             "ceiling_w": self.ceiling,
             "thermal_ceiling_w": self.thermal_ceiling,
             "warm": self.warm,
+            "last_trial": self.last_trial,
+            "next_floor_check_s": max(0, round(self.floors.get(self.cap, (0,0,0))[1] - self.clock())),
             "floor_fail_w": self.floor_fail.get(self.cap),
             "probing": self.probe_from is not None,
             "dips": self.dips,

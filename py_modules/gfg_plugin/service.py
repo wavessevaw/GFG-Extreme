@@ -300,7 +300,7 @@ class Service:
             # Only a TDP the Governor manages is a power reading for the pilot: paused (the player's own
             # TDP) Autopilot must still climb when the game gets lighter (Deck report 3.0.7).
             "tdp_w": gov.tdp if gov.owned and not gov.paused else None, "gov_settled": gov.settled(), "warm": gov.warm,
-            "at_ceiling": gov.at_ceiling(), "settling": bool((self.split and self.split.settling()) or (self.gclock and self.gclock.settling())),
+            "at_ceiling": gov.at_ceiling(), "settling": bool(gov.trial is not None or (self.split and self.split.settling()) or (self.gclock and self.gclock.settling())),
         })
         self.last_req = req if game else None
         if game and self.pilot.measured:
@@ -356,6 +356,12 @@ class Service:
             # A CPU clock change (Power Split) restarts the TDP windows like a new policy does.
             "epoch": (coord["epoch"], self.split.changes if self.split else 0, self.gclock.changes if self.gclock else 0),
             "real": live.get("real"), "pace": live.get("pace"),
+            "pipeline": (effective_fg, bool(core.get("super_resolution")), policy.post, bool(core.get("blade"))),
+            "fresh": fresh, "unique": live.get("fps"),
+            "board_w": (power.get("power_uw") or 0) / 1e6 if power.get("discharging") else None,
+            "gpu": sensors.get("gpu_busy_pct"), "cpu": sensors.get("cpu_top_core_pct"),
+            "post_us": st.get("gpu_post_us_avg"), "fg_us": st.get("gpu_us_avg"),
+            "frame_tail": sorted(st["native_frame_ms"])[int(.95*(len(st["native_frame_ms"])-1))] if st.get("native_frame_ms") else None,
             "probe_active": bool((self.split and self.split.settling()) or (self.gclock and self.gclock.settling())),
             "over_budget": (rates or {}).get("over_budget", 0.0), "ring_miss": 0.0, "temp_c": temp,
             "draw_w": gov.status().get("draw_w"),
