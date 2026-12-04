@@ -711,8 +711,12 @@ class PowerGovernor:
             return
         floor = self._floor(self.cap) or self._limits()["low"] or MIN_TDP_W
         step = FAST_STEP_W if self.fast or self.objective in BOLD else STEP_DOWN_W
+        expired = self.floors.get(self.cap)
+        retry = (self.objective in RETRY_BACKOFF and expired is not None and now >= expired[1])
+        if retry:
+            step = STEP_DOWN_W  # Retest the boundary one watt at a time.
         target = self.tdp - step
-        if isinstance(draw, (int, float)) and self.tdp - draw >= DRAW_JUMP_W:
+        if not retry and isinstance(draw, (int, float)) and self.tdp - draw >= DRAW_JUMP_W:
             # The game uses clearly less than the limit: the limit goes to what it draws.
             target = min(target, draw + DRAW_MARGIN_W)
         target = max(target, floor)
@@ -720,6 +724,8 @@ class PowerGovernor:
             return
         frm = self.tdp
         if self._write(target, "window-held"):
+            if retry:
+                self._note("governor-retry", cap=self.cap, previous_w=frm, watts=self.tdp)
             self.probe_from = frm
             self.healthy_since = None
             self.learned = False

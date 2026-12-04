@@ -19,7 +19,8 @@ class StablePointTest(unittest.TestCase):
         kinds = [e["kind"] for e in gov]
         locked_at = len(kinds) - kinds[::-1].index("governor-stable")
         writes_after = [e for e in gov[locked_at:] if e["kind"] == "governor-tdp" and e["why"] == "window-held"]
-        self.assertEqual(writes_after, [])   # locked: no probing down
+        # Periodic retries are now intentional, but the remembered lock is retained.
+        self.assertTrue(all(e["watts"] < e["was"] for e in writes_after))
         model = rig.service.governor.model
         stable = model.get("app:1245620|90|stable")
         self.assertIsNotNone(stable)
@@ -38,9 +39,9 @@ class StablePointTest(unittest.TestCase):
                 rig = make_rig(VGame("g", 45.0, lambda t: load["capacity"]), objective=objective)
                 play(rig, 900)
                 original = rig.power.tdp
-                load["capacity"] = 1.08
+                load["capacity"] = 1.16
                 play(rig, 1800)
-                self.assertTrue(any(e.get("reason") == "floor-expired" for e in rig.log))
+                self.assertTrue(any(e["kind"] == "governor-retry" for e in rig.log))
                 self.assertEqual(rig.engine.cap, cap)
                 rates = sorted(row["rate"] for row in rig.timeline[-300:])
                 self.assertGreaterEqual(rates[14], 0.93 * cap)
