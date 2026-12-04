@@ -1,0 +1,97 @@
+device: SwiftShader Device (Subzero) (SwiftShader driver )
+pan          cut=0 bad=0.024 mc=0.0156 zero=0.1164 global=(24.0,8.0) grad=(-0.0,0.0;0.0,-0.0)
+  t=0.333 gen=34.14dB blend=17.23dB dup=16.22dB region gen/blend/dup=34.14/17.23/16.22 |G-A|=25.27 |G-B|=33.39 hud=0.00 errgrad=1.468 blk=-0.0291 PASS
+  t=0.667 gen=35.34dB blend=17.24dB dup=16.23dB region gen/blend/dup=35.34/17.24/16.23 |G-A|=33.41 |G-B|=25.30 hud=0.00 errgrad=1.430 blk=-0.0163 PASS
+  t=0.500 gen=34.10dB blend=16.58dB dup=15.09dB region gen/blend/dup=34.10/16.58/15.09 |G-A|=31.25 |G-B|=31.28 hud=0.00 errgrad=1.466 blk=-0.0275 PASS
+fast_pan     cut=0 bad=0.004 mc=0.0021 zero=0.0961 global=(72.0,0.0) grad=(0.0,0.0;0.0,0.0)
+  t=0.333 gen=34.70dB blend=17.70dB dup=16.68dB region gen/blend/dup=34.70/17.70/16.68 |G-A|=26.91 |G-B|=29.96 hud=0.00 errgrad=0.284 blk=0.0018 PASS
+  t=0.667 gen=35.39dB blend=17.67dB dup=16.65dB region gen/blend/dup=35.39/17.67/16.65 |G-A|=29.94 |G-B|=27.08 hud=0.00 errgrad=0.217 blk=-0.0024 PASS
+  t=0.500 gen=34.31dB blend=17.50dB dup=16.19dB region gen/blend/dup=34.31/17.50/16.19 |G-A|=29.29 |G-B|=29.34 hud=0.00 errgrad=0.250 blk=-0.0134 PASS
+objects_hud  cut=0 bad=0.001 mc=0.0005 zero=0.0043 global=(0.0,0.0) grad=(0.0,0.0;0.0,0.0)
+  t=0.333 gen=36.18dB blend=30.10dB dup=29.20dB region gen/blend/dup=24.71/19.33/18.21 |G-A|=1.06 |G-B|=1.32 hud=0.00 errgrad=0.260 blk=-0.0058 PASS
+  t=0.667 gen=36.16dB blend=30.08dB dup=29.16dB region gen/blend/dup=25.23/19.42/18.28 |G-A|=1.33 |G-B|=1.07 hud=0.00 errgrad=0.261 blk=-0.0055 PASS
+  t=0.500 gen=36.18dB blend=29.67dB dup=28.20dB region gen/blend/dup=24.82/19.25/17.70 |G-A|=1.24 |G-B|=1.23 hud=0.00 errgrad=0.203 blk=-0.0017 PASS
+occlusion    cut=0 bad=0.003 mc=0.0010 zero=0.0778 global=(-16.0,0.0) grad=(-0.0,0.0;0.0,-0.0)
+  t=0.333 gen=35.11dB blend=20.62dB dup=19.28dB region gen/blend/dup=24.27/19.14/17.99 |G-A|=16.45 |G-B|=20.91 hud=0.00 errgrad=1.752 blk=0.0034 PASS
+  t=0.667 gen=35.24dB blend=20.60dB dup=19.26dB region gen/blend/dup=24.59/19.00/17.84 |G-A|=20.95 |G-B|=16.44 hud=0.00 errgrad=1.758 blk=0.0014 PASS
+  t=0.500 gen=37.45dB blend=20.24dB dup=18.50dB region gen/blend/dup=24.56/18.82/17.15 |G-A|=18.85 |G-B|=18.82 hud=0.00 errgrad=0.542 blk=-0.0022 PASS
+static       cut=0 bad=0.000 mc=0.0000 zero=0.0000 global=(0.0,0.0) grad=(0.0,0.0;0.0,0.0)
+  t=0.333 gen=99.00dB blend=99.00dB dup=99.00dB region gen/blend/dup=99.00/99.00/99.00 |G-A|=0.00 |G-B|=0.00 hud=0.00 errgrad=0.000 blk=0.0000 PASS
+  t=0.667 gen=99.00dB blend=99.00dB dup=99.00dB region gen/blend/dup=99.00/99.00/99.00 |G-A|=0.00 |G-B|=0.00 hud=0.00 errgrad=0.000 blk=0.0000 PASS
+  t=0.500 gen=99.00dB blend=99.00dB dup=99.00dB region gen/blend/dup=99.00/99.00/99.00 |G-A|=0.00 |G-B|=0.00 hud=0.00 errgrad=0.000 blk=0.0000 PASS
+scene_cut    cut=1 bad=0.036 mc=0.0259 zero=0.0798 global=(0.0,0.0) grad=(0.0,0.0;0.0,0.0)
+  t=0.333 gen=99.00dB blend=27.64dB dup=99.00dB region gen/blend/dup=99.00/27.64/99.00 |G-A|=0.00 |G-B|=24.60 hud=0.00 errgrad=0.000 blk=0.0000 PASS
+  t=0.667 gen=18.10dB blend=27.64dB dup=99.00dB region gen/blend/dup=18.10/27.64/99.00 |G-A|=0.00 |G-B|=24.60 hud=0.00 errgrad=2.907 blk=-0.0044 PASS
+  t=0.500 gen=18.10dB blend=24.11dB dup=99.00dB region gen/blend/dup=18.10/24.11/99.00 |G-A|=0.00 |G-B|=24.60 hud=0.00 errgrad=2.907 blk=-0.0044 PASS
+stairs       cut=0 bad=0.017 mc=0.0171 zero=0.1045 global=(16.0,8.0) grad=(-0.0,0.0;0.0,-0.0)
+  t=0.333 gen=23.36dB blend=12.63dB dup=11.40dB region gen/blend/dup=23.36/12.63/11.40 |G-A|=54.53 |G-B|=48.71 hud=0.00 errgrad=20.235 blk=0.0234 PASS
+  t=0.667 gen=23.30dB blend=12.63dB dup=11.40dB region gen/blend/dup=23.30/12.63/11.40 |G-A|=48.80 |G-B|=54.85 hud=0.00 errgrad=20.322 blk=0.0245 PASS
+  t=0.500 gen=25.88dB blend=12.83dB dup=11.37dB region gen/blend/dup=25.88/12.83/11.37 |G-A|=56.75 |G-B|=56.86 hud=0.00 errgrad=9.934 blk=-0.0784 PASS
+dolly        cut=0 bad=0.021 mc=0.0181 zero=0.1033 global=(0.4,5.5) grad=(30.8,0.0;0.0,19.3)
+  t=0.333 gen=32.58dB blend=17.90dB dup=16.63dB region gen/blend/dup=31.77/16.95/15.74 |G-A|=23.86 |G-B|=28.95 hud=0.00 errgrad=3.004 blk=-0.0108 PASS
+  t=0.667 gen=31.60dB blend=17.80dB dup=16.73dB region gen/blend/dup=31.26/16.85/15.78 |G-A|=29.63 |G-B|=22.91 hud=0.00 errgrad=3.228 blk=-0.1113 PASS
+  t=0.500 gen=33.71dB blend=17.87dB dup=16.27dB region gen/blend/dup=32.89/17.04/15.53 |G-A|=27.32 |G-B|=26.45 hud=0.00 errgrad=1.915 blk=-0.0129 PASS
+dolly_stairs cut=0 bad=0.016 mc=0.0192 zero=0.1096 global=(0.0,0.0) grad=(0.0,0.0;0.0,0.0)
+  t=0.333 gen=20.10dB blend=12.96dB dup=11.89dB region gen/blend/dup=20.10/12.96/11.89 |G-A|=41.41 |G-B|=43.58 hud=0.00 errgrad=22.090 blk=-0.0086 PASS
+  t=0.667 gen=20.11dB blend=12.97dB dup=11.88dB region gen/blend/dup=20.11/12.97/11.88 |G-A|=43.38 |G-B|=40.94 hud=0.00 errgrad=21.828 blk=-0.0000 PASS
+  t=0.500 gen=21.07dB blend=13.08dB dup=11.80dB region gen/blend/dup=21.07/13.08/11.80 |G-A|=43.95 |G-B|=44.12 hud=0.00 errgrad=17.132 blk=0.0129 PASS
+near_object  cut=0 bad=0.004 mc=0.0026 zero=0.0721 global=(16.0,0.0) grad=(-0.0,0.0;0.0,-0.0)
+  t=0.333 gen=31.44dB blend=20.01dB dup=18.82dB region gen/blend/dup=25.02/18.64/17.53 |G-A|=16.47 |G-B|=20.41 hud=0.00 errgrad=0.707 blk=-0.0034 PASS
+  t=0.667 gen=31.73dB blend=20.02dB dup=18.84dB region gen/blend/dup=25.12/18.71/17.62 |G-A|=20.35 |G-B|=16.48 hud=0.00 errgrad=0.693 blk=-0.0129 PASS
+  t=0.500 gen=32.08dB blend=19.96dB dup=18.39dB region gen/blend/dup=25.53/18.35/16.93 |G-A|=18.73 |G-B|=18.74 hud=0.00 errgrad=0.476 blk=-0.0140 PASS
+climb        cut=0 bad=0.053 mc=0.0182 zero=0.0830 global=(0.0,0.0) grad=(0.0,0.0;0.0,0.0)
+  t=0.333 gen=22.23dB blend=21.63dB dup=19.37dB region gen/blend/dup=22.23/21.63/19.37 |G-A|=10.13 |G-B|=15.99 hud=0.00 errgrad=5.359 blk=0.0267 OPEN (not gated): moving region not better than blend/duplicate by 2 dB
+  t=0.667 gen=22.43dB blend=21.68dB dup=19.24dB region gen/blend/dup=22.43/21.68/19.24 |G-A|=16.82 |G-B|=8.71 hud=0.00 errgrad=5.219 blk=0.0406 OPEN (not gated): moving region not better than blend/duplicate by 2 dB
+  t=0.500 gen=20.26dB blend=21.16dB dup=17.32dB region gen/blend/dup=20.26/21.16/17.32 |G-A|=14.09 |G-B|=13.05 hud=0.00 errgrad=4.873 blk=0.0566 OPEN (not gated): moving region not better than blend/duplicate by 2 dB
+rotation     cut=0 bad=0.024 mc=0.0161 zero=0.1114 global=(15.4,-6.6) grad=(-0.1,0.0;0.0,-0.0)
+  t=0.333 gen=28.76dB blend=17.09dB dup=15.95dB region gen/blend/dup=28.76/17.09/15.95 |G-A|=26.64 |G-B|=31.83 hud=0.00 errgrad=4.092 blk=-0.0074 PASS
+  t=0.667 gen=28.83dB blend=17.17dB dup=16.15dB region gen/blend/dup=28.83/17.17/16.15 |G-A|=32.09 |G-B|=26.39 hud=0.00 errgrad=4.670 blk=-0.0252 PASS
+  t=0.500 gen=28.61dB blend=17.02dB dup=15.59dB region gen/blend/dup=28.61/17.02/15.59 |G-A|=29.84 |G-B|=29.58 hud=0.00 errgrad=4.204 blk=0.0179 PASS
+thin_lines   cut=0 bad=0.017 mc=0.0237 zero=0.0981 global=(8.0,-0.0) grad=(0.0,0.0;0.0,0.0)
+  t=0.333 gen=31.82dB blend=16.75dB dup=15.64dB region gen/blend/dup=31.82/16.75/15.64 |G-A|=25.44 |G-B|=32.84 hud=0.00 errgrad=2.912 blk=0.0229 PASS
+  t=0.667 gen=31.97dB blend=16.74dB dup=15.63dB region gen/blend/dup=31.97/16.74/15.63 |G-A|=32.79 |G-B|=25.48 hud=0.00 errgrad=2.926 blk=0.0226 PASS
+  t=0.500 gen=27.50dB blend=16.52dB dup=14.85dB region gen/blend/dup=27.50/16.52/14.85 |G-A|=29.87 |G-B|=29.88 hud=0.00 errgrad=10.756 blk=0.0286 PASS
+thin_lines_v3 cut=0 bad=0.008 mc=0.0179 zero=0.0500 global=(0.0,0.0) grad=(0.0,0.0;0.0,0.0)
+  t=0.333 gen=35.75dB blend=21.88dB dup=20.79dB region gen/blend/dup=35.75/21.88/20.79 |G-A|=8.66 |G-B|=16.48 hud=0.00 errgrad=1.632 blk=0.0201 PASS
+  t=0.667 gen=35.85dB blend=21.86dB dup=20.76dB region gen/blend/dup=35.85/21.86/20.76 |G-A|=16.50 |G-B|=8.62 hud=0.00 errgrad=1.652 blk=0.0213 PASS
+  t=0.500 gen=31.00dB blend=21.01dB dup=18.74dB region gen/blend/dup=31.00/21.01/18.74 |G-A|=13.29 |G-B|=13.22 hud=0.00 errgrad=5.167 blk=0.0255 PASS
+thin_lines_h12 cut=0 bad=0.005 mc=0.0013 zero=0.0790 global=(16.0,0.0) grad=(0.0,0.0;0.0,0.0)
+  t=0.333 gen=41.93dB blend=18.12dB dup=16.99dB region gen/blend/dup=41.93/18.12/16.99 |G-A|=21.51 |G-B|=24.51 hud=0.36 errgrad=0.057 blk=-0.0004 PASS
+  t=0.667 gen=42.11dB blend=18.12dB dup=16.98dB region gen/blend/dup=42.11/18.12/16.98 |G-A|=24.49 |G-B|=21.54 hud=0.35 errgrad=0.076 blk=-0.0005 PASS
+  t=0.500 gen=41.20dB blend=18.23dB dup=16.79dB region gen/blend/dup=41.20/18.23/16.79 |G-A|=23.18 |G-B|=23.20 hud=0.51 errgrad=0.076 blk=0.0002 PASS
+cut_to_flat  cut=1 bad=0.998 mc=0.3806 zero=0.3806 global=(0.0,0.0) grad=(0.0,0.0;0.0,0.0)
+  t=0.333 gen=99.00dB blend=16.93dB dup=99.00dB region gen/blend/dup=99.00/16.93/99.00 |G-A|=0.00 |G-B|=102.53 hud=0.00 errgrad=0.000 blk=0.0000 PASS
+  t=0.667 gen=7.39dB blend=16.93dB dup=99.00dB region gen/blend/dup=7.39/16.93/99.00 |G-A|=0.00 |G-B|=102.53 hud=0.00 errgrad=7.720 blk=0.4171 PASS
+  t=0.500 gen=7.39dB blend=13.41dB dup=99.00dB region gen/blend/dup=7.39/13.41/99.00 |G-A|=0.00 |G-B|=102.53 hud=0.00 errgrad=7.720 blk=0.4171 PASS
+cut_stairs   cut=1 bad=0.302 mc=0.0723 zero=0.1696 global=(0.0,0.0) grad=(0.0,0.0;0.0,0.0)
+  t=0.333 gen=99.00dB blend=21.28dB dup=99.00dB region gen/blend/dup=99.00/21.28/99.00 |G-A|=0.00 |G-B|=51.83 hud=0.00 errgrad=0.000 blk=0.0000 PASS
+  t=0.667 gen=11.74dB blend=21.28dB dup=99.00dB region gen/blend/dup=11.74/21.28/99.00 |G-A|=0.00 |G-B|=51.83 hud=0.00 errgrad=45.962 blk=-0.3261 PASS
+  t=0.500 gen=11.74dB blend=17.76dB dup=99.00dB region gen/blend/dup=11.74/17.76/99.00 |G-A|=0.00 |G-B|=51.83 hud=0.00 errgrad=45.962 blk=-0.3261 PASS
+grain_turn   cut=0 bad=0.000 mc=0.0088 zero=0.0367 global=(32.0,8.0) grad=(0.0,0.0;0.0,0.0)
+  t=0.333 gen=34.93dB blend=26.58dB dup=25.48dB region gen/blend/dup=34.93/26.58/25.48 |G-A|=9.52 |G-B|=11.42 hud=0.00 errgrad=9.253 blk=0.1081 PASS
+  t=0.667 gen=35.08dB blend=26.60dB dup=25.49dB region gen/blend/dup=35.08/26.60/25.49 |G-A|=11.40 |G-B|=9.57 hud=0.00 errgrad=9.286 blk=0.1202 PASS
+  t=0.500 gen=35.01dB blend=26.16dB dup=24.68dB region gen/blend/dup=35.01/26.16/24.68 |G-A|=10.87 |G-B|=10.92 hud=0.00 errgrad=9.368 blk=0.1049 PASS
+blockiness (moving scenes): errgrad 5.072, blk 0.0070 over 42 outputs
+sequence: PASS (0 bad outputs of 14)
+camera: psnr gen 28.60 dB (worst 23.78), dup 15.99 dB; temporal gen 4.892, dup 34.459; cuts 0 of 11; hud max 1.71; errgrad 4.536 blk -0.0882
+stairs temporal: gen 9.905, duplicate 66.624 (mean |change error| per channel); psnr gen 23.90 dB, dup 11.40 dB
+slow_pan temporal: gen 2.204, duplicate 7.295 (mean |change error| per channel); psnr gen 34.43 dB, dup 25.52 dB
+slow_stairs temporal: gen 5.035, duplicate 28.171 (mean |change error| per channel); psnr gen 28.09 dB, dup 14.51 dB
+climb temporal: gen 3.165, duplicate 10.352 (mean |change error| per channel); psnr gen 25.45 dB, dup 19.55 dB
+hdr pq    pan          cut=0 PASS
+          worst gain over blend/duplicate 17.07 dB
+hdr pq    objects_hud  cut=0 PASS
+          worst gain over blend/duplicate 5.82 dB
+hdr pq    occlusion    cut=0 PASS
+          worst gain over blend/duplicate 13.92 dB
+hdr pq    static       cut=0 PASS
+hdr pq    scene_cut    cut=1 PASS
+hdr scrgb pan          cut=0 PASS
+          worst gain over blend/duplicate 14.95 dB
+hdr scrgb objects_hud  cut=0 PASS
+          worst gain over blend/duplicate 5.22 dB
+hdr scrgb occlusion    cut=0 PASS
+          worst gain over blend/duplicate 12.85 dB
+hdr scrgb static       cut=0 PASS
+hdr scrgb scene_cut    cut=1 PASS
+PASS: 0 failure(s)

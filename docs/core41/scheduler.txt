@@ -1,0 +1,68 @@
+make: Entering directory '/workspace/Kedavra-4.1/kedavra'
+/tmp/core-sched/test_sr_budget
+PASS: delayed GPU samples, overload on retry, recovery
+/tmp/core-sched/test_completion_bridge
+fixed-plus-two: generated=237 before-modeled-completion=237 degraded=0
+completion-observed: generated=24 before-modeled-completion=0 degraded=2
+PASS: production-scheduler completion contract counterexample
+/tmp/core-sched/test_sched
+kfg_sched: all tests passed
+/tmp/core-sched/test_auto
+native 60:  cap 45 100.0%, mean cap 45.0, switches 3, late 0.000%
+native 50:  cap 45 100.0%, mean cap 45.0, switches 3, late 0.000%
+native 44:  mean cap 35.1, switches 43, late 0.218%
+native 38:  mean cap 35.1, switches 39, late 0.171%
+native 33:  mean cap 30.1, switches 38, late 0.022%
+native 22:  mean cap 30.0, switches 0
+floor 24, native 27:  mean cap 24.0, switches 40, late 0.139%, uneven motion 9.61%
+floor 24, native 60:  cap 45 100.0%
+lock 30:    above 30 0.00% of the run, switches 38, late 0.256%, uneven motion 0.16%
+lock 45:    cap 45 100.0%, switches 3, late 0.059%, uneven motion 0.11%
+60->36->60: cap 45 63.9% (second half), switches 15
+kfg_auto: all tests passed
+python3 sched/run_scenarios.py --sim /tmp/core-sched/kfg_sim --seeds 3 --out /tmp/core-sched/scenarios.json
+PASS x3_30to90_stable               seed=1 missed=0.0074% p95=0.003ms p99=0.004ms lat50=46.7ms drift=-0.01ms reorder=0 degraded_rows=0
+PASS x3_30to90_stable               seed=2 missed=0.0056% p95=0.003ms p99=0.004ms lat50=46.7ms drift=-0.05ms reorder=0 degraded_rows=0
+PASS x3_30to90_stable               seed=3 missed=0.0037% p95=0.003ms p99=0.004ms lat50=46.7ms drift=-0.12ms reorder=0 degraded_rows=0
+PASS x2_45to90_stable               seed=1 missed=0.0093% p95=0.003ms p99=0.004ms lat50=31.0ms drift=0.02ms reorder=0 degraded_rows=0
+PASS x2_45to90_stable               seed=2 missed=0.0074% p95=0.003ms p99=0.004ms lat50=31.0ms drift=-0.03ms reorder=0 degraded_rows=0
+PASS x2_45to90_stable               seed=3 missed=0.0093% p95=0.003ms p99=0.004ms lat50=31.0ms drift=-0.02ms reorder=0 degraded_rows=0
+PASS x2_30to60_stable               seed=1 missed=0.0111% p95=0.003ms p99=0.004ms lat50=46.7ms drift=0.00ms reorder=0 degraded_rows=0
+PASS x2_30to60_stable               seed=2 missed=0.0000% p95=0.003ms p99=0.004ms lat50=46.7ms drift=-0.03ms reorder=0 degraded_rows=0
+PASS x2_30to60_stable               seed=3 missed=0.0084% p95=0.003ms p99=0.004ms lat50=46.7ms drift=-0.02ms reorder=0 degraded_rows=0
+PASS x2_40to80_stable               seed=1 missed=0.0084% p95=0.003ms p99=0.004ms lat50=34.4ms drift=-0.03ms reorder=0 degraded_rows=0
+PASS x2_40to80_stable               seed=2 missed=0.0084% p95=0.003ms p99=0.004ms lat50=34.4ms drift=0.02ms reorder=0 degraded_rows=0
+PASS x2_40to80_stable               seed=3 missed=0.0084% p95=0.003ms p99=0.004ms lat50=34.4ms drift=-0.02ms reorder=0 degraded_rows=0
+PASS x3_30to90_30min                seed=1 missed=0.0043% p95=0.003ms p99=0.004ms lat50=46.7ms drift=-0.04ms reorder=0 degraded_rows=0
+PASS x2_45to90_30min                seed=1 missed=0.0056% p95=0.003ms p99=0.004ms lat50=31.0ms drift=-0.01ms reorder=0 degraded_rows=0
+PASS x3_game_spikes                 seed=1 missed=0.1840% p95=0.003ms p99=0.004ms lat50=46.9ms drift=-0.00ms reorder=0 degraded_rows=0
+PASS x3_game_spikes                 seed=2 missed=0.2304% p95=0.003ms p99=0.004ms lat50=47.0ms drift=0.20ms reorder=0 degraded_rows=0
+PASS x3_game_spikes                 seed=3 missed=0.1914% p95=0.003ms p99=0.004ms lat50=46.9ms drift=0.01ms reorder=0 degraded_rows=0
+PASS x3_heavy_analysis              seed=1 missed=0.0074% p95=0.003ms p99=0.004ms lat50=44.6ms drift=-0.01ms reorder=0 degraded_rows=0
+PASS x3_heavy_analysis              seed=2 missed=0.0130% p95=0.003ms p99=0.004ms lat50=44.6ms drift=-0.00ms reorder=0 degraded_rows=0
+PASS x3_heavy_analysis              seed=3 missed=0.0074% p95=0.003ms p99=0.004ms lat50=44.6ms drift=-0.01ms reorder=0 degraded_rows=0
+PASS x3_scene_cuts                  seed=1 missed=0.0074% p95=0.003ms p99=0.004ms lat50=46.7ms drift=-0.01ms reorder=0 degraded_rows=0
+PASS x3_scene_cuts                  seed=2 missed=0.0056% p95=0.003ms p99=0.004ms lat50=46.7ms drift=-0.05ms reorder=0 degraded_rows=0
+PASS x3_scene_cuts                  seed=3 missed=0.0037% p95=0.003ms p99=0.004ms lat50=46.7ms drift=-0.11ms reorder=0 degraded_rows=0
+PASS x3_fps_drop                    seed=1 missed=0.0071% p95=0.003ms p99=0.004ms lat50=46.7ms drift=0.07ms reorder=0 degraded_rows=0
+PASS x3_fps_drop                    seed=2 missed=0.0071% p95=0.003ms p99=0.004ms lat50=46.7ms drift=-0.06ms reorder=0 degraded_rows=0
+PASS x3_fps_drop                    seed=3 missed=0.0000% p95=0.003ms p99=0.004ms lat50=46.8ms drift=-0.07ms reorder=0 degraded_rows=0
+PASS toggle_off_on                  seed=1 missed=0.0079% p95=0.003ms p99=0.004ms lat50=46.7ms drift=0.00ms reorder=0 degraded_rows=0
+PASS toggle_off_on                  seed=2 missed=0.0000% p95=0.003ms p99=0.004ms lat50=46.7ms drift=-0.00ms reorder=0 degraded_rows=0
+PASS toggle_off_on                  seed=3 missed=0.0000% p95=0.003ms p99=0.004ms lat50=46.8ms drift=-0.06ms reorder=0 degraded_rows=0
+PASS switch_x3_x2                   seed=1 missed=0.0136% p95=0.003ms p99=0.004ms lat50=52.5ms drift=0.11ms reorder=0 degraded_rows=0
+PASS switch_x3_x2                   seed=2 missed=0.0000% p95=0.003ms p99=0.004ms lat50=52.4ms drift=-0.04ms reorder=0 degraded_rows=0
+PASS switch_x3_x2                   seed=3 missed=0.0068% p95=0.003ms p99=0.004ms lat50=52.5ms drift=-0.08ms reorder=0 degraded_rows=0
+PASS refresh_90_to_60               seed=1 missed=0.0000% p95=0.003ms p99=0.004ms lat50=46.7ms drift=0.02ms reorder=0 degraded_rows=0
+PASS refresh_90_to_60               seed=2 missed=0.0084% p95=0.003ms p99=0.004ms lat50=46.8ms drift=0.05ms reorder=0 degraded_rows=0
+PASS refresh_90_to_60               seed=3 missed=0.0000% p95=0.003ms p99=0.004ms lat50=46.7ms drift=-0.14ms reorder=0 degraded_rows=0
+PASS insufficient_compute           seed=1 missed=0.0082% p95=0.003ms p99=0.004ms lat50=46.7ms drift=-0.04ms reorder=0 degraded_rows=2520
+PASS insufficient_compute           seed=2 missed=0.0000% p95=0.003ms p99=0.004ms lat50=46.8ms drift=-0.02ms reorder=0 degraded_rows=2520
+PASS insufficient_compute           seed=3 missed=0.0000% p95=0.003ms p99=0.004ms lat50=46.8ms drift=-0.04ms reorder=0 degraded_rows=2520
+PASS suspend_resume                 seed=1 missed=0.0000% p95=0.003ms p99=0.004ms lat50=46.7ms drift=0.08ms reorder=0 degraded_rows=0
+PASS suspend_resume                 seed=2 missed=0.0000% p95=0.003ms p99=0.004ms lat50=46.7ms drift=0.05ms reorder=0 degraded_rows=0
+PASS suspend_resume                 seed=3 missed=0.0000% p95=0.003ms p99=0.004ms lat50=46.8ms drift=0.05ms reorder=0 degraded_rows=0
+PASS uncapped_40fps_x3_informative  seed=1 missed=0.0000% p95=0.003ms p99=0.004ms lat50=41.3ms drift=-0.03ms reorder=0 degraded_rows=0
+PASS uncapped_40fps_x3_informative  seed=2 missed=0.0094% p95=0.003ms p99=0.004ms lat50=41.3ms drift=-0.04ms reorder=0 degraded_rows=0
+PASS uncapped_40fps_x3_informative  seed=3 missed=0.0000% p95=0.003ms p99=0.004ms lat50=41.4ms drift=-0.22ms reorder=0 degraded_rows=0
+make: Leaving directory '/workspace/Kedavra-4.1/kedavra'

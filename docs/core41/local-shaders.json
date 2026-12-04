@@ -1,0 +1,14 @@
+{
+  "kfg_copy.spv": "0243aa14572874d5a56459b612be02d8251876843aa6597be72d429233e5acd0",
+  "kfg_me.spv": "f489bc9134929714f48fa87ef08ef58fdae6cf1191cb5cce9ad6dd7e95c8c607",
+  "kfg_post.spv": "4862722e71555945d94a35ab2d04f970aaa7b71bc0d2fee7f60a74e0b4aaf3e9",
+  "kfg_reduce.spv": "8613fbde3e59a6ea6dcf90ac0422cf40265e70a630422ff956d8bf538935c7f5",
+  "kfg_select.spv": "cfe2642d9fbdf94966efca8add6799c80d4d70a90dbd36ff36e9b7ba5ac58a49",
+  "kfg_smaa_blend.spv": "99ce086b5ff70dad96720781e511151e1df42c10c1ecaec409ca6484c408aec0",
+  "kfg_smaa_edge.spv": "16780b10f35aeb3758f2bb3d7b8c20cd265b25e13b4eab8b52816c4dc204f099",
+  "kfg_smaa_weight.spv": "1dd0173c3d33a4fc103445b6f2a8b8c35d0bbbb6e415ba284dfbf6291bdaaf80",
+  "kfg_sr_inverse.spv": "2df7adcc97255110bd68a2a25e709e0297ef8db3913ad668586ce976f9f1496c",
+  "kfg_sr_merge.spv": "c3d7927088b1f3edb091593e2a1303339d032f73ec7a8126909f8dbb68fdffbd",
+  "kfg_stats.spv": "a4cca1133fd3614b0c46eed2bab9c0770efe35f1d33216bb4ef380001ac66c08",
+  "kfg_warp.spv": "63ff66fbaae98cfb35e2d30830b13968dc21fa39e587acdc41a1c8a3ef0297d9"
+}
