@@ -76,7 +76,7 @@ await keys.super_resolution.tap(); await selected("super_resolution",true); awai
 await page.waitForTimeout(360);
 if ((await page.locator(".mini .mg").nth(1).getAttribute("stroke")) !== thermal) errors.push("Thermal gauge recoloured");
 if (await page.locator(".gfg.ice").count() !== 1) errors.push("Ice theme missing");
-if (!(await page.evaluate(() => window.__themeFrames.some(v=>v>0 && v<100)))) errors.push("Palette changed without intermediate colours");
+if (!(await page.evaluate(() => window.__themeFrames.some(v=>v>0 && v<1)))) errors.push("Palette changed without intermediate colours");
 await keys.focus.tap(); await selected("focus",false);
 await keys.focus.tap(); await selected("focus",true);
 for (const [i,t] of ["Dash","Graphics","Engine","Setup"].entries()) {
