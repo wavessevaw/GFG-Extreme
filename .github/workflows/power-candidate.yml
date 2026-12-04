@@ -1,7 +1,7 @@
 name: Unified.2 Governor candidate
 on:
   push:
-    branches: [test/4.1.0-unified.2]
+    branches: [test/4.1.0-unified.2.1]
   workflow_dispatch:
 permissions:
   contents: read
@@ -30,8 +30,8 @@ jobs:
           echo '6dea3f7bfb1bf20ec30fc1cd0b445a08c29700d223d9c2524ddef576f133349f  before.zip' | sha256sum -c
           unzip -q before.zip -d previous
           p="$PWD/previous/GFG-Extreme"
-          echo kedavra-4.1.0-unified.2 > "$p/runtime/VERSION"
-          bash scripts/build_release.sh 4.1.0-unified.2 "$p/runtime" out "$p/bench"
+          echo kedavra-4.1.0-unified.2.1 > "$p/runtime/VERSION"
+          bash scripts/build_release.sh 4.1.0-unified.2.1 "$p/runtime" out "$p/bench"
           python3 tools/audit41/validate_zip.py out/*.zip before.zip
       - uses: actions/upload-artifact@v4
         with:
