@@ -1,0 +1,521 @@
+{
+  "autopilot": {
+    "initial": {
+      "tdp": 14.0,
+      "cap": 40,
+      "locked": true
+    },
+    "tdp": 13.0,
+    "cap": 40,
+    "real": 40,
+    "median_real_last_300s": 40.0,
+    "p5_real_last_300s": 40,
+    "events": [
+      {
+        "t": 1025.0,
+        "src": "governor",
+        "kind": "governor-tdp",
+        "watts": 13.0,
+        "was": 15.0,
+        "why": "window-held"
+      },
+      {
+        "t": 1027.0,
+        "src": "governor",
+        "kind": "governor-floor",
+        "cap": 40,
+        "tdp": 13.0,
+        "repeats": 1,
+        "backoff_s": 300.0
+      },
+      {
+        "t": 1027.0,
+        "src": "governor",
+        "kind": "governor-tdp",
+        "watts": 15.0,
+        "was": 13.0,
+        "why": "fast-restore:37/40"
+      },
+      {
+        "t": 1036.0,
+        "src": "governor",
+        "kind": "governor-tdp",
+        "watts": 14.0,
+        "was": 15.0,
+        "why": "window-held"
+      },
+      {
+        "t": 1097.0,
+        "src": "governor",
+        "kind": "governor-stable",
+        "cap": 40,
+        "tdp_w": 14.0
+      },
+      {
+        "t": 1333.0,
+        "src": "governor",
+        "kind": "governor-unlocked",
+        "reason": "floor-expired",
+        "cap": 40,
+        "tdp_w": 14.0
+      },
+      {
+        "t": 1333.0,
+        "src": "governor",
+        "kind": "governor-tdp",
+        "watts": 13.0,
+        "was": 14.0,
+        "why": "window-held"
+      },
+      {
+        "t": 1342.0,
+        "src": "governor",
+        "kind": "governor-floor",
+        "cap": 40,
+        "tdp": 13.0,
+        "repeats": 2,
+        "backoff_s": 600.0
+      },
+      {
+        "t": 1342.0,
+        "src": "governor",
+        "kind": "governor-tdp",
+        "watts": 14.0,
+        "was": 13.0,
+        "why": "fast-restore:37/40"
+      },
+      {
+        "t": 1403.0,
+        "src": "governor",
+        "kind": "governor-stable",
+        "cap": 40,
+        "tdp_w": 14.0
+      },
+      {
+        "t": 1945.0,
+        "src": "governor",
+        "kind": "governor-unlocked",
+        "reason": "floor-expired",
+        "cap": 40,
+        "tdp_w": 14.0
+      },
+      {
+        "t": 1945.0,
+        "src": "governor",
+        "kind": "governor-tdp",
+        "watts": 13.0,
+        "was": 14.0,
+        "why": "window-held"
+      },
+      {
+        "t": 1956.0,
+        "src": "governor",
+        "kind": "governor-tdp",
+        "watts": 11.0,
+        "was": 13.0,
+        "why": "window-held"
+      },
+      {
+        "t": 1958.0,
+        "src": "governor",
+        "kind": "governor-floor",
+        "cap": 40,
+        "tdp": 11.0,
+        "repeats": 1,
+        "backoff_s": 300.0
+      },
+      {
+        "t": 1958.0,
+        "src": "governor",
+        "kind": "governor-tdp",
+        "watts": 13.0,
+        "was": 11.0,
+        "why": "fast-restore:36/40"
+      },
+      {
+        "t": 1967.0,
+        "src": "governor",
+        "kind": "governor-tdp",
+        "watts": 12.0,
+        "was": 13.0,
+        "why": "window-held"
+      },
+      {
+        "t": 1976.0,
+        "src": "governor",
+        "kind": "governor-floor",
+        "cap": 40,
+        "tdp": 12.0,
+        "repeats": 1,
+        "backoff_s": 300.0
+      },
+      {
+        "t": 1976.0,
+        "src": "governor",
+        "kind": "governor-tdp",
+        "watts": 13.0,
+        "was": 12.0,
+        "why": "step-dipped"
+      },
+      {
+        "t": 2037.0,
+        "src": "governor",
+        "kind": "governor-stable",
+        "cap": 40,
+        "tdp_w": 13.0
+      },
+      {
+        "t": 2276.0,
+        "src": "governor",
+        "kind": "governor-unlocked",
+        "reason": "floor-expired",
+        "cap": 40,
+        "tdp_w": 13.0
+      },
+      {
+        "t": 2276.0,
+        "src": "governor",
+        "kind": "governor-tdp",
+        "watts": 12.0,
+        "was": 13.0,
+        "why": "window-held"
+      },
+      {
+        "t": 2287.0,
+        "src": "governor",
+        "kind": "governor-floor",
+        "cap": 40,
+        "tdp": 12.0,
+        "repeats": 2,
+        "backoff_s": 600.0
+      },
+      {
+        "t": 2287.0,
+        "src": "governor",
+        "kind": "governor-tdp",
+        "watts": 13.0,
+        "was": 12.0,
+        "why": "step-dipped"
+      },
+      {
+        "t": 2348.0,
+        "src": "governor",
+        "kind": "governor-stable",
+        "cap": 40,
+        "tdp_w": 13.0
+      },
+      {
+        "t": 2891.0,
+        "src": "governor",
+        "kind": "governor-unlocked",
+        "reason": "floor-expired",
+        "cap": 40,
+        "tdp_w": 13.0
+      },
+      {
+        "t": 2891.0,
+        "src": "governor",
+        "kind": "governor-tdp",
+        "watts": 12.0,
+        "was": 13.0,
+        "why": "window-held"
+      },
+      {
+        "t": 2902.0,
+        "src": "governor",
+        "kind": "governor-floor",
+        "cap": 40,
+        "tdp": 12.0,
+        "repeats": 3,
+        "backoff_s": 1200.0
+      },
+      {
+        "t": 2902.0,
+        "src": "governor",
+        "kind": "governor-tdp",
+        "watts": 13.0,
+        "was": 12.0,
+        "why": "step-dipped"
+      },
+      {
+        "t": 2963.0,
+        "src": "governor",
+        "kind": "governor-stable",
+        "cap": 40,
+        "tdp_w": 13.0
+      }
+    ]
+  },
+  "battery": {
+    "initial": {
+      "tdp": 10.0,
+      "cap": 30,
+      "locked": true
+    },
+    "tdp": 9.0,
+    "cap": 30,
+    "real": 30,
+    "median_real_last_300s": 30.0,
+    "p5_real_last_300s": 30,
+    "events": [
+      {
+        "t": 1002.0,
+        "src": "governor",
+        "kind": "governor-tdp",
+        "watts": 10.0,
+        "was": 15.0,
+        "why": "start-level"
+      },
+      {
+        "t": 1008.0,
+        "src": "governor",
+        "kind": "governor-tdp",
+        "watts": 8.0,
+        "was": 10.0,
+        "why": "window-held"
+      },
+      {
+        "t": 1010.0,
+        "src": "governor",
+        "kind": "governor-floor",
+        "cap": 30,
+        "tdp": 8.0,
+        "repeats": 1,
+        "backoff_s": 300.0
+      },
+      {
+        "t": 1010.0,
+        "src": "governor",
+        "kind": "governor-tdp",
+        "watts": 10.0,
+        "was": 8.0,
+        "why": "fast-restore:26/30"
+      },
+      {
+        "t": 1019.0,
+        "src": "governor",
+        "kind": "governor-tdp",
+        "watts": 9.0,
+        "was": 10.0,
+        "why": "window-held"
+      },
+      {
+        "t": 1028.0,
+        "src": "governor",
+        "kind": "governor-floor",
+        "cap": 30,
+        "tdp": 9.0,
+        "repeats": 1,
+        "backoff_s": 300.0
+      },
+      {
+        "t": 1028.0,
+        "src": "governor",
+        "kind": "governor-tdp",
+        "watts": 10.0,
+        "was": 9.0,
+        "why": "step-dipped"
+      },
+      {
+        "t": 1089.0,
+        "src": "governor",
+        "kind": "governor-stable",
+        "cap": 30,
+        "tdp_w": 10.0
+      },
+      {
+        "t": 1333.0,
+        "src": "governor",
+        "kind": "governor-unlocked",
+        "reason": "floor-expired",
+        "cap": 30,
+        "tdp_w": 10.0
+      },
+      {
+        "t": 1333.0,
+        "src": "governor",
+        "kind": "governor-tdp",
+        "watts": 9.0,
+        "was": 10.0,
+        "why": "window-held"
+      },
+      {
+        "t": 1344.0,
+        "src": "governor",
+        "kind": "governor-floor",
+        "cap": 30,
+        "tdp": 9.0,
+        "repeats": 2,
+        "backoff_s": 600.0
+      },
+      {
+        "t": 1344.0,
+        "src": "governor",
+        "kind": "governor-tdp",
+        "watts": 10.0,
+        "was": 9.0,
+        "why": "step-dipped"
+      },
+      {
+        "t": 1405.0,
+        "src": "governor",
+        "kind": "governor-stable",
+        "cap": 30,
+        "tdp_w": 10.0
+      },
+      {
+        "t": 1947.0,
+        "src": "governor",
+        "kind": "governor-unlocked",
+        "reason": "floor-expired",
+        "cap": 30,
+        "tdp_w": 10.0
+      },
+      {
+        "t": 1947.0,
+        "src": "governor",
+        "kind": "governor-tdp",
+        "watts": 9.0,
+        "was": 10.0,
+        "why": "window-held"
+      },
+      {
+        "t": 1958.0,
+        "src": "governor",
+        "kind": "governor-tdp",
+        "watts": 7.0,
+        "was": 9.0,
+        "why": "window-held"
+      },
+      {
+        "t": 1960.0,
+        "src": "governor",
+        "kind": "governor-floor",
+        "cap": 30,
+        "tdp": 7.0,
+        "repeats": 1,
+        "backoff_s": 300.0
+      },
+      {
+        "t": 1960.0,
+        "src": "governor",
+        "kind": "governor-tdp",
+        "watts": 9.0,
+        "was": 7.0,
+        "why": "fast-restore:26/30"
+      },
+      {
+        "t": 1969.0,
+        "src": "governor",
+        "kind": "governor-tdp",
+        "watts": 8.0,
+        "was": 9.0,
+        "why": "window-held"
+      },
+      {
+        "t": 1978.0,
+        "src": "governor",
+        "kind": "governor-floor",
+        "cap": 30,
+        "tdp": 8.0,
+        "repeats": 1,
+        "backoff_s": 300.0
+      },
+      {
+        "t": 1978.0,
+        "src": "governor",
+        "kind": "governor-tdp",
+        "watts": 9.0,
+        "was": 8.0,
+        "why": "step-dipped"
+      },
+      {
+        "t": 2039.0,
+        "src": "governor",
+        "kind": "governor-stable",
+        "cap": 30,
+        "tdp_w": 9.0
+      },
+      {
+        "t": 2278.0,
+        "src": "governor",
+        "kind": "governor-unlocked",
+        "reason": "floor-expired",
+        "cap": 30,
+        "tdp_w": 9.0
+      },
+      {
+        "t": 2278.0,
+        "src": "governor",
+        "kind": "governor-tdp",
+        "watts": 8.0,
+        "was": 9.0,
+        "why": "window-held"
+      },
+      {
+        "t": 2289.0,
+        "src": "governor",
+        "kind": "governor-floor",
+        "cap": 30,
+        "tdp": 8.0,
+        "repeats": 2,
+        "backoff_s": 600.0
+      },
+      {
+        "t": 2289.0,
+        "src": "governor",
+        "kind": "governor-tdp",
+        "watts": 9.0,
+        "was": 8.0,
+        "why": "step-dipped"
+      },
+      {
+        "t": 2350.0,
+        "src": "governor",
+        "kind": "governor-stable",
+        "cap": 30,
+        "tdp_w": 9.0
+      },
+      {
+        "t": 2893.0,
+        "src": "governor",
+        "kind": "governor-unlocked",
+        "reason": "floor-expired",
+        "cap": 30,
+        "tdp_w": 9.0
+      },
+      {
+        "t": 2893.0,
+        "src": "governor",
+        "kind": "governor-tdp",
+        "watts": 8.0,
+        "was": 9.0,
+        "why": "window-held"
+      },
+      {
+        "t": 2904.0,
+        "src": "governor",
+        "kind": "governor-floor",
+        "cap": 30,
+        "tdp": 8.0,
+        "repeats": 3,
+        "backoff_s": 1200.0
+      },
+      {
+        "t": 2904.0,
+        "src": "governor",
+        "kind": "governor-tdp",
+        "watts": 9.0,
+        "was": 8.0,
+        "why": "step-dipped"
+      },
+      {
+        "t": 2965.0,
+        "src": "governor",
+        "kind": "governor-stable",
+        "cap": 30,
+        "tdp_w": 9.0
+      }
+    ]
+  }
+}

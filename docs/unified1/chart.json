@@ -1,0 +1,30 @@
+{
+  "audit2": {
+    "text": {
+      "psnr_db": 30.931537628173828,
+      "temporal_error_codes": 0.44470661878585815
+    },
+    "diagonals": {
+      "psnr_db": 32.26643371582031,
+      "temporal_error_codes": 4.0002760887146
+    },
+    "grass": {
+      "psnr_db": 31.24840545654297,
+      "temporal_error_codes": 4.885214328765869
+    }
+  },
+  "sep6": {
+    "text": {
+      "psnr_db": 30.0136661529541,
+      "temporal_error_codes": 0.4995362162590027
+    },
+    "diagonals": {
+      "psnr_db": 30.49612808227539,
+      "temporal_error_codes": 4.520475387573242
+    },
+    "grass": {
+      "psnr_db": 29.775617599487305,
+      "temporal_error_codes": 6.123623847961426
+    }
+  }
+}

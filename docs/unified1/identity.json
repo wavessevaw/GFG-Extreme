@@ -1,0 +1,15 @@
+{
+  "GFG-Extreme/bench/kfg_copy.spv": true,
+  "GFG-Extreme/bench/kfg_me.spv": true,
+  "GFG-Extreme/bench/kfg_post.spv": true,
+  "GFG-Extreme/bench/kfg_reduce.spv": true,
+  "GFG-Extreme/bench/kfg_select.spv": true,
+  "GFG-Extreme/bench/kfg_smaa_blend.spv": true,
+  "GFG-Extreme/bench/kfg_smaa_edge.spv": true,
+  "GFG-Extreme/bench/kfg_smaa_weight.spv": true,
+  "GFG-Extreme/bench/kfg_sr_inverse.spv": true,
+  "GFG-Extreme/bench/kfg_sr_merge.spv": true,
+  "GFG-Extreme/bench/kfg_stats.spv": true,
+  "GFG-Extreme/bench/kfg_warp.spv": true,
+  "GFG-Extreme/dist/index.js": true
+}

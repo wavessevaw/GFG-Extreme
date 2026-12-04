@@ -1,0 +1,118 @@
+{
+  "autopilot": {
+    "initial": {
+      "tdp": 14.0,
+      "cap": 40,
+      "locked": true
+    },
+    "tdp": 14.0,
+    "cap": 40,
+    "real": 40,
+    "median_real_last_300s": 40.0,
+    "p5_real_last_300s": 40,
+    "events": [
+      {
+        "t": 1025.0,
+        "src": "governor",
+        "kind": "governor-tdp",
+        "watts": 13.0,
+        "was": 15.0,
+        "why": "window-held"
+      },
+      {
+        "t": 1027.0,
+        "src": "governor",
+        "kind": "governor-floor",
+        "cap": 40,
+        "tdp": 13.0,
+        "repeats": 1,
+        "backoff_s": 300.0
+      },
+      {
+        "t": 1027.0,
+        "src": "governor",
+        "kind": "governor-tdp",
+        "watts": 15.0,
+        "was": 13.0,
+        "why": "fast-restore:37/40"
+      },
+      {
+        "t": 1036.0,
+        "src": "governor",
+        "kind": "governor-tdp",
+        "watts": 14.0,
+        "was": 15.0,
+        "why": "window-held"
+      },
+      {
+        "t": 1097.0,
+        "src": "governor",
+        "kind": "governor-stable",
+        "cap": 40,
+        "tdp_w": 14.0
+      }
+    ]
+  },
+  "battery": {
+    "initial": {
+      "tdp": 9.0,
+      "cap": 30,
+      "locked": true
+    },
+    "tdp": 9.0,
+    "cap": 30,
+    "real": 30,
+    "median_real_last_300s": 30.0,
+    "p5_real_last_300s": 30,
+    "events": [
+      {
+        "t": 1002.0,
+        "src": "governor",
+        "kind": "governor-tdp",
+        "watts": 10.0,
+        "was": 15.0,
+        "why": "start-level"
+      },
+      {
+        "t": 1008.0,
+        "src": "governor",
+        "kind": "governor-tdp",
+        "watts": 8.0,
+        "was": 10.0,
+        "why": "window-held"
+      },
+      {
+        "t": 1010.0,
+        "src": "governor",
+        "kind": "governor-floor",
+        "cap": 30,
+        "tdp": 8.0,
+        "repeats": 1,
+        "backoff_s": 300.0
+      },
+      {
+        "t": 1010.0,
+        "src": "governor",
+        "kind": "governor-tdp",
+        "watts": 10.0,
+        "was": 8.0,
+        "why": "fast-restore:26/30"
+      },
+      {
+        "t": 1019.0,
+        "src": "governor",
+        "kind": "governor-tdp",
+        "watts": 9.0,
+        "was": 10.0,
+        "why": "window-held"
+      },
+      {
+        "t": 1068.0,
+        "src": "governor",
+        "kind": "governor-stable",
+        "cap": 30,
+        "tdp_w": 9.0
+      }
+    ]
+  }
+}

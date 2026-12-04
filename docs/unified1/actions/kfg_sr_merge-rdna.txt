@@ -1,0 +1,34 @@
+ac_compute_device_uuid's output is based on invalid pci bus info.
+
+Compute Shader:
+*** SHADER STATS ***
+Driver pipeline hash: 10171355664453377287
+SGPRs: 128
+VGPRs: 128
+Spilled SGPRs: 0
+Spilled VGPRs: 0
+Code size: 27216
+LDS size: 32256
+Scratch size: 0
+Subgroups per SIMD: 8
+Combined inputs: 0
+Combined outputs: 0
+Hash: 3480093152
+Instructions: 4704
+Copies: 224
+Branches: 122
+Latency: 15248
+Inverse Throughput: 7073
+VMEM Clause: 40
+SMEM Clause: 38
+Pre-Sched SGPRs: 38
+Pre-Sched VGPRs: 105
+VALU: 3601
+SALU: 535
+VMEM: 57
+SMEM: 48
+VOPD: 0
+********************
+
+
+Null hardware (RADV VANGOGH)

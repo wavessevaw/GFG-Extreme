@@ -1,0 +1,48 @@
+{
+  "game": {
+    "fg": [
+      "cut=0 identical=0 mc=0.0136 zero=0.0476",
+      "cut=0 identical=0 mc=0.0151 zero=0.0567"
+    ],
+    "audit2": {
+      "midpoint_psnr_db": 19.04798611660227
+    },
+    "sep6": {
+      "midpoint_psnr_db": 18.88290006954979
+    }
+  },
+  "holdout": {
+    "fg": [
+      "cut=0 identical=0 mc=0.0172 zero=0.0920",
+      "cut=0 identical=0 mc=0.0244 zero=0.0937"
+    ],
+    "audit2": {
+      "midpoint_psnr_db": 16.501054504001765
+    },
+    "sep6": {
+      "midpoint_psnr_db": 16.466616306474954
+    }
+  },
+  "edge": {
+    "audit2-sr": {
+      "min": 24,
+      "max": 233,
+      "out_of_range_pct": 0.26767578125
+    },
+    "audit2-full": {
+      "min": 35,
+      "max": 212,
+      "out_of_range_pct": 0.35185546875
+    },
+    "sep6-sr": {
+      "min": 64,
+      "max": 192,
+      "out_of_range_pct": 0.0
+    },
+    "sep6-full": {
+      "min": 57,
+      "max": 197,
+      "out_of_range_pct": 0.1765625
+    }
+  }
+}

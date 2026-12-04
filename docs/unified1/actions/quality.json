@@ -1,0 +1,148 @@
+{
+  "reference": {
+    "max_rgb_code_error": 1,
+    "mean_rgb_code_error": 1.0742187441792339e-05,
+    "border_max": 0,
+    "alpha_128_preserved": true
+  },
+  "scenes": {
+    "game": {
+      "audit2": {
+        "sr": {
+          "psnr_db": 23.63112160235641,
+          "spatial_gradient_mae": 7.642800807952881,
+          "temporal_delta_mae": 7.964852809906006
+        },
+        "sr_focus": {
+          "psnr_db": 23.252301117452078,
+          "spatial_gradient_mae": 9.285233497619629,
+          "temporal_delta_mae": 9.599465370178223
+        },
+        "sr_blade": {
+          "psnr_db": 23.34408113415972,
+          "spatial_gradient_mae": 8.572195053100586,
+          "temporal_delta_mae": 8.780563354492188
+        },
+        "full": {
+          "psnr_db": 23.49963196006421,
+          "spatial_gradient_mae": 8.692030906677246,
+          "temporal_delta_mae": 8.854267120361328
+        }
+      },
+      "sep6": {
+        "sr": {
+          "psnr_db": 23.226670360102474,
+          "spatial_gradient_mae": 8.325505256652832,
+          "temporal_delta_mae": 8.55478286743164
+        },
+        "sr_focus": {
+          "psnr_db": 22.892418427686962,
+          "spatial_gradient_mae": 10.203189849853516,
+          "temporal_delta_mae": 10.354595184326172
+        },
+        "sr_blade": {
+          "psnr_db": 22.809726643248407,
+          "spatial_gradient_mae": 9.965194702148438,
+          "temporal_delta_mae": 9.890076637268066
+        },
+        "full": {
+          "psnr_db": 23.11533831366155,
+          "spatial_gradient_mae": 9.696125984191895,
+          "temporal_delta_mae": 9.676053047180176
+        }
+      }
+    },
+    "holdout": {
+      "audit2": {
+        "sr": {
+          "psnr_db": 29.074940369637194,
+          "spatial_gradient_mae": 2.287841320037842,
+          "temporal_delta_mae": 1.9024577140808105
+        },
+        "sr_focus": {
+          "psnr_db": 28.394478237614734,
+          "spatial_gradient_mae": 2.8761630058288574,
+          "temporal_delta_mae": 2.4533088207244873
+        },
+        "sr_blade": {
+          "psnr_db": 28.816764934849516,
+          "spatial_gradient_mae": 2.5415220260620117,
+          "temporal_delta_mae": 2.1379146575927734
+        },
+        "full": {
+          "psnr_db": 28.717836625917023,
+          "spatial_gradient_mae": 2.658545732498169,
+          "temporal_delta_mae": 2.183518648147583
+        }
+      },
+      "sep6": {
+        "sr": {
+          "psnr_db": 28.628740885062808,
+          "spatial_gradient_mae": 2.3742971420288086,
+          "temporal_delta_mae": 1.961572289466858
+        },
+        "sr_focus": {
+          "psnr_db": 28.002388898794123,
+          "spatial_gradient_mae": 3.050807476043701,
+          "temporal_delta_mae": 2.565908670425415
+        },
+        "sr_blade": {
+          "psnr_db": 28.279445287669862,
+          "spatial_gradient_mae": 2.810595750808716,
+          "temporal_delta_mae": 2.3038222789764404
+        },
+        "full": {
+          "psnr_db": 28.293336862172215,
+          "spatial_gradient_mae": 2.8775997161865234,
+          "temporal_delta_mae": 2.333669662475586
+        }
+      }
+    },
+    "materials": {
+      "audit2": {
+        "sr": {
+          "psnr_db": 34.10310521039323,
+          "spatial_gradient_mae": 3.7887423038482666,
+          "temporal_delta_mae": 3.203174114227295
+        },
+        "sr_focus": {
+          "psnr_db": 29.64484708002546,
+          "spatial_gradient_mae": 7.042106628417969,
+          "temporal_delta_mae": 7.131983757019043
+        },
+        "sr_blade": {
+          "psnr_db": 33.244103674485544,
+          "spatial_gradient_mae": 4.774030685424805,
+          "temporal_delta_mae": 4.026668548583984
+        },
+        "full": {
+          "psnr_db": 31.15560434008743,
+          "spatial_gradient_mae": 5.892505645751953,
+          "temporal_delta_mae": 6.345400333404541
+        }
+      },
+      "sep6": {
+        "sr": {
+          "psnr_db": 36.2651925751617,
+          "spatial_gradient_mae": 3.292983055114746,
+          "temporal_delta_mae": 2.989842414855957
+        },
+        "sr_focus": {
+          "psnr_db": 28.92684735853401,
+          "spatial_gradient_mae": 7.32393741607666,
+          "temporal_delta_mae": 7.39824104309082
+        },
+        "sr_blade": {
+          "psnr_db": 32.09206223378465,
+          "spatial_gradient_mae": 5.5910444259643555,
+          "temporal_delta_mae": 4.725177764892578
+        },
+        "full": {
+          "psnr_db": 29.766027351453623,
+          "spatial_gradient_mae": 6.580398082733154,
+          "temporal_delta_mae": 6.631646633148193
+        }
+      }
+    }
+  }
+}

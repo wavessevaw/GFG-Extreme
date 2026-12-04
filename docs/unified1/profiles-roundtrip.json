@@ -1,0 +1,9 @@
+{
+  "order": [
+    "audit.2",
+    "unified.1",
+    "audit.2"
+  ],
+  "distinct_game_profiles": 8,
+  "checked_after_each_reload": true
+}
