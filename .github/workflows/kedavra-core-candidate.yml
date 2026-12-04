@@ -136,11 +136,24 @@ jobs:
           "$b/kfg_stacktest" "$b" --benchmark > evidence/sep6-a.json
           "$b/kfg_stacktest" "$b" --benchmark > evidence/sep6-b.json
           "$b/kfg_stacktest" "$b" --benchmark --audit-reference > evidence/audit-b.json
+          cc -std=c11 -O2 -DFULL_FRAME -Iengine/kedavra/engine tools/audit41/pair.c engine/kedavra/engine/kfg_vk.c -lvulkan -lm -o "$RUNNER_TEMP/pair"
+          /usr/bin/python3 tools/unified/motion.py "$b" tools/unified/fixtures "$RUNNER_TEMP/pair" evidence
           /usr/bin/python3 tools/unified/compare.py "$b" engine evidence
           curl -fsSL --retry 3 'https://raw.githubusercontent.com/wavessevaw/GFG-Extreme/4b80b4b2a64cea995dd204cf3a84b9e10ceca3e0/test-builds/GFG-Extreme-v4_1_0-audit_2.zip' -o audit2.zip
           echo 'b895f8994d8c440e2a81f5b9dba67be3f1bae69cca198aafd8061a43b472a42e  audit2.zip' | sha256sum -c
           python3 tools/audit41/validate_zip.py out/*.zip audit2.zip | tee evidence/upgrade.json
           python3 tools/audit41/validate_zip.py audit2.zip out/*.zip | tee evidence/rollback.json
+      - name: Compile RDNA 2 pipeline statistics without a physical GPU
+        run: |
+          cc -std=c11 -O2 tools/unified/rdna.c -lvulkan -o "$RUNNER_TEMP/compile-rdna"
+          export VK_ICD_FILENAMES
+          VK_ICD_FILENAMES=$(find /usr/share/vulkan/icd.d -name 'radeon*.json' -print -quit)
+          test -f "$VK_ICD_FILENAMES"
+          export RADV_FORCE_FAMILY=vangogh RADV_DEBUG=shaderstats MESA_SHADER_CACHE_DISABLE=true
+          for shader in kfg_sr_merge kfg_sep6; do
+            "$RUNNER_TEMP/compile-rdna" "shipping/GFG-Extreme/bench/$shader.spv" > "evidence/$shader-rdna.txt" 2>&1
+            grep -q 'VGPRs:' "evidence/$shader-rdna.txt"
+          done
       - uses: actions/upload-artifact@v4
         with:
           name: Kedavra-Vulkan-QA

@@ -31,6 +31,23 @@ class StablePointTest(unittest.TestCase):
         self.assertNotIn("measure", phases)
         self.assertEqual(nxt.timeline[-1]["point"], int(stable["point"]))
 
+    def test_expired_floor_is_rechecked_without_buying_watts_with_lost_frames(self):
+        for objective, cap in [("autopilot", 40), ("battery", 30)]:
+            with self.subTest(objective=objective):
+                load = {"capacity": 1.0}
+                rig = make_rig(VGame("g", 45.0, lambda t: load["capacity"]), objective=objective)
+                play(rig, 900)
+                original = rig.power.tdp
+                load["capacity"] = 1.08
+                play(rig, 1800)
+                self.assertTrue(any(e.get("reason") == "floor-expired" for e in rig.log))
+                self.assertEqual(rig.engine.cap, cap)
+                rates = sorted(row["rate"] for row in rig.timeline[-300:])
+                self.assertGreaterEqual(rates[14], 0.99 * cap)
+                self.assertLessEqual(rig.power.tdp, original)
+                if objective == "autopilot":
+                    self.assertLess(rig.power.tdp, original)
+
     def test_lighter_scene_unlocks(self):
         load = {"v": 1.0}
         rig = make_rig(VGame("g", 45.0, lambda t: load["v"]), objective="autopilot")

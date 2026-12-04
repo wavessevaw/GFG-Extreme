@@ -100,8 +100,8 @@ OBJECTIVES = ("battery", "balanced", "quality", "autopilot")
 BOLD = ("autopilot", "battery", "balanced", "quality")   # every objective (user, 3.0.10): down boldly, up slowly
 BOLD_UP_W = 1.0
 # Stable point (GFG principle "find, lock, guard"): a level held for six windows in a row with a
-# failed step just below it (or at the minimum) is locked: no more probing down, so no periodic
-# dips from re-probes. A failed window unlocks it (the guard), and so does a lighter scene: the
+# failed step just below it (or at the minimum) is held. Autopilot and Battery revisit an
+# expired floor. A failed window unlocks it, and so does a lighter scene: the
 # APU drawing 3 W under the limit for three windows in a row. Remembered per game, so the next
 # launch starts at the point and TDP that were stable.
 STABLE_WINDOWS = 6
@@ -179,6 +179,7 @@ class PowerGovernor:
         self.held_at_tdp = False                # a window held since the last TDP write
         self.dips = False                       # the last held window dipped under the p5 line
         self.probe_from: Optional[float] = None  # the level a step down came from (until it holds)
+        self.recheck_baseline: Optional[Tuple[int, float, Optional[float]]] = None
         self.hold = False
         self.window: List[Dict[str, Any]] = []
         self.window_start = 0.0
@@ -298,6 +299,7 @@ class PowerGovernor:
         floor = self._floor(cap)
         target = max(target, floor) if floor else target
         if target < self.ceiling - 0.05 and (self.tdp is None or self.tdp > target + 0.05):
+            self.recheck_baseline = None
             self.probe_from = self.ceiling
             self._write(target, why)
 
@@ -668,7 +670,13 @@ class PowerGovernor:
             return
         if verdict["ok"] is not True:
             return
-        if self.probe_from is not None and verdict.get("real", self.cap) < DOWN_RATIO * self.cap:
+        regressed = False
+        baseline = self.recheck_baseline
+        if self.probe_from is not None and baseline and baseline[0] == self.cap:
+            pace = verdict.get("pace")
+            regressed = (verdict.get("real", self.cap) < 0.99 * baseline[1]
+                         or (pace is not None and baseline[2] is not None and pace < baseline[2] - 0.01))
+        if self.probe_from is not None and (regressed or verdict.get("real", self.cap) < DOWN_RATIO * self.cap):
             # Our own step down made the dip: a dip is tolerated, not bought with a step. Back
             # to the level it came from, a floor here.
             self._failed(self.cap, self.tdp)
@@ -706,6 +714,11 @@ class PowerGovernor:
             return
         floor = self._floor(self.cap) or self._limits()["low"] or MIN_TDP_W
         step = FAST_STEP_W if self.fast or self.objective in BOLD else STEP_DOWN_W
+        previous = self.floors.get(self.cap)
+        if (self.objective in ("autopilot", "battery") and previous
+                and self.tdp - step <= previous[0] < self.tdp):
+            # A coarse probe can jump over a sustainable intermediate watt.
+            step = STEP_DOWN_W
         target = self.tdp - step
         if isinstance(draw, (int, float)) and self.tdp - draw >= DRAW_JUMP_W:
             # The game uses clearly less than the limit: the limit goes to what it draws.
@@ -716,6 +729,8 @@ class PowerGovernor:
         frm = self.tdp
         if self._write(target, "window-held"):
             self.probe_from = frm
+            self.recheck_baseline = ((self.cap, verdict["real"], verdict.get("pace"))
+                                     if previous and self.objective in ("autopilot", "battery") else None)
             self.healthy_since = None
             self.learned = False
 
