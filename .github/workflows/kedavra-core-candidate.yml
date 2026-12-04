@@ -18,7 +18,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: |
+      - shell: bash
+        run: |
           mkdir -p evidence
           python3 -m unittest discover -s tests -p 'test_*.py'
           python3 -m sandbox.run --report evidence/sandbox.md
@@ -45,7 +46,7 @@ jobs:
             libxmu libxrender libxres libxtst libxxf86vm libxcursor libxi libdrm libinput seatd sdl2 \
             libdecor luajit libavif libcap pipewire libei hwdata lcms2 glm benchmark pixman \
             vulkan-icd-loader xcb-util-errors xcb-util-wm xorg-xwayland libdisplay-info libliftoff \
-            libsamplerate libpulse libxss libglvnd python patchelf curl zip
+            licenses libsamplerate libpulse libxss libglvnd python patchelf curl zip
       - uses: actions/checkout@v4
       - uses: actions/checkout@v4
         with:
@@ -75,32 +76,66 @@ jobs:
           cp engine/LICENSE.md notices/licenses/GSF-Kedavra.md
           cp engine/kedavra/shaders/THIRD_PARTY.md notices/licenses/
           cp sdl/usr/share/doc/libsdl2-2.0-0/copyright notices/licenses/native-SDL2
-          cp -aL /usr/share/licenses/. notices/licenses/arch/
+          # Container images exclude some documentation targeted by license symlinks.
+          # Include available license texts and retain a list of the unavailable targets.
+          (cd /usr/share/licenses && find -L . -type f -print0 | sort -z | tar --null -T - -chf -) | (mkdir -p notices/licenses/arch && tar -xf - -C notices/licenses/arch)
+          find -L /usr/share/licenses -type l | sort > notices/unresolved-system-license-links.txt
           pacman -Q > notices/packages.txt
-      - name: Build and verify Decky ZIP
+      - name: Stage engine and extract embedded shaders
         run: |
           make -C engine/kedavra test-sched
-          bash tools/audit41/package_candidate.sh engine gamescope/build notices out
-          cd out && sha256sum -c SHA256SUMS.txt
+          version=$(python3 -c 'import json; print(json.load(open("package.json"))["version"])')
+          sh engine/kedavra/gamescope/bundle.sh gamescope/build runtime "kedavra-$version"
+          cp -R notices runtime/share
+          mkdir -p bench
+          python3 tools/audit41/extract.py gamescope/build/src/gamescope.p runtime/bin/gamescope bench
+          tar -czf engine-input.tar.gz runtime bench
       - uses: actions/upload-artifact@v4
         with:
           name: candidate-runtime
-          path: out/
+          path: engine-input.tar.gz
   decky:
     needs: [controls, runtime]
     runs-on: ubuntu-24.04
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: wavessevaw/GSF_Kedavra
+          ref: ${{ env.ENGINE_SHA }}
+          path: engine
       - uses: actions/download-artifact@v4
         with:
           name: candidate-runtime
-          path: out
-      - name: Check archive on an independent Linux host
+      - name: Package Decky and verify reproducibility
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y libegl1 libgles2 libgbm1 libpulse0 libpipewire-0.3-0 libvulkan1
+          sudo apt-get install -y build-essential libvulkan-dev mesa-vulkan-drivers libegl1 libgles2 libgbm1 libpulse0 libpipewire-0.3-0
+          tar -xzf engine-input.tar.gz
+          bash tools/audit41/build_bench.sh engine bench
+          version=$(python3 -c 'import json; print(json.load(open("package.json"))["version"])')
+          for directory in out verify; do
+            bash scripts/build_release.sh "$version" "$PWD/runtime" "$PWD/$directory" "$PWD/bench"
+          done
+          cmp out/*.zip verify/*.zip
           (cd out && sha256sum -c SHA256SUMS.txt)
-          python3 tools/audit41/validate_zip.py out/*.zip
+      - name: Run packaged Vulkan tools on Mesa software Vulkan
+        run: |
+          unzip -q out/*.zip 'GFG-Extreme/bench/*' -d shipping
+          b="$PWD/shipping/GFG-Extreme/bench"
+          export VK_ICD_FILENAMES
+          VK_ICD_FILENAMES=$(find /usr/share/vulkan/icd.d -name '*lvp*.json' -print -quit)
+          test -f "$VK_ICD_FILENAMES"
+          mkdir -p evidence
+          "$b/kfg_vktest" --spv "$b" | tee evidence/vulkan.txt
+          "$b/kfg_stacktest" "$b" --benchmark | tee evidence/stack.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Kedavra-Vulkan-QA
+          path: evidence/
       - uses: actions/upload-artifact@v4
         with:
           name: GFG-Extreme-Decky

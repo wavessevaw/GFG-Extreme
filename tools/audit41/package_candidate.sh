@@ -15,14 +15,6 @@ trap 'rm -rf "$work"' EXIT
 sh "$engine/kedavra/gamescope/bundle.sh" "$build" "$work/runtime" "kedavra-$version"
 cp -R "$notices" "$work/runtime/share"
 mkdir -p "$work/bench"
-# These four tools use the same embedded modules as the shipping compositor.
-for program in kfg_vktest kfg_posttest kfg_bladetest kfg_stacktest; do
-    case "$program" in
-        kfg_bladetest) sourcefile="$root/tools/blade_native/replay.c" ;;
-        kfg_stacktest) sourcefile="$root/tools/audit41/stack.c" ;;
-        *) sourcefile="$engine/kedavra/engine/$program.c" ;;
-    esac
-    "${CC:-cc}" -std=c11 -O2 -I"$engine/kedavra/engine" "$sourcefile" "$engine/kedavra/engine/kfg_vk.c" -lvulkan -lm -o "$work/bench/$program"
-done
+bash tools/audit41/build_bench.sh "$engine" "$work/bench"
 python3 tools/audit41/extract.py "$build/src/gamescope.p" "$work/runtime/bin/gamescope" "$work/bench"
 bash scripts/build_release.sh "$version" "$work/runtime" "$out" "$work/bench"
