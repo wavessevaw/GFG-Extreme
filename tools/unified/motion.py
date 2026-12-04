@@ -29,3 +29,7 @@ for label,flags in [('audit2',['--audit-reference']),('sep6',[])]:
         a=np.frombuffer(r.stdout,np.uint8).reshape(800,1280,4)[:,:,0]
         report.setdefault('edge',{})[label+'-'+mode]={'min':int(a.min()),'max':int(a.max()),'out_of_range_pct':float(np.mean((a<64)|(a>192))*100)}
 (out/'motion.json').write_text(json.dumps(report,indent=2)+'\n')
+edge = report['edge']
+assert edge['sep6-sr']['min'] >= 63 and edge['sep6-sr']['max'] <= 193
+assert 64-edge['sep6-full']['min'] <= 64-edge['audit2-full']['min']
+assert edge['sep6-full']['max']-192 <= edge['audit2-full']['max']-192

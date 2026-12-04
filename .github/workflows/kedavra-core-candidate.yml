@@ -9,7 +9,7 @@ concurrency:
   group: core-candidate-${{ github.ref }}
   cancel-in-progress: true
 env:
-  ENGINE_SHA: be4fff019590854afb91f5d793c33d410a8fd5ab
+  ENGINE_SHA: c46c2891df1a27cfac5aecf2edf7cae5fc5127f4
 jobs:
   controls:
     runs-on: ubuntu-24.04
@@ -33,14 +33,18 @@ jobs:
           name: Kedavra-Core-UI
           path: evidence/
   runtime:
+    strategy:
+      matrix:
+        build: [primary, repeat]
     runs-on: ubuntu-24.04
-    container: archlinux:base-devel
+    container: archlinux:base-devel@sha256:25f10772416c8021a1a6bbdc2598c76b71645cc405335b52c02d13bdf37059a3
     defaults:
       run:
         shell: bash
     steps:
       - name: Install build toolchain
         run: |
+          echo 'Server = https://archive.archlinux.org/repos/2026/12/03/$repo/os/$arch' > /etc/pacman.d/mirrorlist
           pacman -Syu --noconfirm --needed base-devel git meson ninja cmake glslang spirv-tools vulkan-headers \
             wayland wayland-protocols libx11 libxcomposite libxdamage libxext libxfixes libxkbcommon \
             libxmu libxrender libxres libxtst libxxf86vm libxcursor libxi libdrm libinput seatd sdl2 \
@@ -90,10 +94,11 @@ jobs:
           mkdir -p bench
           python3 tools/audit41/extract.py gamescope/build/src/gamescope.p runtime/bin/gamescope bench
           for shader in bench/*.spv; do spirv-val --target-env vulkan1.3 --scalar-block-layout "$shader"; done
-          tar -czf engine-input.tar.gz runtime bench
+          export SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)
+          tar --sort=name --mtime="@$SOURCE_DATE_EPOCH" --owner=0 --group=0 --numeric-owner -czf engine-input.tar.gz runtime bench
       - uses: actions/upload-artifact@v4
         with:
-          name: candidate-runtime
+          name: candidate-runtime-${{ matrix.build }}
           path: engine-input.tar.gz
   decky:
     needs: [controls, runtime]
@@ -110,13 +115,21 @@ jobs:
           path: engine
       - uses: actions/download-artifact@v4
         with:
-          name: candidate-runtime
+          name: candidate-runtime-primary
+      - uses: actions/download-artifact@v4
+        with:
+          name: candidate-runtime-repeat
+          path: independent
+      - name: Compare independent compiler outputs
+        run: cmp engine-input.tar.gz independent/engine-input.tar.gz
       - name: Package Decky and verify reproducibility
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y build-essential libvulkan-dev mesa-vulkan-drivers libegl1 libgles2 libgbm1 libpulse0 libpipewire-0.3-0 python3-pil python3-numpy
           tar -xzf engine-input.tar.gz
           bash tools/audit41/build_bench.sh engine bench
+          bash tools/audit41/build_bench.sh engine independent/bench
+          for tool in independent/bench/*; do cmp "$tool" "bench/$(basename "$tool")"; done
           version=$(python3 -c 'import json; print(json.load(open("package.json"))["version"])')
           for directory in out verify; do
             bash scripts/build_release.sh "$version" "$PWD/runtime" "$PWD/$directory" "$PWD/bench"
