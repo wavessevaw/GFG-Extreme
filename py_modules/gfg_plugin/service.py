@@ -300,7 +300,7 @@ class Service:
             # Only a TDP the Governor manages is a power reading for the pilot: paused (the player's own
             # TDP) Autopilot must still climb when the game gets lighter (Deck report 3.0.7).
             "tdp_w": gov.tdp if gov.owned and not gov.paused else None, "gov_settled": gov.settled(), "warm": gov.warm,
-            "at_ceiling": gov.at_ceiling(), "settling": bool(gov.trial is not None or (self.split and self.split.settling()) or (self.gclock and self.gclock.settling())),
+            "at_ceiling": gov.at_ceiling(), "settling": bool((self.split and self.split.settling()) or (self.gclock and self.gclock.settling())),
         })
         self.last_req = req if game else None
         if game and self.pilot.measured:
@@ -333,13 +333,10 @@ class Service:
 
         gov.enabled = bool(data["power"]["enabled"])
         locked = req["phase"] in ("locked", "fixed") and confirmed
-        hold_clocks = (objective == "battery" and game and locked and gov.trial is not None and gov.enabled and fresh
-                       and not boosting and not st.get("steam_ui") and (temp or 0) < 80
-                       and self.snapshot.get("app") == self.app)
         split_status: Dict[str, Any] = {}
         if self.split is not None:
             gs = gov.status()
-            split_status = self.split.status if hold_clocks and data["power"]["split"] else self.split.tick({
+            split_status = self.split.tick({
                 "enabled": bool(data["power"]["split"]), "game": game, "app": f"app:{self.app}",
                 "steady": bool(locked and not boosting and gs.get("owned") and gov.settled() and not (self.gclock and (self.gclock.owned or getattr(getattr(self.gclock, "gpu", None), "phase", "idle") == "restore-pending"))),
                 "menu": bool(st.get("steam_ui")), "point": req["point"], "real": live.get("real"),
@@ -347,7 +344,7 @@ class Service:
         gclock_status: Dict[str, Any] = {}
         if self.gclock is not None:
             gs = gov.status()
-            gclock_status = self.gclock.status if hold_clocks and data["power"]["gpu_clock"] else self.gclock.tick({
+            gclock_status = self.gclock.tick({
                 "enabled": bool(data["power"]["gpu_clock"]), "game": game, "app": f"app:{self.app}",
                 "steady": bool(locked and not boosting and gs.get("owned") and gov.settled()),
                 "other_busy": bool(self.split and (self.split.cpu.owned or self.split.settling())),
@@ -359,12 +356,6 @@ class Service:
             # A CPU clock change (Power Split) restarts the TDP windows like a new policy does.
             "epoch": (coord["epoch"], self.split.changes if self.split else 0, self.gclock.changes if self.gclock else 0),
             "real": live.get("real"), "pace": live.get("pace"),
-            "pipeline": (effective_fg, bool(core.get("super_resolution")), policy.post, bool(core.get("blade"))),
-            "fresh": fresh, "unique": live.get("fps"),
-            "board_w": power["power_uw"] / 1e6 if power.get("discharging") and power.get("power_uw") else None,
-            "gpu": sensors.get("gpu_busy_pct"), "cpu": sensors.get("cpu_top_core_pct"),
-            "post_us": st.get("gpu_post_us_avg"), "fg_us": st.get("gpu_us_avg"),
-            "frame_tail": sorted(st["native_frame_ms"])[int(.95*(len(st["native_frame_ms"])-1))] if st.get("native_frame_ms") else None,
             "probe_active": bool((self.split and self.split.settling()) or (self.gclock and self.gclock.settling())),
             "over_budget": (rates or {}).get("over_budget", 0.0), "ring_miss": 0.0, "temp_c": temp,
             "draw_w": gov.status().get("draw_w"),
@@ -378,8 +369,6 @@ class Service:
         ring_miss, over_budget = (self._delta(st, "ring_miss"), self._delta(st, "over_budget")) if fresh else (0.0, 0.0)
         if rates is not None:
             sample["ring_miss"], sample["over_budget"] = ring_miss, over_budget
-        if boosting:
-            gov.interrupt_measurement()
         g = gov.status() if boosting else gov.tick(sample)
         if game and g.get("stable") and req["point"]:
             mark = (self.app, refresh, dock, req["point"], g.get("tdp_w"))
@@ -424,7 +413,6 @@ class Service:
                                    "real": live.get("real"), "pace": live.get("pace"), "point": req["point"],
                                    "phase": req["phase"], "objective": objective, "tdp": g.get("tdp_w"),
                                    "draw": g.get("draw_w"), "temp": temp, "policy": coord["state"],
-                                   "tdp_trial": g.get("last_trial"), "tdp_retry_s": g.get("next_floor_check_s"),
                                    "mult": st.get("multiplier"), "cap": st.get("cap_fps"), "hz": refresh,
                                    "ceiling": g.get("ceiling_w"), "cpu": sensors.get("cpu_top_core_pct"),
                                    "gpu": sensors.get("gpu_busy_pct"), "gpu_mhz": sensors.get("gpu_clock_mhz"),

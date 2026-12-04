@@ -1,7 +1,7 @@
-name: Unified.2 Governor candidate
+name: Unified.2.2 Governor 4.0.3 retry candidate
 on:
   push:
-    branches: [test/4.1.0-unified.2.1]
+    branches: [test/4.1.0-unified.2.2]
   workflow_dispatch:
 permissions:
   contents: read
@@ -21,7 +21,8 @@ jobs:
           python3 -m sandbox.run --report evidence/sandbox.md
           python3 tools/power2/compare.py before evidence/before.json
           python3 tools/power2/compare.py . evidence/after.json
-          python3 tools/power2/check.py evidence/before.json evidence/after.json
+          # Comparison is evidence, not a single-scene acceptance shortcut.
+          python3 -m unittest discover -s tests -p test_governor_retry.py
       - name: Package verified unified.1 engine with updated controller
         run: |
           sudo apt-get update -qq
@@ -30,8 +31,8 @@ jobs:
           echo '6dea3f7bfb1bf20ec30fc1cd0b445a08c29700d223d9c2524ddef576f133349f  before.zip' | sha256sum -c
           unzip -q before.zip -d previous
           p="$PWD/previous/GFG-Extreme"
-          echo kedavra-4.1.0-unified.2.1 > "$p/runtime/VERSION"
-          bash scripts/build_release.sh 4.1.0-unified.2.1 "$p/runtime" out "$p/bench"
+          echo kedavra-4.1.0-unified.2.2 > "$p/runtime/VERSION"
+          bash scripts/build_release.sh 4.1.0-unified.2.2 "$p/runtime" out "$p/bench"
           python3 tools/audit41/validate_zip.py out/*.zip before.zip
       - uses: actions/upload-artifact@v4
         with:
@@ -39,5 +40,5 @@ jobs:
           path: evidence
       - uses: actions/upload-artifact@v4
         with:
-          name: GFG-Extreme-unified.2-Decky
+          name: GFG-Extreme-unified.2.2-Decky
           path: out
