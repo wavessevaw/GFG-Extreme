@@ -1,7 +1,7 @@
-name: Kedavra Core candidate
+name: Kedavra unified candidate
 on:
   push:
-    branches: [test/4.1.0-core]
+    branches: [test/4.1.0-unified.1]
   workflow_dispatch:
 permissions:
   contents: read
@@ -9,7 +9,7 @@ concurrency:
   group: core-candidate-${{ github.ref }}
   cancel-in-progress: true
 env:
-  ENGINE_SHA: 6eb7d64c9c55922fa48a5880b431530e151f4e4c
+  ENGINE_SHA: be4fff019590854afb91f5d793c33d410a8fd5ab
 jobs:
   controls:
     runs-on: ubuntu-24.04
@@ -41,7 +41,7 @@ jobs:
     steps:
       - name: Install build toolchain
         run: |
-          pacman -Syu --noconfirm --needed base-devel git meson ninja cmake glslang vulkan-headers \
+          pacman -Syu --noconfirm --needed base-devel git meson ninja cmake glslang spirv-tools vulkan-headers \
             wayland wayland-protocols libx11 libxcomposite libxdamage libxext libxfixes libxkbcommon \
             libxmu libxrender libxres libxtst libxxf86vm libxcursor libxi libdrm libinput seatd sdl2 \
             libdecor luajit libavif libcap pipewire libei hwdata lcms2 glm benchmark pixman \
@@ -89,6 +89,7 @@ jobs:
           cp -R notices runtime/share
           mkdir -p bench
           python3 tools/audit41/extract.py gamescope/build/src/gamescope.p runtime/bin/gamescope bench
+          for shader in bench/*.spv; do spirv-val --target-env vulkan1.3 --scalar-block-layout "$shader"; done
           tar -czf engine-input.tar.gz runtime bench
       - uses: actions/upload-artifact@v4
         with:
@@ -113,7 +114,7 @@ jobs:
       - name: Package Decky and verify reproducibility
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y build-essential libvulkan-dev mesa-vulkan-drivers libegl1 libgles2 libgbm1 libpulse0 libpipewire-0.3-0
+          sudo apt-get install -y build-essential libvulkan-dev mesa-vulkan-drivers libegl1 libgles2 libgbm1 libpulse0 libpipewire-0.3-0 python3-pil python3-numpy
           tar -xzf engine-input.tar.gz
           bash tools/audit41/build_bench.sh engine bench
           version=$(python3 -c 'import json; print(json.load(open("package.json"))["version"])')
@@ -131,12 +132,20 @@ jobs:
           test -f "$VK_ICD_FILENAMES"
           mkdir -p evidence
           "$b/kfg_vktest" --spv "$b" | tee evidence/vulkan.txt
-          "$b/kfg_stacktest" "$b" --benchmark | tee evidence/stack.json
+          "$b/kfg_stacktest" "$b" --benchmark --audit-reference > evidence/audit-a.json
+          "$b/kfg_stacktest" "$b" --benchmark > evidence/sep6-a.json
+          "$b/kfg_stacktest" "$b" --benchmark > evidence/sep6-b.json
+          "$b/kfg_stacktest" "$b" --benchmark --audit-reference > evidence/audit-b.json
+          /usr/bin/python3 tools/unified/compare.py "$b" engine evidence
+          curl -fsSL --retry 3 'https://raw.githubusercontent.com/wavessevaw/GFG-Extreme/4b80b4b2a64cea995dd204cf3a84b9e10ceca3e0/test-builds/GFG-Extreme-v4_1_0-audit_2.zip' -o audit2.zip
+          echo 'b895f8994d8c440e2a81f5b9dba67be3f1bae69cca198aafd8061a43b472a42e  audit2.zip' | sha256sum -c
+          python3 tools/audit41/validate_zip.py out/*.zip audit2.zip | tee evidence/upgrade.json
+          python3 tools/audit41/validate_zip.py audit2.zip out/*.zip | tee evidence/rollback.json
       - uses: actions/upload-artifact@v4
         with:
           name: Kedavra-Vulkan-QA
           path: evidence/
       - uses: actions/upload-artifact@v4
         with:
-          name: GFG-Extreme-Decky
+          name: GFG-Extreme-unified.1-Decky
           path: out/

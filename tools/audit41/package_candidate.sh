@@ -8,7 +8,7 @@ out=$(realpath -m "${4:?output directory}")
 root=$(git rev-parse --show-toplevel)
 cd "$root"
 version=$(python3 -c 'import json; print(json.load(open("package.json"))["version"])')
-[[ "$version" == 4.1.0-audit.* ]]
+[[ "$version" == 4.1.0-audit.* || "$version" == 4.1.0-unified.* ]]
 : "${KFG_NATIVE_SDL2:?path to native SDL2}"
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT

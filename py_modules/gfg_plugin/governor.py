@@ -517,15 +517,21 @@ class PowerGovernor:
     def _stable_check(self, draw: Any) -> bool:
         """True while the level is locked (no step down this window)."""
         lighter = isinstance(draw, (int, float)) and self.tdp is not None and self.tdp - draw >= DRAW_JUMP_W
+        low = self._limits()["low"] or MIN_TDP_W
+        floor = self.floors.get(self.cap)
+        retry_due = (self.objective in ("autopilot", "battery") and self.tdp is not None
+                     and self.tdp >= low + 0.5 and floor is not None and self.clock() >= floor[1])
+        if retry_due:
+            if self.stable:
+                self._unlock("floor-expired")
+            return False
         if self.stable:
             self.lighter_windows = self.lighter_windows + 1 if lighter else 0
             if self.lighter_windows < LIGHTER_WINDOWS:
                 return True
             self._unlock("lighter-scene")
             return False
-        f = self.floors.get(self.cap)
-        low = self._limits()["low"] or MIN_TDP_W
-        below = (f is not None and self.tdp is not None and f[0] >= self.tdp - STABLE_FLOOR_W) or (
+        below = (floor is not None and self.tdp is not None and floor[0] >= self.tdp - STABLE_FLOOR_W) or (
             self.tdp is not None and self.tdp <= low + 0.05)
         if self.same_windows >= STABLE_WINDOWS and below and not lighter:
             self.stable = True
@@ -675,8 +681,10 @@ class PowerGovernor:
         if self.probe_from is not None:
             self.probe_from = None
             prev = self.floors.get(self.cap)
-            if prev and self.tdp <= prev[0] and self.model:
-                self.model.record_floor_failure(self.key, f"cap{self.cap}", None)  # lighter now
+            if prev and self.tdp <= prev[0]:
+                del self.floors[self.cap]
+                if self.model:
+                    self.model.record_floor_failure(self.key, f"cap{self.cap}", None)  # lighter now
         self.last_good[self.cap] = min(self.last_good.get(self.cap, self.tdp), self.tdp)
         self.lowest_ok = self.tdp if self.lowest_ok is None else min(self.lowest_ok, self.tdp)
         self.held_at_tdp = True
