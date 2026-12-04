@@ -29,9 +29,18 @@ for mode in ("battery","autopilot"):
         if scene=="pipeline":
             for t,k,on in [(600,"super_resolution",True),(720,"focus",False),(840,"blade",True),(960,"super_resolution",False),(1080,"blade",False)]:
                 events[t]=lambda r,k=k,on=on:r.settings.set_core("default",k,on)
+            for t, fg in [(1140, "off"), (1200, "auto")]:
+                events[t] = lambda r, fg=fg: r.settings.update_profile("default", {"fg": fg})
         if scene=="missing":
             read=rig.engine.status
             rig.engine.status=lambda *a,**kw: ({**read(*a,**kw),"fresh":False} if 1600<=rig.clock()<1640 else read(*a,**kw))
+        live_ticks = []
+        tick = rig.service.tick
+        def observed_tick():
+            snap = tick()
+            live_ticks.append(snap.get("live") or {})
+            return snap
+        rig.service.tick = observed_tick
         play(rig,1500,events)
         data=metrics(rig,skip=600)
         gov=[e for e in rig.log if e["src"]=="governor"]
@@ -39,5 +48,21 @@ for mode in ("battery","autopilot"):
         data["failed_probes"]=sum(e["kind"]=="governor-floor" for e in gov)
         data["median_source_fps"]=statistics.median(r["rate"] for r in rig.timeline[600:])
         data["trial_accepts"]=sum(e.get("result")=="accepted" for e in gov)
+        for key in ("pace", "fps"):
+            values = [r[key] for r in live_ticks[600:] if r.get(key) is not None]
+            data["mean_" + key] = round(statistics.fmean(values), 3) if values else None
+        rows_steady = []
+        block = []
+        for row in rig.timeline[600:]:
+            if block and (row["tdp"], row["cap"]) != (block[-1]["tdp"], block[-1]["cap"]):
+                block.clear()
+            if row["cap"] and row["rate"] >= .95 * row["cap"]:
+                block.append(row)
+                if len(block) == 24:
+                    rows_steady.append((row["t"] - 600, row["tdp"]))
+            else:
+                block.clear()
+        data["min_sustained_tdp"] = min((w for _, w in rows_steady), default=None)
+        data["seconds_to_lower_held"] = next((t for t, w in rows_steady if w < rig.timeline[599]["tdp"]), None)
         rows[mode+"-"+scene]=data
 Path(sys.argv[2]).write_text(json.dumps(rows,indent=2)+"\n")
