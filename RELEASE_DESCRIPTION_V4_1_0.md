@@ -14,7 +14,7 @@
 - Separate per-application core settings and status reporting.
 
 ### GSF Kedavra Engine
-- Audit.2-derived engine with the original SR, Focus, Blade and FG algorithms retained.
+- Native engine integration for Super Resolution, Focus, Blade and frame generation.
 - Updated runtime integration and installation safeguards.
 
 ### Frame Generation & Telemetry
@@ -42,12 +42,11 @@
 
 ### Installation & Lifecycle
 - Fixed interruption of Steam resolution preparation.
-- Updated runtime version and verified upgrade path from RC.3.
+- Updated runtime version and verified upgrade procedure.
 
 ### Testing
 - 309 backend tests, Sandbox scenarios, frontend build and smoke tests passed.
 - Packaged Vulkan tests, upgrade validation, reproducibility and SHA-256 checks passed.
-- RC.2 runtime and shader payloads retained byte-for-byte, apart from the runtime version marker.
 
 ## Known limitations
 Engine overhead can be high on Steam Deck, especially with multiple graphics features enabled, and may limit TDP savings. Hardware performance and power savings are not yet independently quantified. Further performance optimization is planned separately.
@@ -55,4 +54,4 @@ Engine overhead can be high on Steam Deck, especially with multiple graphics fea
 ## Installation
 Install `GFG-Extreme-v4_1_0.zip` via Decky Loader, then open Setup → Engine Install → Reinstall and reboot. Verify the archive using `SHA256SUMS.txt`.
 
-[Build and validation](https://github.com/wavessevaw/GFG-Extreme/actions/runs/47469197643) · [Engine source](https://github.com/wavessevaw/GSF_Kedavra/tree/a945affff0a95327eb5278ac25521213b745dc08)
+[Build and validation](https://github.com/wavessevaw/GFG-Extreme/actions/runs/47487655128) · [Engine source](https://github.com/wavessevaw/GSF_Kedavra/tree/a945affff0a95327eb5278ac25521213b745dc08)
