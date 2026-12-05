@@ -13,7 +13,7 @@ class ResolutionTests(unittest.TestCase):
         self.addCleanup(root.cleanup)
         self.settings = Settings(Path(root.name) / "config.json")
         self.clock, self.ctl = Clock(), Mock()
-        self.st = dict(fresh=True, sr_capable=True, sr_output_width=1280, sr_output_height=800,
+        self.st = dict(fresh=True, sr_capable=True, sr_single_capable=True, sr_output_width=1280, sr_output_height=800,
                        refresh_ns=16666667, app_id=769)
         self.ctl.status.return_value = self.st
         self.r = ResolutionController(self.settings, self.ctl, self.clock)
@@ -98,3 +98,13 @@ class ResolutionTests(unittest.TestCase):
         self.ctl.set_var.assert_called_once_with("kfg_sr", "0")
         self.assertEqual(self.r.app, 0)
         self.assertFalse(self.r.launch(33))
+
+    def test_old_runtime_cannot_arm_removed_model(self):
+        self.settings.set_section("engine", {"super_resolution": True})
+        self.st.update(sr_single_capable=False, sr_managed_app=33, app_id=33)
+        self.assertFalse(self.r.launch(33))
+        self.ctl.set_var.assert_not_called()
+        self.r.tick(33, self.st)
+        self.ctl.set_var.assert_called_once_with("kfg_sr", "0")
+        self.assertEqual(self.r.app, 0)
+        self.assertEqual(self.r.message, "Reinstall Gamescope and reboot")
