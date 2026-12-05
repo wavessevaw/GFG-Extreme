@@ -15,8 +15,8 @@ int main(int argc, char **argv)
     enum { W = 1280, H = 800, WARMUP = 4, SAMPLES = 21 };
     static uint8_t input[W * H * 4], output[W * H * 4];
     if (argc != 3 || (strcmp(argv[2], "--benchmark") && strcmp(argv[2], "0") &&
-                      strcmp(argv[2], "1") && strcmp(argv[2], "3") && strcmp(argv[2], "--cycle"))) {
-        fprintf(stderr, "Usage: %s <bench directory> <0|1|3|--benchmark|--cycle>\n", argv[0]);
+                      strcmp(argv[2], "1") && strcmp(argv[2], "2") && strcmp(argv[2], "3") && strcmp(argv[2], "--cycle"))) {
+        fprintf(stderr, "Usage: %s <bench directory> <0|1|2|3|--benchmark|--cycle>\n", argv[0]);
         return 2;
     }
     const int benchmark = !strcmp(argv[2], "--benchmark");
