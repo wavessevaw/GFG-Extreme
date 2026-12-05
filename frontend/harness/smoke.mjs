@@ -237,6 +237,51 @@ await page.waitForFunction(()=>window.__libraryModes[101].resolution==="1280x800
 await page.evaluate(()=>{window.__writes=[];window.SteamClient.Apps.RunGame("101","","",0);});
 await page.waitForTimeout(2300);
 if(await page.evaluate(()=>window.__libraryModes[101].resolution!=="1280x800"||window.__writes.length)) errors.push("Late write survived OFF");
+// Explicit activation while an existing game is running, both model transitions,
+// OFF and reactivation must not relaunch the title or write unrelated Properties.
+await page.evaluate(()=>{
+  window.__state.live.game=true; window.__state.live.app=101;
+  Object.assign(window.__state.live.engine,{sr_dual_capable:true,sr_light:false,sr_model_active:"none",sr_active:false,sr_path_reason:"off"});
+  window.__writes=[];
+});
+await page.waitForTimeout(1200);
+await keys.super_resolution.click();
+await page.waitForFunction(()=>window.__libraryModes[101].resolution==="1024x640"&&window.__libraryModes[101].internal);
+await page.evaluate(()=>{
+  Object.assign(window.__state.live.engine,{sr_light:false,sr_model_active:"ultra",sr_active:true,sr_path_reason:"active",sr_gpu_over_budget:true});
+});
+await page.waitForFunction(()=>document.querySelector(".core-key.super_resolution")?.innerText.includes("LIVE"));
+const writesAtUltra=await page.evaluate(()=>window.__writes.length);
+await keys.sr_light.click(); await selected("sr_light",true);
+if(!(await keys.sr_light.innerText()).includes("WAIT")) errors.push("Light falsely LIVE while Ultra acknowledged");
+await page.evaluate(()=>{
+  Object.assign(window.__state.live.engine,{sr_light:true,sr_model_active:"light",sr_active:true,sr_path_reason:"active",sr_gpu_over_budget:true});
+});
+await page.waitForFunction(()=>document.querySelector(".core-key.sr_light")?.innerText.includes("LIVE"));
+if(await page.evaluate(()=>window.__writes.length)!==writesAtUltra) errors.push("Model change wrote Steam Properties");
+await keys.super_resolution.click(); await selected("super_resolution",true);
+await page.evaluate(()=>{
+  Object.assign(window.__state.live.engine,{sr_light:false,sr_model_active:"ultra",sr_active:true,sr_path_reason:"active"});
+});
+await page.waitForFunction(()=>document.querySelector(".core-key.super_resolution")?.innerText.includes("LIVE"));
+await keys.super_resolution.click(); await selected("super_resolution",false);
+await page.waitForFunction(()=>window.__libraryModes[101].resolution==="1280x800"&&!window.__libraryModes[101].internal);
+await page.evaluate(()=>{
+  Object.assign(window.__state.live.engine,{sr_light:false,sr_model_active:"none",sr_active:false,sr_path_reason:"off"});
+});
+await keys.sr_light.click(); await selected("sr_light",true);
+await page.waitForFunction(()=>window.__libraryModes[101].resolution==="1024x640"&&window.__libraryModes[101].internal);
+await page.evaluate(()=>{
+  Object.assign(window.__state.live.engine,{sr_light:true,sr_model_active:"none",sr_active:false,sr_path_reason:"waiting_surface"});
+});
+await page.waitForFunction(()=>document.querySelector(".core-key.sr_light")?.innerText.includes("SOURCE"));
+await page.evaluate(()=>{
+  Object.assign(window.__state.live.engine,{sr_model_active:"light",sr_active:true,sr_path_reason:"active"});
+});
+await page.waitForFunction(()=>document.querySelector(".core-key.sr_light")?.innerText.includes("LIVE"));
+await keys.sr_light.click(); await selected("sr_light",false);
+await page.waitForFunction(()=>window.__libraryModes[101].resolution==="1280x800"&&!window.__libraryModes[101].internal);
+if(await page.evaluate(()=>window.__libraryModes[102].resolution!=="Native"||window.__libraryModes[103].resolution!=="Default")) errors.push("Live activation modified unrelated Properties");
 await page.evaluate(() => {window.__globalPlugin.onDismount();window.appStore.allApps=[]});
 // Exercise the Decky callback contract as well as native keyboard and touch.
 await page.evaluate(() => {
