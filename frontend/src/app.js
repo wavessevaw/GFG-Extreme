@@ -129,21 +129,24 @@ const coreIcons = {
 function selectedCore(s) {
   const profile = s.settings.profiles[s.profiles.active] || s.settings.profiles.default;
   const core = {...s.settings.engine, ...profile.core};
-  return {super_resolution: !!core.super_resolution, focus: core.super_resolution ? core.sr_focus !== false : !!profile.filters?.focus,
+  return {super_resolution: !!core.super_resolution, sr_light: !!core.sr_light, focus: core.super_resolution ? core.sr_focus !== false : !!profile.filters?.focus,
     blade: !!core.blade};
 }
 function coreStatus(s, feature, selected) {
   if (!selected) return "OFF";
+  const srModel = feature === "sr_light" || feature === "super_resolution";
+  const light = feature === "sr_light";
   const live = s.live || {}, engine = live.engine || {};
   if (!engine.fresh || live.controller) return "ON · WAIT";
   if (feature === "blade" && !engine.blade_capable ||
-      feature === "super_resolution" && !engine.sr_capable) return "ON · SETUP";
+      srModel && !engine.sr_capable || light && !engine.sr_dual_capable) return "ON · SETUP";
+  if (srModel && engine.sr_dual_capable && engine.sr_light !== light) return "ON · WAIT";
   if (!live.game || engine.steam_ui) return "ON · WAIT";
   if (feature === "focus" && engine.post_error) return "ON · ERROR";
   if (["pq", "scrgb", "hdr10"].includes(engine.transfer)) return "ON · HDR";
   if (engine.transfer !== "sdr") return "ON · WAIT";
-  if (feature === "super_resolution" && engine.sr_gpu_limited && engine.sr_selected) return "ON · LIMIT";
-  const processing = feature === "super_resolution" ? engine.sr_active :
+  if (srModel && engine.sr_gpu_limited && engine.sr_selected) return "ON · LIMIT";
+  const processing = srModel ? engine.sr_active :
     feature === "focus" ? engine.focus_active : engine.blade_enabled && engine.blade_active;
   return processing ? "ON · LIVE" : "ON · WAIT";
 }
@@ -151,20 +154,22 @@ function KedavraCore({s, set}) {
   const selected = selectedCore(s);
   const F = window.DFL?.Focusable;
   function button(key, title, caption) {
-    const on = selected[key], status = coreStatus(s, key, on);
+    const sr = key === "super_resolution" || key === "sr_light";
+    const on = sr ? selected.super_resolution && selected.sr_light === (key === "sr_light") : selected[key];
+    const status = coreStatus(s, key, on);
     const change = () => set(async () => {
-      await rpc.core(s.profiles.active, key, !on);
-      if (key === "super_resolution") await restoreSteamResolution?.();
+      await rpc.core(s.profiles.active, key === "super_resolution" ? "sr_ultra" : key, !on);
+      if (sr) await restoreSteamResolution?.();
     });
     const props = {key, className: "core-key " + key + (on ? " on" : ""), role: "button",
       "aria-label": title + ", " + status, "aria-pressed": on, onClick: change};
     return h(F || "button", F ? {...props, onActivate: change} : {...props, type:"button"},
-      h("span", {className:"mico"}, coreIcons[key]),
+      h("span", {className:"mico"}, coreIcons[sr ? "super_resolution" : key]),
       h("span", {className:"core-copy"}, h("b", null, title), h("small", null, caption)),
       h("span", {className:"core-state" + (status.endsWith("ERROR") ? " failed" : "")}, status));
   }
-  return h(Card, {title:"KEDAVRA CORE", cls:"core"}, h("div", {className:"core-grid"},
-    button("super_resolution","Super Resolution","640 → 800p"), button("focus","FOCUS","CLARITY"), button("blade","BLADE","TEXTURE")));
+  return h(Card, {title:"KEDAVRA CORE", cls:"core"}, h("div", {className:"note sr-heading"}, "Super Resolution · 640 → 800p"), h("div", {className:"core-grid"},
+    button("sr_light","LIGHT","PERFORMANCE"), button("super_resolution","ULTRA","DETAIL"), button("focus","FOCUS","CLARITY"), button("blade","BLADE","TEXTURE")));
 }
 // ---------------------------------------------------------------- tabs
 function Dash({ s, set }) {
