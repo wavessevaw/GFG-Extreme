@@ -265,7 +265,8 @@ class PowerGovernor:
         failures = self.model.floor_failures(key) if self.model else {}
         for point, (tdp, age, n) in failures.items():
             if point.startswith("cap") and point[3:].isdigit():
-                left = min(FLOOR_BACKOFF_MAX_S, FLOOR_BACKOFF_S * 2 ** min(3, max(1, n) - 1)) - age
+                base, maximum = SEARCH_BACKOFF.get(objective, (FLOOR_BACKOFF_S, FLOOR_BACKOFF_MAX_S))
+                left = min(maximum, base * 2 ** min(3, max(1, n) - 1)) - age
                 if left > 0:
                     self.floors[int(point[3:])] = (float(tdp), now + left, max(1, n))
         self._note("governor-start", key=key, objective=objective, ceiling_w=self.ceiling)
@@ -305,8 +306,9 @@ class PowerGovernor:
         floor = self._floor(cap)
         target = max(target, floor) if floor else target
         if target < self.ceiling - 0.05 and (self.tdp is None or self.tdp > target + 0.05):
-            self.probe_from = self.ceiling
-            self._write(target, why)
+            previous = self.tdp
+            if self._write(target, why):
+                self.probe_from = previous
 
     def _floor(self, cap: int) -> float:
         """The lowest TDP a probe may try at this point (0 = none)."""
@@ -432,6 +434,7 @@ class PowerGovernor:
             self.window_start = now
         if objective != self.objective and self.owned:
             self.objective = objective
+            self.floors.clear()
             self._unlock("objective-changed")
             self.ceiling = self._ceiling_for(objective)
             if self.tdp is not None and self.tdp > self.ceiling + 0.05:
@@ -484,6 +487,8 @@ class PowerGovernor:
             self.healthy_since = None
             self.recent.clear()
             self.fail_streak = 0
+            self.probe_from = None
+            self.probe_bad = 0
             if first and self.stable and cap == self.stable_cap and self.stable_tdp is not None:
                 # Back from a pilot trial to the locked point: straight to its locked level.
                 self._write(self.stable_tdp, "stable-point")
