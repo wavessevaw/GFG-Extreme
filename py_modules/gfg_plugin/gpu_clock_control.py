@@ -46,6 +46,7 @@ class GpuClockControl:
         self.reals: Deque[float] = deque(maxlen=int(VERIFY_S))
         self.draws: Deque[float] = deque(maxlen=int(VERIFY_S))
         self.baseline: Optional[Dict[str, float]] = None
+        self.previous_limit: Optional[int] = None
         self.steps = 0
         self.blocked_until = 0.0
         self.changes = 0
@@ -82,6 +83,9 @@ class GpuClockControl:
             self._note("gpu-clock-restore", reason=why, restored=bool(r.get("restored")))
             self._changed()
         self.baseline = None
+        self.previous_limit = None
+        self.reals.clear()
+        self.draws.clear()
         self.steps = 0
 
     def tick(self, ctx: Dict[str, Any]) -> Dict[str, Any]:
@@ -89,6 +93,9 @@ class GpuClockControl:
         now = self.clock()
         if self.gpu.phase == "restore-pending":
             self.gpu.restore()
+            if self.gpu.phase == "restore-pending":
+                self._to("off")
+                return self._status("restore-pending")
         key = str(ctx.get("app") or "") if ctx.get("game") else None
         if key != self.key:
             self._release("game-changed")
@@ -103,6 +110,10 @@ class GpuClockControl:
             # The point is being measured or tried, or Power Split runs: the player's clock back.
             if self.gpu.owned:
                 self._release("not-steady")
+            self.reals.clear()
+            self.draws.clear()
+            self.baseline = None
+            self.previous_limit = None
             self._to("observe")
             return self._status("waiting")
         sensors = ctx.get("sensors") or {}
@@ -117,7 +128,7 @@ class GpuClockControl:
         # Insurance: real frames clearly under the point lift the clock at once.
         recent = list(self.reals)[-3:]
         if self.gpu.owned and len(recent) == 3 and point and statistics.median(recent) < GUARD_RATIO * point:
-            r = self.gpu.raise_ceiling()
+            r = self._rollback_trial() if self.phase in ("settle", "verify") else self.gpu.raise_ceiling()
             self._note("gpu-clock", reason="real-frames-short", limit_mhz=self.gpu.applied_max, applied=r.get("applied"))
             self._changed()
             self.blocked_until = now + REJECT_S
@@ -146,6 +157,7 @@ class GpuClockControl:
     def _step(self, now: float, sensors: Dict[str, Any]) -> None:
         self.baseline = {"draw": statistics.median(self.draws),
                          "real": statistics.median(self.reals) if self.reals else 0.0}
+        self.previous_limit = self.gpu.applied_max if self.gpu.owned else None
         r = self.gpu.lower_ceiling(sensors.get("gpu_clock_mhz"))
         if not r.get("applied"):
             self._note("gpu-clock-skipped", reason=r.get("reason"))
@@ -158,11 +170,20 @@ class GpuClockControl:
         self._changed()
         self._to("settle")
 
+    def _rollback_trial(self) -> dict:
+        result = self.gpu.rollback_trial(self.previous_limit)
+        if not result.get("applied") and self.gpu.owned:
+            # If exact rollback failed, release the experiment entirely.
+            self.gpu.restore()
+        self.previous_limit = None
+        self.baseline = None
+        return result
+
     def _judge(self, now: float, point: float) -> None:
         assert self.baseline is not None
         if min(len(self.reals), len(self.draws)) < COVERAGE * VERIFY_S:
             # Too few readings to prove anything: the step is not kept on a guess.
-            r = self.gpu.raise_ceiling()
+            r = self._rollback_trial()
             self._note("gpu-clock-rejected", reason="no-data", reals=len(self.reals), draws=len(self.draws),
                        back_to=self.gpu.applied_max, applied=r.get("applied"))
             self._changed()
@@ -177,7 +198,7 @@ class GpuClockControl:
             self._note("gpu-clock-kept", limit_mhz=self.gpu.applied_max, saved_w=round(saved, 2), real=round(real, 1))
             self._to("hold")
             return
-        r = self.gpu.raise_ceiling()
+        r = self._rollback_trial()
         self._note("gpu-clock-rejected", reason="frames" if not held else "no-saving", saved_w=round(saved, 2),
                    real=round(real, 1), back_to=self.gpu.applied_max, applied=r.get("applied"))
         self._changed()

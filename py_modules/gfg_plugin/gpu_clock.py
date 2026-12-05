@@ -145,6 +145,23 @@ class GpuClock:
             return {"applied": False, "reason": "external-change"}
         return self._apply(target, info)
 
+    def rollback_trial(self, previous: int | None) -> dict:
+        """Undo an unaccepted experiment to its exact pre-trial state."""
+        if previous is None:
+            result = self.restore()
+            return {**result, "applied": bool(result.get("restored"))}
+        if self.phase != "owned":
+            return {"applied": False, "reason": "not-owned"}
+        info = self.status()
+        if not info.get("available"):
+            return {"applied": False, "reason": "GPU_CLOCK_UNAVAILABLE"}
+        if info.get("level") != "manual" or info.get("current_limit_mhz") != self.applied_max:
+            self._clear()
+            return {"applied": False, "reason": "external-change"}
+        if not int(info["min_mhz"]) <= previous <= int(info["max_mhz"]):
+            return {"applied": False, "reason": "invalid-previous-limit"}
+        return self._apply(previous, info)
+
     def _apply(self, target: int, info: dict) -> dict:
         if self.phase == "idle":
             self.saved_level = info.get("level") or "auto"

@@ -32,3 +32,8 @@ Pending review, not claimed fixed:
 - Boost is explicitly disarmed on controller loss without restoring over an external owner, and stopped during Steam UI / app transitions / stale status. Partial command failure attempts to restore the prior policy.
 - Stop keeps ownership of its worker and descriptors until the worker actually exits; no new reader is started over a live one. Input timers are reset on disable and when all input devices disappear.
 - Tests cover non-threaded stop, controller loss, partial command failure and malformed sensor values. Actual input device timing remains a hardware check.
+
+## CPU/GPU frequency review
+- Rejected GPU trials restore the exact previous manual limit or original automatic mode, including steps based on observed frequency rather than a fixed 100 MHz delta.
+- Pending restoration prevents new clock experiments; stale draw/FPS history is cleared when eligibility is lost. Malformed SplitMemory pair data cannot interrupt the service.
+- Frequency thresholds and step policy unchanged. Added two fake-session-bus regressions; hardware verification remains required.
