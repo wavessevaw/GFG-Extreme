@@ -104,7 +104,7 @@ int main(int argc, char **argv)
         for (unsigned i = 0; i <= plan.n; ++i) {
             qsort(timings[i], SAMPLES, sizeof(double), compare_ms);
             printf(",\"%s\":{\"median_ms\":%.4f,\"p95_ms\":%.4f,\"p99_ms\":%.4f}", names[i],
-                (timings[i][49] + timings[i][50]) / 2, timings[i][94], timings[i][98]);
+                (timings[i][SAMPLES/2-1] + timings[i][SAMPLES/2]) / 2, timings[i][(95*SAMPLES+99)/100-1], timings[i][(99*SAMPLES+99)/100-1]);
         }
         puts("}");
     }
