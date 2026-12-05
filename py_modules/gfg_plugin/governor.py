@@ -70,8 +70,8 @@ SEVERE_RATIO = 0.85
 SEVERE_STEP_W = 3.0
 FLOOR_BACKOFF_S = 300.0      # a level that failed is not tried again for this long ...
 FLOOR_BACKOFF_MAX_S = 1800.0  # ... doubling on each repeat up to this
-SEARCH_BACKOFF = {"battery": (8.0, 180.0), "autopilot": (10.0, 240.0), "balanced": (15.0, 300.0)}
-
+# Periodic search is separate from the proven initial acquisition / floor policy.
+SEARCH_BACKOFF = {"battery": (8.0, 180.0), "autopilot": (10.0, 240.0), "balanced": (30.0, 300.0)}
 
 def search_backoff(objective: str, repeats: int) -> float:
     base, maximum = SEARCH_BACKOFF.get(objective, (FLOOR_BACKOFF_S, FLOOR_BACKOFF_MAX_S))
@@ -190,7 +190,10 @@ class PowerGovernor:
         self.lowest_ok: Optional[float] = None
         self.held_at_tdp = False                # a window held since the last TDP write
         self.dips = False                       # the last held window dipped under the p5 line
+        self.search_probe = False
         self.probe_bad = 0
+        self.search_at: Dict[int, float] = {}
+        self.search_failures: Dict[int, int] = {}
         self.probe_from: Optional[float] = None  # the level a step down came from (until it holds)
         self.hold = False
         self.window: List[Dict[str, Any]] = []
@@ -271,7 +274,7 @@ class PowerGovernor:
         failures = self.model.floor_failures(key) if self.model else {}
         for point, (tdp, age, n) in failures.items():
             if point.startswith("cap") and point[3:].isdigit():
-                left = search_backoff(objective, n) - age
+                left = min(FLOOR_BACKOFF_MAX_S, FLOOR_BACKOFF_S * 2 ** min(3, max(1, n) - 1)) - age
                 if left > 0:
                     self.floors[int(point[3:])] = (float(tdp), now + left, max(1, n))
         self._note("governor-start", key=key, objective=objective, ceiling_w=self.ceiling)
@@ -311,9 +314,8 @@ class PowerGovernor:
         floor = self._floor(cap)
         target = max(target, floor) if floor else target
         if target < self.ceiling - 0.05 and (self.tdp is None or self.tdp > target + 0.05):
-            previous = self.tdp
-            if self._write(target, why):
-                self.probe_from = previous
+            self.probe_from = self.ceiling
+            self._write(target, why)
 
     def _floor(self, cap: int) -> float:
         """The lowest TDP a probe may try at this point (0 = none)."""
@@ -326,7 +328,7 @@ class PowerGovernor:
         """A step to ``tdp`` did not hold: a floor that expires, longer when it repeats."""
         prev = self.floors.get(cap)
         n = prev[2] + 1 if prev and abs(prev[0] - tdp) < 0.55 else 1
-        backoff = search_backoff(self.objective, n)
+        backoff = min(FLOOR_BACKOFF_MAX_S, FLOOR_BACKOFF_S * 2 ** min(3, n - 1))
         self.floors[cap] = (tdp, self.clock() + backoff, n)
         if self.model:
             self.model.record_floor_failure(self.key, f"cap{cap}", tdp, count=n)
@@ -351,8 +353,6 @@ class PowerGovernor:
         self.tdp = target
         self.held_at_tdp = False
         self.changed_at = self.clock()
-        self.probe_bad = 0
-        self.recent.clear()
         self.window = []
         return True
 
@@ -437,8 +437,11 @@ class PowerGovernor:
                 self._start(key, objective)
             self.window_start = now
         if objective != self.objective and self.owned:
+            if self.search_probe and not self._finish_search(now, False):
+                return self.status()
+            self.search_at.clear()
+            self.search_failures.clear()
             self.objective = objective
-            self.floors.clear()
             self._unlock("objective-changed")
             self.ceiling = self._ceiling_for(objective)
             if self.tdp is not None and self.tdp > self.ceiling + 0.05:
@@ -470,6 +473,8 @@ class PowerGovernor:
         if self._thermal(now, temp):
             return self.status()
         if sample.get("hold_ceiling"):
+            if self.search_probe and not self._finish_search(now, False):
+                return self.status()
             # A user-applied benchmark has already measured the native-FPS
             # point. Do not override that TDP with a redundant full-power
             # probe. The fast FPS guard below still raises power on a real dip.
@@ -483,6 +488,8 @@ class PowerGovernor:
         self.hold = False
         cap = int(sample.get("cap") or 0)
         if sample.get("epoch") != self.epoch or cap != self.cap:
+            if self.search_probe and not self._finish_search(now, False):
+                return self.status()
             first = cap > 0 and cap != self.cap
             self.epoch = sample.get("epoch")
             self.cap = cap
@@ -491,8 +498,6 @@ class PowerGovernor:
             self.healthy_since = None
             self.recent.clear()
             self.fail_streak = 0
-            self.probe_from = None
-            self.probe_bad = 0
             if first and self.stable and cap == self.stable_cap and self.stable_tdp is not None:
                 # Back from a pilot trial to the locked point: straight to its locked level.
                 self._write(self.stable_tdp, "stable-point")
@@ -507,9 +512,13 @@ class PowerGovernor:
             return self.status()
         real = sample.get("real")
         self.recent.append(None if real is None else float(real))
-        if self._search_guard(now, sample):
-            return self.status()
-        if self._fast_guard(now, sample):
+        if self.search_probe:
+            if self._search_guard(now, sample):
+                return self.status()
+            if now - self.changed_at >= 2 * WINDOW_S:
+                self._finish_search(now, False)
+                return self.status()
+        elif self._fast_guard(now, sample):
             return self.status()
         if self._probing(sample):
             # Its A/B windows need a fixed TDP; our own verdict starts over once it is done.
@@ -539,11 +548,6 @@ class PowerGovernor:
         """True while the level is locked (no step down this window)."""
         lighter = isinstance(draw, (int, float)) and self.tdp is not None and self.tdp - draw >= DRAW_JUMP_W
         if self.stable:
-            f = self.floors.get(self.cap)
-            low = self._limits()["low"] or MIN_TDP_W
-            if self.objective in SEARCH_BACKOFF and self.tdp is not None and self.tdp > low + 0.45 and (not f or self.clock() >= f[1]):
-                self._unlock("periodic-power-search")
-                return False
             self.lighter_windows = self.lighter_windows + 1 if lighter else 0
             if self.lighter_windows < LIGHTER_WINDOWS:
                 return True
@@ -551,9 +555,9 @@ class PowerGovernor:
             return False
         f = self.floors.get(self.cap)
         low = self._limits()["low"] or MIN_TDP_W
-        below = (f is not None and self.clock() < f[1] and self.tdp is not None and f[0] >= self.tdp - STABLE_FLOOR_W) or (
+        below = (f is not None and self.tdp is not None and f[0] >= self.tdp - STABLE_FLOOR_W) or (
             self.tdp is not None and self.tdp <= low + 0.05)
-        if self.same_windows >= (1 if self.objective in SEARCH_BACKOFF and f is not None else STABLE_WINDOWS) and below and not lighter:
+        if self.same_windows >= STABLE_WINDOWS and below and not lighter:
             self.stable = True
             self.stable_cap, self.stable_tdp = self.cap, self.tdp
             self.lighter_windows = 0
@@ -620,37 +624,79 @@ class PowerGovernor:
         """Power Split or the GPU clock ceiling is trying a step: the TDP stays where it is."""
         return bool(sample.get("experiment") or sample.get("probe_active"))
 
+    def _finish_search(self, now: float, success: bool) -> bool:
+        if not self.search_probe or self.probe_from is None:
+            return True
+        if not success:
+            target = min(self.probe_from, self._top())
+            if self.tdp is not None and abs(target - self.tdp) >= 0.05:
+                if not self._write(target, "search-rollback"):
+                    return False
+            n = self.search_failures.get(self.cap, 0) + 1
+            self.search_failures[self.cap] = n
+            self.search_at[self.cap] = now + search_backoff(self.objective, n)
+            self.fast_at = now
+            self.healthy_since = None
+            self.recent.clear()
+            self.window, self.window_start = [], now
+            self._note("governor-search-rejected", cap=self.cap, retry_s=search_backoff(self.objective, n))
+        else:
+            self.search_failures.pop(self.cap, None)
+            self.search_at[self.cap] = now + search_backoff(self.objective, 1)
+            self.floors.pop(self.cap, None)
+            if self.model and self.key:
+                self.model.record_floor_failure(self.key, f"cap{self.cap}", None)
+            self._unlock("search-accepted")
+            self._note("governor-search-accepted", cap=self.cap, tdp_w=self.tdp)
+        self.search_probe = False
+        self.probe_from = None
+        self.probe_bad = 0
+        return True
+
     def _search_guard(self, now: float, sample: Dict[str, Any]) -> bool:
-        """Rollback only our own power experiment; ordinary dips use the existing guard."""
-        if (self.objective not in SEARCH_BACKOFF or self.probe_from is None
-                or self.tdp is None or self.cap <= 0 or self._probing(sample)):
-            self.probe_bad = 0
+        """Fast rollback only for a periodic experiment, never normal acquisition."""
+        if not self.search_probe or self.probe_from is None:
             return False
+        if self._probing(sample):
+            self._finish_search(now, False)
+            return True
         real, pace = sample.get("real"), sample.get("pace")
-        valid_real = isinstance(real, (int, float)) and math.isfinite(real)
-        valid_pace = isinstance(pace, (int, float)) and math.isfinite(pace)
-        bad = ((valid_real and real < SHORT_RATIO.get(self.objective, FAST_SHORT_RATIO) * self.cap)
-               or (valid_pace and pace < PACE_RATIO.get(self.objective, PACE_MIN))
+        vr = isinstance(real, (int, float)) and math.isfinite(real)
+        vp = isinstance(pace, (int, float)) and math.isfinite(pace)
+        bad = ((vr and real < SHORT_RATIO.get(self.objective, FAST_SHORT_RATIO) * self.cap)
+               or (vp and pace < PACE_RATIO.get(self.objective, PACE_MIN))
                or (sample.get("over_budget") or 0) >= 1
                or (sample.get("ring_miss") or 0) > 0)
         self.probe_bad = self.probe_bad + 1 if bad else 0
-        # The service supplies one-second samples. Two consecutive bad samples
-        # reject a trial; a single severe native/pace collapse rejects immediately.
-        severe = ((valid_real and real < SEVERE_RATIO * self.cap)
-                  or (valid_pace and pace < SEVERE_RATIO))
-        if not severe and self.probe_bad < 2:
-            return False
-        failed, target = self.tdp, self.probe_from
-        if not self._write(target, "search-rollback"):
-            return False
-        self._failed(self.cap, failed)
-        self.probe_from = None
-        self.fast = False
-        self.fast_at = now
-        self.healthy_since = None
-        self.window_start = now
-        self._unlock("search-rollback")
-        return True
+        severe = ((vr and real < SEVERE_RATIO * self.cap) or (vp and pace < SEVERE_RATIO))
+        if severe or self.probe_bad >= 2:
+            self._finish_search(now, False)
+            return True
+        return False
+
+    def _maybe_search(self, now: float, draw: Any) -> None:
+        """One watt below a known good point. Never relax the original guards."""
+        if self.objective not in SEARCH_BACKOFF or self.tdp is None or self.probe_from is not None:
+            return
+        if self.cap <= 0 or self.warm or self.thermal_ceiling is not None:
+            return
+        low = self._limits()["low"] or MIN_TDP_W
+        if self.tdp - STEP_DOWN_W < low - .05:
+            return
+        # Balance keeps its original extra watt unless measured draw provides headroom.
+        if self.objective == "balanced" and (not isinstance(draw, (int, float))
+                or self.tdp - draw < DRAW_MARGIN_W):
+            return
+        due = self.search_at.setdefault(self.cap, now + search_backoff(self.objective, 1))
+        if now < due:
+            return
+        previous = self.tdp
+        if self._write(previous - STEP_DOWN_W, "adaptive-search"):
+            self.search_probe = True
+            self.probe_from = previous
+            self.probe_bad = 0
+            self.recent.clear()
+            self.window_start = now
 
     def _fast_guard(self, now: float, sample: Dict[str, Any]) -> bool:
         """Up fast: the last 3 s short of the cap at a binding limit get watts back at once."""
@@ -692,6 +738,14 @@ class PowerGovernor:
 
     def _decide(self, now: float, verdict: Dict[str, Any], temp: Optional[float], experiment: bool = False) -> None:
         assert self.tdp is not None and self.ceiling is not None
+        if self.search_probe:
+            if verdict["ok"] is None:
+                return
+            accepted = (verdict["ok"] is True and verdict.get("real", 0) >= DOWN_RATIO * self.cap
+                        and verdict.get("p5", 0) >= P5_RATIO.get(self.objective, 0.90) * self.cap
+                        and (temp is None or temp < HOT_C))
+            self._finish_search(now, accepted)
+            return
         if temp is not None and temp >= HOT_C:
             # Too hot: the ceiling comes down a watt per window until it cools.
             self.thermal_ceiling = max(self._limits()["low"] or MIN_TDP_W, (self.thermal_ceiling or self.tdp) - 1.0)
@@ -736,10 +790,8 @@ class PowerGovernor:
         if self.probe_from is not None:
             self.probe_from = None
             prev = self.floors.get(self.cap)
-            if prev and self.tdp <= prev[0]:
-                self.floors.pop(self.cap, None)
-                if self.model:
-                    self.model.record_floor_failure(self.key, f"cap{self.cap}", None)  # lighter now
+            if prev and self.tdp <= prev[0] and self.model:
+                self.model.record_floor_failure(self.key, f"cap{self.cap}", None)  # lighter now
         self.last_good[self.cap] = min(self.last_good.get(self.cap, self.tdp), self.tdp)
         self.lowest_ok = self.tdp if self.lowest_ok is None else min(self.lowest_ok, self.tdp)
         self.held_at_tdp = True
@@ -758,11 +810,12 @@ class PowerGovernor:
             return
         draw = verdict.get("draw")
         if self._stable_check(draw):
+            self._maybe_search(now, draw)
             return
         floor = self._floor(self.cap) or self._limits()["low"] or MIN_TDP_W
-        step = STEP_DOWN_W if self.objective in SEARCH_BACKOFF else (FAST_STEP_W if self.fast or self.objective in BOLD else STEP_DOWN_W)
+        step = FAST_STEP_W if self.fast or self.objective in BOLD else STEP_DOWN_W
         target = self.tdp - step
-        if isinstance(draw, (int, float)) and self.tdp - draw >= DRAW_JUMP_W and (self.objective not in SEARCH_BACKOFF or self.fast):
+        if isinstance(draw, (int, float)) and self.tdp - draw >= DRAW_JUMP_W:
             # The game uses clearly less than the limit: the limit goes to what it draws.
             target = min(target, draw + DRAW_MARGIN_W)
         target = max(target, floor)
@@ -825,7 +878,7 @@ class PowerGovernor:
             "floor_fail_w": self.floor_fail.get(self.cap),
             "probing": self.probe_from is not None,
             "dips": self.dips,
-            "stable": self.stable,
+            "stable": self.stable and not self.search_probe,
             "hold": self.hold,
             "at_ceiling": self.at_ceiling(),
             "settled": self.settled(),
