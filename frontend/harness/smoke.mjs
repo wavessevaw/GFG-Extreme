@@ -64,6 +64,21 @@ async function selected(key, value) {
 const thermal = await page.locator(".mini .mg").nth(1).getAttribute("stroke");
 await keys.blade.tap(); await selected("blade", true);
 if (!(await keys.blade.innerText()).includes("WAIT")) errors.push("Saved selection incorrectly reported as running");
+await page.evaluate(()=>Object.assign(window.__state.live.engine,{blade_enabled:true,blade_applied:false,blade_active:false,blade_path_reason:"waiting_dispatch"}));
+await page.waitForTimeout(1200);
+if (!(await keys.blade.innerText()).includes("WAIT")) errors.push("Unacknowledged Blade reported as active");
+await page.evaluate(()=>Object.assign(window.__state.live.engine,{blade_applied:true,blade_active:true,blade_path_reason:"active",blade_frames:1}));
+await page.waitForFunction(()=>document.querySelector(".core-key.blade")?.innerText.includes("LIVE"));
+await keys.blade.tap(); await selected("blade",false);
+await page.evaluate(()=>Object.assign(window.__state.live.engine,{blade_enabled:false,blade_applied:false,blade_active:false,blade_path_reason:"off"}));
+await keys.blade.tap(); await selected("blade",true);
+await page.evaluate(()=>Object.assign(window.__state.live.engine,{blade_enabled:true,blade_applied:true,blade_active:false,blade_path_reason:"unsupported_geometry"}));
+await page.waitForFunction(()=>document.querySelector(".core-key.blade")?.innerText.includes("SOURCE"));
+await page.evaluate(()=>Object.assign(window.__state.live.engine,{blade_path_reason:"allocation_failed"}));
+await page.waitForFunction(()=>document.querySelector(".core-key.blade")?.innerText.includes("ERROR"));
+await page.evaluate(()=>Object.assign(window.__state.live.engine,{blade_path_reason:"active",blade_active:true,blade_frames:2}));
+await page.waitForFunction(()=>document.querySelector(".core-key.blade")?.innerText.includes("LIVE"));
+
 await keys.focus.focus(); await page.keyboard.press("Enter"); await selected("focus",true);
 await keys.focus.tap(); await selected("focus",false);
 await page.evaluate(() => {
