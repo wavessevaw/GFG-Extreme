@@ -461,6 +461,8 @@ class PowerGovernor:
             elif self.cap > 0:
                 self._first_level(self.cap)
         if self.external_at is None and self.owned and self._verified().get("external_change"):
+            if self.search_probe:
+                self._cancel_search(now, "external-change")
             self.owned = False
             self.external_at = now
         if self.external_at is not None and not self.paused:
@@ -470,6 +472,8 @@ class PowerGovernor:
             return self.status()
 
         temp = sample.get("temp_c")
+        if self.search_probe and temp is not None and temp >= HOT_C:
+            self._cancel_search(now, "thermal")
         if self._thermal(now, temp):
             return self.status()
         if sample.get("hold_ceiling"):
@@ -624,6 +628,17 @@ class PowerGovernor:
         """Power Split or the GPU clock ceiling is trying a step: the TDP stays where it is."""
         return bool(sample.get("experiment") or sample.get("probe_active"))
 
+    def _cancel_search(self, now: float, reason: str) -> None:
+        """Thermal and ownership safety take precedence; never restore over either."""
+        self.search_at[self.cap] = now + search_backoff(self.objective, 1)
+        self.search_probe = False
+        self.probe_from = None
+        self.probe_bad = 0
+        self.window, self.window_start = [], now
+        self.recent.clear()
+        self._unlock(reason)
+        self._note("governor-search-cancelled", reason=reason, cap=self.cap)
+
     def _finish_search(self, now: float, success: bool) -> bool:
         if not self.search_probe or self.probe_from is None:
             return True
@@ -646,7 +661,15 @@ class PowerGovernor:
             self.floors.pop(self.cap, None)
             if self.model and self.key:
                 self.model.record_floor_failure(self.key, f"cap{self.cap}", None)
-            self._unlock("search-accepted")
+            self.stable = True
+            self.stable_cap, self.stable_tdp = self.cap, self.tdp
+            self.last_good[self.cap] = min(self.last_good.get(self.cap, self.tdp), self.tdp)
+            self.lowest_ok = self.tdp if self.lowest_ok is None else min(self.lowest_ok, self.tdp)
+            self.held_at_tdp = True
+            self.healthy_since = now
+            self.learned = False
+            if self.model and self.key:
+                self.model.record(f"{self.key}|stable", str(self.cap), self.tdp)
             self._note("governor-search-accepted", cap=self.cap, tdp_w=self.tdp)
         self.search_probe = False
         self.probe_from = None
@@ -676,7 +699,7 @@ class PowerGovernor:
 
     def _maybe_search(self, now: float, draw: Any) -> None:
         """One watt below a known good point. Never relax the original guards."""
-        if self.objective not in SEARCH_BACKOFF or self.tdp is None or self.probe_from is not None:
+        if not self.stable or self.objective not in SEARCH_BACKOFF or self.tdp is None or self.probe_from is not None:
             return
         if self.cap <= 0 or self.warm or self.thermal_ceiling is not None:
             return
