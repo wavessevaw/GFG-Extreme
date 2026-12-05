@@ -1,0 +1,51 @@
+"""Regression tests for telemetry boundaries and damaged on-disk state."""
+import json
+import tempfile
+import unittest
+from pathlib import Path
+import helpers
+from gfg_plugin.kedavra.hud import Rates
+from gfg_plugin.game_book import GameBook
+from gfg_plugin.settings import normalize, profile_key
+
+def status(t, app=42, menu=False, count=0):
+    return dict(time_ns=t, app_id=app, steam_ui=menu, refresh_ns=11111111,
+                state="active", flips=count*3, sources=count, real=count, gen=count*2, repeat=0)
+
+class DeepReviewTest(unittest.TestCase):
+    def test_rates_do_not_mix_apps_or_steam_ui(self):
+        r = Rates()
+        self.assertIsNone(r.update(status(1e9, count=30)))
+        self.assertEqual(r.update(status(2e9, count=60))["sources"], 30)
+        self.assertIsNone(r.update(status(3e9, app=43, count=120)))
+        self.assertEqual(r.update(status(4e9, app=43, count=150))["sources"], 30)
+        self.assertIsNone(r.update(status(5e9, app=43, menu=True, count=240)))
+        self.assertIsNone(r.update(status(6e9, app=43, count=270)))
+        self.assertEqual(r.update(status(7e9, app=43, count=300))["sources"], 30)
+
+    def test_fast_polling_accumulates_a_valid_interval(self):
+        r = Rates()
+        r.update(status(1e9, count=30))
+        self.assertIsNone(r.update(status(1.1e9, count=33)))
+        self.assertIsNone(r.update(status(1.1e9, count=33)))
+        self.assertEqual(r.update(status(1.3e9, count=39))["sources"], 30)
+
+    def test_damaged_game_book_is_safe_and_preserves_valid_samples(self):
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d)/"games.json"
+            p.write_text(json.dumps({"games": {"app:42|90|hand": {
+                "sessions": [None, "bad", {"real": 30}, {"real": 10**400}],
+                "point": "invalid", "updated": "invalid"},
+                "app:43|90|hand": {"sessions": None}}}))
+            book = GameBook(p)
+            a = book.profile(42,90,False)
+            self.assertIsNone(a["point"])
+            self.assertEqual(a["median_real"],30)
+            self.assertEqual(book.profile(43,90,False)["sessions"],0)
+            book.note_point(42,90,False,30,10,45)
+            self.assertEqual(book.profile(42,90,False)["point"],30)
+
+    def test_nonfinite_settings_do_not_stop_startup(self):
+        self.assertIsNone(profile_key(float("inf")))
+        cfg = normalize({"profiles":{"default":{"base_fps":float("inf")}}})
+        self.assertEqual(cfg["profiles"]["default"]["base_fps"],45)

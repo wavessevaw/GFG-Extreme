@@ -39,7 +39,12 @@ def load_list(path: Path = LIST_PATH) -> Dict[str, Dict[str, str]]:
 
 
 def _num(v: Any) -> Optional[float]:
-    return float(v) if isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v) else None
+    if not isinstance(v, (int, float)) or isinstance(v, bool):
+        return None
+    try:
+        return float(v) if math.isfinite(v) else None
+    except OverflowError:
+        return None
 
 
 class GameBook:
@@ -54,9 +59,22 @@ class GameBook:
             try:
                 raw = json.loads(self.path.read_text(encoding="utf-8"))
                 if isinstance(raw, dict) and isinstance(raw.get("games"), dict):
-                    self.entries = {k: v for k, v in raw["games"].items() if isinstance(v, dict)}
-            except (OSError, ValueError):
+                    self.entries = {k: self._sanitize(v) for k, v in raw["games"].items() if isinstance(v, dict)}
+            except (OSError, ValueError, UnicodeError):
                 pass  # a damaged book never stops a game; it is rebuilt by playing
+
+    @staticmethod
+    def _sanitize(entry: Dict[str, Any]) -> Dict[str, Any]:
+        out = {}
+        if entry.get("class") in CLASSES:
+            out["class"] = entry["class"]
+        for key in ("point", "point_tdp", "updated"):
+            value = _num(entry.get(key))
+            if value is not None and value >= 0:
+                out[key] = value
+        sessions = entry.get("sessions")
+        out["sessions"] = [dict(s) for s in sessions if isinstance(s, dict)][-KEEP_SESSIONS:] if isinstance(sessions, list) else []
+        return out
 
     @staticmethod
     def key(app: int, refresh: int, dock: bool) -> str:

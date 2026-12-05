@@ -48,7 +48,7 @@ def defaults() -> Dict[str, Any]:
 def profile_key(app_id: Any) -> Optional[str]:
     try:
         app = int(app_id)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return None
     return f"app:{app}" if app > 0 and app != 769 else None
 
@@ -56,7 +56,7 @@ def profile_key(app_id: Any) -> Optional[str]:
 def _int_in(value: Any, low: int, high: int, default: int) -> int:
     try:
         v = int(value)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return default
     return min(high, max(low, v))
 
