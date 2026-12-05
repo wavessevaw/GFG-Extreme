@@ -63,7 +63,12 @@ jobs:
               mkdir -p "$d/frames" "$d/hard" "$d/hdr" "$d/sequence"
               args=()
               if [ "$case" = lowbase ]; then args+=(--lowbase); fi
-              KFG_HARD_OUT="$d/hard" KFG_DETAIL_SEQUENCE_OUT="$d/sequence" KFG_HDR_DUMP="$d/hdr" /tmp/kfg_ab --spv "$mode-spv" --size 1280x800 --out "$d/frames" --json "evidence/$mode-$case.json" "${args[@]}" | tee "evidence/$mode-$case.log"
+              KFG_HDR_DUMP="$d/hdr" /tmp/kfg_ab --spv "$mode-spv" --size 1280x800 --out "$d/frames" --json "evidence/$mode-$case.json" "${args[@]}" | tee "evidence/$mode-$case.log"
+              if [ "$case" = normal ]; then
+                for scene in h_lines_slow h_turn64 h_parallax; do
+                  KFG_HARD_FIELD=1 KFG_HARD_OUT="$d/hard" KFG_DETAIL_SEQUENCE_OUT="$d/sequence" /tmp/kfg_ab --spv "$mode-spv" --size 1280x800 --hard --scene "$scene" --json "evidence/$mode-$scene.json" | tee "evidence/$mode-$scene.log"
+                done
+              fi
             done
           done
       - name: Require byte-identical SDR HDR and motion fields
@@ -77,7 +82,9 @@ jobs:
               a,b=(files(Path(f"{m}-{case}")) for m in ("ref","opt"))
               assert a and b and a.keys()==b.keys(), (case,len(a),len(b))
               assert any("/" in k and k.startswith("hdr/") for k in a)
-              assert any(k.startswith("hard/") for k in a)
+              if case=="normal":
+                  assert any(k.startswith("hard/") and k.endswith(".f32") for k in a)
+                  assert any(k.startswith("sequence/") for k in a)
               changes=[k for k in a if a[k]!=b[k]]
               print(case,len(a),"files,",len(changes),"changed",flush=True)
               assert not changes, changes[:30]
