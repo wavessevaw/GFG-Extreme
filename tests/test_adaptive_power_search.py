@@ -256,3 +256,39 @@ class AdaptivePowerSearchTest(unittest.TestCase):
         self.assertFalse(g.search_probe)
         self.assertLessEqual(power.tdp, 9.0)
         self.assertLessEqual(g.thermal_ceiling, 9.0)
+
+    def test_partial_search_write_forces_recovery_before_learning(self):
+        g = self.g
+        g.search_probe = False
+        g.probe_from = None
+        g.stable = True
+        g.owned = True
+        g._limits = Mock(return_value={"low": 4.0})
+        g._act = Mock(return_value={"owned": True})
+        g.search_at[30] = self.clock()
+        g._write.side_effect = [False, False, True]
+        g._maybe_search(self.clock(), 9.0, self.good)
+        self.assertTrue(g.search_restore_pending)
+        self.assertTrue(g.search_probe)
+        self.assertEqual(g.probe_from, 9.0)
+        g._search_guard(self.clock(), {"real": 30, "pace": 1.0})
+        self.assertFalse(g.search_probe)
+        self.assertFalse(g.search_restore_pending)
+        g._write.assert_called_with(9.0, "search-rollback", force=True)
+
+    def test_boost_retries_pending_acquisition_recovery(self):
+        g = self.g
+        g.owned = True
+        g.search_probe = False
+        g.acquisition_restore = (10.0, "step-dipped", 30, 9.0)
+        g.interrupt_search(self.clock(), 60)
+        self.assertIsNone(g.acquisition_restore)
+        self.assertIsNone(g.probe_from)
+        g._write.assert_called_once_with(10.0, "step-dipped", force=True)
+
+    def test_boost_does_not_suspend_player_limit_restore(self):
+        g = self.g
+        g.restore_pending = True
+        g.stop = Mock()
+        g.interrupt_search(self.clock(), 60)
+        g.stop.assert_called_once_with("retry-restore")
