@@ -40,13 +40,13 @@ class SettingsTest(unittest.TestCase):
             p = Path(d)/"settings.json"
             p.write_text(json.dumps({"profiles":{"default":{"objective":"battery"},"app:42":{"objective":"quality"}},"engine":{"above_x3":True}}))
             s=settings.Settings(p)
-            self.assertEqual(s.data,{"mode":"battery"})
+            self.assertEqual(s.data,{"mode":"battery","hud":True})
             s.set_mode("quality")
-            self.assertEqual(settings.Settings(p).data,{"mode":"quality"})
+            self.assertEqual(settings.Settings(p).data,{"mode":"quality","hud":True})
             with self.assertRaises(ValueError): s.set_mode("custom")
-            self.assertEqual(s.data,{"mode":"quality"})
+            self.assertEqual(s.data,{"mode":"quality","hud":True})
             s.set_mode("off")
-            self.assertEqual(settings.Settings(p).data,{"mode":"off"})
+            self.assertEqual(settings.Settings(p).data,{"mode":"off","hud":True})
 
 
 class PolicyTest(unittest.TestCase):

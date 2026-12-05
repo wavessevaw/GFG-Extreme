@@ -7,7 +7,7 @@ from sandbox.vdeck import VGame
 
 class LiteTests(unittest.TestCase):
     def test_removed_settings_and_convars(self):
-        self.assertEqual(normalize({"power":{"enabled":True,"split":True},"engine":{"boost":True,"super_resolution":True},"profiles":{"default":{"filters":{"focus":True}}}}),{"mode":"autopilot"})
+        self.assertEqual(normalize({"power":{"enabled":True,"split":True},"engine":{"boost":True,"super_resolution":True},"profiles":{"default":{"filters":{"focus":True}}}}),{"mode":"autopilot","hud":True})
         self.assertEqual(set(MODES),{"quality","balanced","battery","autopilot"})
         self.assertEqual(set(Control.VARS),{"kfg_multiplier","kfg_base_fps","kfg_auto_floor","kfg_policy"})
 
