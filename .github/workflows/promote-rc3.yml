@@ -1,0 +1,29 @@
+name: Promote RC.3 to official release
+on:
+  push:
+    branches: [publish/4.1.0-rc.3]
+    paths: ['.github/workflows/promote-rc3.yml']
+permissions:
+  contents: write
+jobs:
+  promote:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: v4.1.0-rc.3
+    steps:
+      - name: Promote existing release without modifying assets or notes
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" > before.json
+          jq -e '.id == 470070146 and .draft == false and (.assets | any(.name == "GFG-Extreme-v4_1_0-rc_3.zip" and .digest == "sha256:7cefd89664b607f4c6d8a55a931b68b5ab70fe5170c4c9fb9cfc72e85520861b"))' before.json
+          gh api --method PATCH "repos/$GITHUB_REPOSITORY/releases/470070146" -F prerelease=false -f make_latest=true > after.json
+          jq -e '.prerelease == false and .draft == false' after.json
+          jq -S '{id,tag_name,name,body,assets}' before.json > before-check.json
+          jq -S '{id,tag_name,name,body,assets}' after.json > after-check.json
+          # Asset download counters can change during promotion.
+          jq -S 'del(.assets[].download_count)' before-check.json > before-stable.json
+          jq -S 'del(.assets[].download_count)' after-check.json > after-stable.json
+          cmp before-stable.json after-stable.json
+          gh api "repos/$GITHUB_REPOSITORY/releases/latest" | jq -e --arg tag "$TAG" '.tag_name == $tag and .prerelease == false'
