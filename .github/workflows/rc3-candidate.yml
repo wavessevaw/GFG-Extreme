@@ -1,0 +1,99 @@
+name: 4.1.0 RC.3 Governor candidate
+on:
+  push:
+    branches: [test/4.1.0-rc.3]
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: rc3-candidate-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  controls:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p evidence
+          python3 -m unittest discover -s tests -p 'test_*.py'
+          python3 -m sandbox.run --report evidence/sandbox.md
+          npm ci
+          npm run build
+          git diff --exit-code -- dist/index.js
+          npx playwright-core install --with-deps chromium
+          node frontend/harness/smoke.mjs evidence | tee evidence/ui.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: RC3-control-QA
+          path: evidence/
+  decky:
+    runs-on: ubuntu-24.04
+    needs: controls
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: GFG-Extreme-4.1.0-rc.2-Decky
+          run-id: 47463653524
+          github-token: ${{ github.token }}
+          path: rc2
+      - name: Verify pinned runtime and package RC.3
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y libvulkan-dev mesa-vulkan-drivers libegl1 libgles2 libgbm1 libpulse0 libpipewire-0.3-0
+          (cd rc2 && sha256sum -c SHA256SUMS.txt)
+          unzip -q rc2/*.zip -d previous
+          cp -a previous/GFG-Extreme/runtime runtime
+          cp -a previous/GFG-Extreme/bench bench
+          test "$(cat runtime/VERSION)" = kedavra-4.1.0-rc.2
+          version=$(python3 -c 'import json; print(json.load(open("package.json"))["version"])')
+          test "$version" = 4.1.0-rc.3
+          printf 'kedavra-%s\n' "$version" > runtime/VERSION
+          for directory in out verify; do
+            bash scripts/build_release.sh "$version" "$PWD/runtime" "$PWD/$directory" "$PWD/bench"
+          done
+          cmp out/*.zip verify/*.zip
+          (cd out && sha256sum -c SHA256SUMS.txt)
+          mkdir -p evidence
+          python3 tools/audit41/validate_zip.py out/*.zip rc2/*.zip | tee evidence/upgrade-rc2.json
+          python3 - <<'PY'
+          import hashlib, json, zipfile
+          from pathlib import Path
+          with zipfile.ZipFile(next(Path("rc2").glob("*.zip"))) as old, zipfile.ZipFile(next(Path("out").glob("*.zip"))) as new:
+              prefix = "GFG-Extreme/"
+              def payload(z):
+                  return {n: hashlib.sha256(z.read(n)).hexdigest() for n in z.namelist()
+                          if not n.endswith("/") and n.startswith((prefix+"runtime/", prefix+"bench/"))
+                          and n != prefix+"runtime/VERSION"}
+              assert payload(old) == payload(new), "Runtime or benchmark bytes changed"
+              Path("evidence/runtime-identity.json").write_text(json.dumps(payload(new), indent=2))
+          PY
+      - name: Verify packaged Vulkan tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          unzip -q out/*.zip 'GFG-Extreme/bench/*' -d shipping
+          b="$PWD/shipping/GFG-Extreme/bench"
+          chmod +x "$b"/kfg_*test
+          export VK_ICD_FILENAMES
+          VK_ICD_FILENAMES=$(find /usr/share/vulkan/icd.d -name '*lvp*.json' -print -quit)
+          test -f "$VK_ICD_FILENAMES"
+          "$b/kfg_vktest" --spv "$b" | tee evidence/vulkan.txt
+          "$b/kfg_stacktest" "$b" --benchmark | tee evidence/stack.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: RC3-package-QA
+          path: evidence/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: GFG-Extreme-4.1.0-rc.3-Decky
+          path: out/
