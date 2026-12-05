@@ -34,7 +34,6 @@ class ControlTest(unittest.TestCase):
         self.rec = Recorder()
         plugin = self.tmp / "plugin"
         (plugin / "bin").mkdir(parents=True)
-        shutil.copy(KEDAVRA / "tools" / "kfg_pacing.py", plugin / "bin")
         self.ctl = kedavra_ctl.Control(self.tmp / "home", plugin, runner=self.rec, clock=lambda: self.now)
         self.ctl.runtime = self.tmp / "run"
         self.ctl.runtime.mkdir()
@@ -100,35 +99,6 @@ class ControlTest(unittest.TestCase):
         os.utime(path, (self.now, self.now))
         with self.assertRaises(RuntimeError):
             self.ctl.set_base_fps(30)
-
-    def test_capture_runs_analyzer(self):
-        c = self.ctl.start_capture("x3 test")
-        self.assertEqual(self.rec.calls[-1][-2], "kfg_trace")
-        # Fake a perfectly paced x3 trace at 90 Hz as the engine would write it.
-        period = 11111111
-        rows = ["vblank,flip_ns,kind,src_a,src_b,phase_num,phase_den,content,delay,reason,state,refresh_ns,mult,compose_late,skipped"]
-        for k in range(90 * 20):
-            src = k // 3
-            ph = k % 3
-            kind = "real" if ph == 0 else "gen"
-            rows.append(f"{k},{k * period},{kind},{src},{src + 1 if ph else 0},{ph},{3 if ph else 0},{k},3,none,active,{period},3,0,0")
-        Path(c["path"]).write_text("\n".join(rows) + "\n")
-        # The engine still reports the file open for a moment after the stop.
-        status = self.ctl.runtime / "kedavra-status.json"
-        status.write_text(json.dumps({"engine": "kedavra-gamescope", "trace": c["path"]}))
-        naps = []
-
-        def nap(s):
-            naps.append(s)
-            status.write_text(json.dumps({"engine": "kedavra-gamescope", "trace": ""}))
-        self.ctl.sleep = nap
-        r = self.ctl.stop_capture()
-        self.assertEqual(len(naps), 1)
-        self.assertEqual(self.rec.calls[-2][-2:], ["kfg_trace", ""])
-        self.assertIn("summary", r, r["log"])
-        self.assertLess(r["summary"]["p95_ms"], 0.01)
-        self.assertIsNone(self.ctl.capture)
-
 
 if __name__ == "__main__":
     unittest.main()

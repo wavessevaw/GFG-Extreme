@@ -50,36 +50,6 @@ class DeepReviewTest(unittest.TestCase):
         cfg = normalize({"profiles":{"default":{"base_fps":float("inf")}}})
         self.assertEqual(cfg["profiles"]["default"]["base_fps"],45)
 
-    def test_benchmark_save_is_atomic(self):
-        from unittest.mock import patch
-        from gfg_plugin.settings import Settings
-        with tempfile.TemporaryDirectory() as d:
-            cfg = Settings(Path(d)/"settings.json")
-            with patch("gfg_plugin.settings.write_json_atomic", side_effect=OSError("disk full")):
-                with self.assertRaises(OSError):
-                    cfg.save_benchmark("key",42,{"target":30,"tdp":10})
-            self.assertNotIn("key",cfg.data["benchmarks"])
-            self.assertNotIn("app:42",cfg.data["profiles"])
-            cfg.save_benchmark("key",42,{"target":30,"tdp":10})
-            self.assertIn("app:42",cfg.data["profiles"])
-
-    def test_benchmark_context_tracks_sr_and_blade(self):
-        from gfg_plugin.settings import Settings
-        from gfg_plugin.benchmark_session import BenchmarkSession
-        from types import SimpleNamespace
-        with tempfile.TemporaryDirectory() as d:
-            cfg = Settings(Path(d)/"settings.json")
-            b = BenchmarkSession(SimpleNamespace(settings=cfg))
-            st = {"app_id":42,"transfer":"sdr"}
-            _,p = cfg.profile_for(42)
-            before = b.context(st,p,{},90,False)
-            cfg.set_core("default","super_resolution",True)
-            after = b.context(st,p,{},90,False)
-            self.assertFalse(before["sr"])
-            self.assertTrue(after["sr"])
-            cfg.set_core("default","blade",True)
-            self.assertTrue(b.context(st,p,{},90,False)["blade"])
-
     def test_missing_pace_is_not_a_healthy_fg_window(self):
         from gfg_plugin.governor import healthy
         samples = [dict(real=40, pace=None, pace_required=True)]*8

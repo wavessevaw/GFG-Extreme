@@ -20,7 +20,6 @@ import os
 import shutil
 import subprocess
 import time
-import zipfile
 from pathlib import Path
 
 
@@ -249,7 +248,9 @@ class Installer:
             raise RuntimeError("the plugin zip has no runtime/bin/gamescope")
         if not self.target.exists():
             raise RuntimeError(f"{self.target} not found: is this SteamOS Gaming Mode?")
-        if self.previous_profile.exists() or self.previous_limits.exists():
+        if (self.previous_profile.exists() or self.previous_limits.exists()
+                or (self.installed_version() not in (None, self.bundled_version())
+                    and self._mounted())):
             raise RuntimeError("Remove the Pro engine from Setup and reboot before installing Lite")
         self.var.mkdir(parents=True, exist_ok=True)
         tmp = self.var / "runtime.new"
@@ -410,60 +411,4 @@ class Installer:
         add("status", age is not None and age < 3, "Engine status is fresh" if age is not None and age < 3
             else ("Engine status is %.0f s old" % age if age is not None else "No engine status file"))
         return {"checks": checks, "ok": all(c["ok"] for c in checks if c["key"] in ("libs", "mounted", "running", "status"))}
-
-    def report(self, out_dir, dest_dir=None, name="GFG-Extreme-report", extra=()):
-        """Diagnostics text in out_dir, plus one zip for sending on the Desktop (dest_dir):
-        the diagnostics, the latest pacing traces with their analyses and the benchmark."""
-        d = self.diagnose()
-        out_dir = Path(out_dir)
-        out_dir.mkdir(parents=True, exist_ok=True)
-        stamp = time.strftime("%Y%m%d-%H%M%S", time.gmtime())
-        path = out_dir / f"diagnostics-{stamp}.txt"
-        lines = [("OK  " if c["ok"] else "FAIL ") + c["text"] + (("\n     " + c["detail"].replace("\n", "\n     ")) if c["detail"] else "")
-                 for c in d["checks"]]
-        # A Gaming Mode restart is a Gamescope (or Steam) crash: its core dump record has the
-        # stack, and the kernel log tells a GPU reset from a crash in the compositor.
-        for argv in (["findmnt", "-n", str(self.target)], ["journalctl", "-b", "-u", UNIT_NAME, "--no-pager"],
-                     ["journalctl", "-b", "--no-pager", "-n", "300", "-g", "gamescope|kfg"],
-                     ["coredumpctl", "--no-pager", "list"],
-                     ["coredumpctl", "--no-pager", "info", "gamescope"],
-                     ["journalctl", "-b", "-k", "--no-pager", "-n", "80", "-g", "amdgpu|drm|gpu|segfault"]):
-            rc, out = self.run(argv)
-            lines.append(f"\n$ {' '.join(argv)}\n{out[-6000:]}")
-        st = self.status_file
-        if st.exists():
-            lines.append("\nstatus: " + st.read_text())
-        path.write_text("\n".join(lines) + "\n")
-        self._own(out_dir, path)
-        dest = Path(dest_dir) if dest_dir else self.home / "Desktop"
-        try:
-            dest.mkdir(parents=True, exist_ok=True)
-            bundle = dest / f"{name}-{stamp}.zip"
-            traces = sorted((out_dir / "captures").glob("*.csv"), reverse=True)[:3]
-            with zipfile.ZipFile(bundle, "w", zipfile.ZIP_DEFLATED) as z:
-                z.write(path, path.name)
-                for t in traces:
-                    z.write(t, "captures/" + t.name)
-                    if t.with_suffix(".json").exists():
-                        z.write(t.with_suffix(".json"), "captures/" + t.with_suffix(".json").name)
-                for filename in ("bench.json", "stack-bench.json"):
-                    if (out_dir / filename).exists():
-                        z.write(out_dir / filename, filename)
-                for arc, src in extra:
-                    try:
-                        z.write(src, arc)
-                    except OSError:
-                        pass
-            self._own(dest, bundle)
-        except OSError:
-            # No Desktop folder we can write: the text report in out_dir still exists.
-            return {"path": str(path), "diagnose": d}
-        return {"path": str(bundle), "diagnose": d}
-
-    def _own(self, *paths):
-        for p in paths:
-            try:
-                os.chown(p, self.uid, self.uid)
-            except OSError:
-                pass
 

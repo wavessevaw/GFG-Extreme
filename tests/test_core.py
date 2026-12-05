@@ -6,7 +6,7 @@ from pathlib import Path
 
 from helpers import Clock
 
-from gfg_plugin import autopilot, filters, pilot, settings
+from gfg_plugin import autopilot, pilot, settings
 from gfg_plugin.governor import PowerGovernor, healthy
 from gfg_plugin.policy import Policy, PolicyCoordinator
 
@@ -29,23 +29,9 @@ def engine_status(ctl, t, fresh=True, old=False):
     if not old:
         st.update({"policy": int(ctl.vars.get("kfg_policy", 0)), "req_multiplier": int(ctl.vars.get("kfg_multiplier", 0)),
                    "req_base_fps": int(ctl.vars.get("kfg_base_fps", 0)),
-                   "req_auto_floor": int(ctl.vars.get("kfg_auto_floor", 0)), "post": ctl.vars.get("kfg_post", ""),
+                   "req_auto_floor": int(ctl.vars.get("kfg_auto_floor", 0)), "lite_capable": True,
                    "hdr_enabled": ctl.vars.get("kfg_hdr", "1") == "1"})
     return st
-
-
-class FiltersTest(unittest.TestCase):
-    def test_post_string_and_presets(self):
-        self.assertEqual(filters.to_post(filters.OFF), "")
-        self.assertEqual(filters.to_post(filters.preset("vivid")), "vibrance,cas=0.35")
-        cfg = filters.normalize({"effects": ["vignette", "bogus"], "sharpen": "dls", "sharpness": 2, "aa": "smaa"})
-        self.assertEqual(filters.to_post(cfg), "vignette,dls=1:0.17,smaa")
-
-    def test_legacy_vkbasalt(self):
-        cfg = filters.from_legacy({"external_vulkan_layer": "vkbasalt", "vkbasalt_shader": "vibrance:noir",
-                                   "vkbasalt_sharpening": "cas", "vkbasalt_sharpness": 0.5, "vkbasalt_antialiasing": "fxaa"})
-        self.assertEqual(filters.to_post(cfg), "vibrance,noir,cas=0.5,fxaa")
-        self.assertEqual(filters.from_legacy({"external_vulkan_layer": "mangohud"}), filters.OFF)
 
 
 class SettingsTest(unittest.TestCase):
@@ -71,7 +57,7 @@ class PolicyTest(unittest.TestCase):
         self.clock = Clock()
         self.ctl = FakeCtl()
         self.c = PolicyCoordinator(self.ctl, clock=self.clock)
-        self.want = Policy(1, 0, "vibrance", "/dev/shm/h", 24)
+        self.want = Policy(1, 0, "/dev/shm/h", 24)
 
     def tick(self, **kw):
         self.clock.t += 1
@@ -81,14 +67,14 @@ class PolicyTest(unittest.TestCase):
         self.c.want(self.want)
         self.assertEqual(self.tick()["state"], "applying")
         names = [n for n, _ in self.ctl.calls]
-        self.assertEqual(names, ["kfg_hud", "kfg_hdr", "kfg_post", "kfg_auto_floor", "kfg_base_fps", "kfg_multiplier", "kfg_policy"])
+        self.assertEqual(names, ["kfg_hud", "kfg_auto_floor", "kfg_base_fps", "kfg_multiplier", "kfg_policy"])
         self.assertEqual(self.tick()["state"], "confirmed")
         sent = len(self.ctl.calls)
         for _ in range(5):
             self.tick()
         self.assertEqual(len(self.ctl.calls), sent, "nothing is re-sent while confirmed")
         # 3.1.2: a new point sends only what changed, the revision last.
-        self.c.want(Policy(1, 30, "vibrance", "/dev/shm/h", 24))
+        self.c.want(Policy(1, 30, "/dev/shm/h", 24))
         self.assertEqual(self.tick()["state"], "applying")
         self.assertEqual([n for n, _ in self.ctl.calls[sent:]], ["kfg_base_fps", "kfg_policy"])
         self.assertEqual(self.tick()["state"], "confirmed")

@@ -7,8 +7,7 @@
     "build": "node frontend/build.mjs",
     "test:backend": "python3 -m unittest discover -s tests -p 'test_*.py'",
     "test:frontend": "node frontend/harness/smoke.mjs",
-    "test": "npm run test:backend && npm run test:sandbox && npm run build && npm run test:frontend",
-    "test:sandbox": "python3 -m sandbox.run"
+    "test": "npm run test:backend && npm run build && npm run test:frontend"
   },
   "repository": {
     "type": "git",

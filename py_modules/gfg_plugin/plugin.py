@@ -19,6 +19,7 @@ from . import engine_gate, paths
 from .activity_log import ActivityLog
 from .coexist import Coexistence
 from .game_model import GameModelStore
+from .game_book import GameBook
 from .governor_battery import read_battery
 from .governor_power import SteamDeckPowerActuator
 from .host_sensors import HostSensors, device_name
@@ -57,7 +58,7 @@ class Plugin:
         ensure_dir(self.home / ".config/gfg-extreme/runtime", self.owner, stop=self.home)
         model = GameModelStore(self.data / "game-models.json", owner=self.owner)
         self.service=Service(settings=self.settings,ctl=self.ctl,actuator=actuator,model=model,
-            sensors=HostSensors(),battery=read_battery,hud=Hud(paths.HUD_PATH),hud_path=str(paths.HUD_PATH),
+            sensors=HostSensors(),battery=read_battery,book=GameBook(self.data / "game-book.json", owner=self.owner),hud=Hud(paths.HUD_PATH),hud_path=str(paths.HUD_PATH),
             journal=lambda src,kind,**f:self.log.record(src,kind,**f))
         self.lock = asyncio.Lock()
         self._installer_lock = asyncio.Lock()
@@ -98,6 +99,7 @@ class Plugin:
                         self.state = await self._worker(self.service.tick)
                     else:
                         await self._worker(self.service.governor.stop, "runtime-not-ready")
+                        self.state = {}
             except Exception as error:
                 decky.logger.warning(f"tick: {error}")
             await asyncio.sleep(max(0.2, 1.0 - (time.monotonic() - started)))
@@ -214,6 +216,7 @@ class Plugin:
             if self.stopping:
                 return {"ok": False, "error": "Plugin is stopping"}
             try:
+                await self._worker(self.service.governor.stop, "install")
                 result = await self._installer_worker(self.inst.install)
             except Exception as err:
                 decky.logger.exception("KEDAVRA engine installation failed")
@@ -237,6 +240,7 @@ class Plugin:
             if self.stopping:
                 return {"ok": False, "error": "Plugin is stopping"}
             try:
+                await self._worker(self.service.governor.stop, "uninstall")
                 result = await self._installer_worker(self.inst.uninstall)
             finally:
                 self._gate_cache = {}

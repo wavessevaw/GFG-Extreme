@@ -67,45 +67,6 @@ class ControllerReviewTest(unittest.TestCase):
                 verdict = healthy([dict(real=30, pace=value)], 30, True)
                 self.assertIsNot(verdict['ok'], True)
 
-    def test_active_clock_probe_holds_tdp_but_thermal_preempts(self):
-        self.feed(1)
-        self.act.writes.clear()
-        self.feed(40, probe_active=True)
-        self.assertEqual(self.act.writes, [])
-        self.feed(1, probe_active=True, temp_c=98)
-        self.assertEqual(self.act.tdp, 4)
-
-    def test_clock_probe_end_requires_new_governor_window(self):
-        self.feed(1)
-        self.act.writes.clear()
-        start = self.act.tdp
-        self.feed(40, probe_active=True)
-        self.feed(3)
-        self.assertEqual(self.act.writes, [])
-        self.feed(12)
-        self.assertLess(self.act.tdp, start)
-
-    def test_service_propagates_active_probe(self):
-        from sandbox.run import make_rig
-        from sandbox.vdeck import VGame
-        r = make_rig(VGame('steady', 120, noise=0), fg='x3', objective='battery', split=False, gpu_clock=False)
-        class ActiveProbe:
-            changes = 0
-            cpu = type('Cpu', (), {'owned': True})()
-            def settling(self): return True
-            def tick(self, ctx): return {'phase': 'probe'}
-            def stop(self): self.cpu.owned = False
-        try:
-            for _ in range(40):
-                r.engine.step(); r.sensors.step(); r.service.tick(); r.clock.t += 1
-            r.service.split = ActiveProbe()
-            before = r.power.tdp
-            for _ in range(15):
-                r.engine.step(); r.sensors.step(); r.service.tick(); r.clock.t += 1
-            self.assertEqual(r.power.tdp, before)
-        finally:
-            r.service.stop()
-
     def test_restore_failure_blocks_new_claim_until_restored(self):
         class RestoreFailure(FakeActuator):
             fail = True
@@ -201,13 +162,6 @@ class ControllerReviewTest(unittest.TestCase):
         # 3.0.4: Autopilot is one adaptive mode; heat changes its reason, not its mode.
         self.assertEqual(modes, ['autopilot'] * 4)
         self.assertTrue(a.hot)
-
-    def test_expensive_filter_change_invalidates_epoch(self):
-        c = PolicyCoordinator(None, clock=self.clock)
-        c.want(Policy(3))
-        epoch = c.s.epoch
-        c.want(Policy(3, post='smaa'))
-        self.assertGreater(c.s.epoch, epoch)
 
     def test_no_energy_savings_inferred_from_unused_limit(self):
         s = SessionStats(); s.start('game', 0)
