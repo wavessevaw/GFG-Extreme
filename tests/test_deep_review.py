@@ -150,10 +150,16 @@ class DeepReviewTest(unittest.TestCase):
         self.assertEqual(g.tdp,10)
 
     def test_floor_backoff_saturates_even_for_large_failure_count(self):
-        from gfg_plugin.governor import PowerGovernor, FLOOR_BACKOFF_MAX_S
+        from gfg_plugin.governor import PowerGovernor
         from helpers import Clock
         c=Clock()
         g=PowerGovernor(None,None,clock=c)
-        g.floors[30]=(9,c()+10,1000000)
-        g._failed(30,9)
-        self.assertEqual(g.floors[30][1],c()+FLOOR_BACKOFF_MAX_S)
+        for mode, maximum in (("battery", 180), ("autopilot", 240), ("balanced", 300), ("quality", 1800)):
+            with self.subTest(mode=mode):
+                g.objective = mode
+                g.floors[30]=(9,c()+10,1000000)
+                g._failed(30,9)
+                self.assertEqual(g.floors[30][1],c()+maximum)
+                g.floors.clear()
+                g._failed(30,9)
+                self.assertEqual(g.floors[30][1],c()+{"battery":8,"autopilot":10,"balanced":15,"quality":300}[mode])
