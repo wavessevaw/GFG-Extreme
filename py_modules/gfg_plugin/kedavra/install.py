@@ -249,7 +249,8 @@ class Installer:
         if not self.target.exists():
             raise RuntimeError(f"{self.target} not found: is this SteamOS Gaming Mode?")
         if (self.previous_profile.exists() or self.previous_limits.exists()
-                or (self.installed_version() not in (None, self.bundled_version())
+                or (self.installed_version() is not None
+                    and not self.installed_version().startswith("kedavra-4.1.0-Lite")
                     and self._mounted())):
             raise RuntimeError("Remove the Pro engine from Setup and reboot before installing Lite")
         self.var.mkdir(parents=True, exist_ok=True)
@@ -334,81 +335,7 @@ class Installer:
                 "message": "Removed. Reboot the Deck to return to the stock Gamescope." if mounted
                 else "Removed. The stock Gamescope is active."}
 
-    @staticmethod
-    def _finds_display_scripts(binary):
-        """True when the build looks for /usr/share/gamescope/scripts, where SteamOS keeps the
-        Steam Deck display scripts (the OLED one turns HDR on). A /usr/local build never does."""
-        try:
-            return DISPLAY_SCRIPTS in Path(binary).read_bytes()
-        except OSError:
-            return False
-
     def reboot(self):
         self.run(["systemctl", "reboot"])
         return {"rebooting": True}
-
-    # ------------------------------------------------------------------ diagnostics
-
-    def diagnose(self):
-        checks = []
-
-        def add(key, ok, text, detail=""):
-            checks.append({"key": key, "ok": ok, "text": text, "detail": detail})
-
-        rc, osr = self.run(["cat", str(self.root / "etc/os-release")])
-        osv = {k: v.strip('"') for k, _, v in (l.partition("=") for l in osr.splitlines()) if k}
-        add("os", osv.get("ID") == "steamos", f"OS: {osv.get('PRETTY_NAME', '?')} {osv.get('VERSION_ID', '')} {osv.get('BUILD_ID', '')}")
-        rc, pkg = self.run(["pacman", "-Q", "gamescope", "mesa", "vulkan-radeon"])
-        add("packages", rc == 0, "Packages: " + " · ".join(pkg.split("\n")[:3]))
-
-        bundled = self.bundle / "bin/gamescope"
-        try:
-            self._fix_modes(self.bundle)
-        except OSError:
-            pass
-        add("bundle", bundled.exists(), f"Plugin carries Gamescope KEDAVRA {self.bundled_version()}"
-            if bundled.exists() else "The plugin zip has no runtime/: build the full zip")
-        if bundled.exists():
-            missing = self._missing_libs(self.bundle)
-            add("libs", not missing, "Libraries on this SteamOS: all found" if not missing
-                else "Missing libraries", "\n".join(missing))
-
-        inst = self.installed_version()
-        add("installed", inst is not None, f"Installed: {inst}" if inst else "Not installed")
-        if inst and inst != self.bundled_version():
-            add("outdated", False, f"Installed Gamescope {inst}, plugin carries {self.bundled_version()}: "
-                "press Reinstall and reboot")
-        if inst:
-            missing = self._missing_libs(self.runtime)
-            add("installed_libs", not missing, "Installed Gamescope finds its libraries" if not missing
-                else "Installed Gamescope is missing libraries", "\n".join(missing))
-        if inst:
-            ok = self._finds_display_scripts(self.runtime / "bin/gamescope")
-            add("scripts", ok, "Gamescope reads SteamOS's display scripts (Deck OLED HDR)" if ok
-                else "Gamescope does not read SteamOS's display scripts: no HDR on Deck OLED. "
-                "Install the runtime from GFG Extreme 3.0.2 or newer")
-        rc, en = self.run(["systemctl", "is-enabled", UNIT_NAME])
-        add("unit", en.strip() == "enabled", f"Boot step: {en.strip() or 'none'}")
-        for f, text in (("auto_rollback", "An automatic rollback happened"), ("ldd_failed", "Libraries were missing at boot")):
-            p = self.state / f
-            if p.exists():
-                add(f, False, text, p.read_text()[-600:])
-        if (self.state / "disabled").exists():
-            add("disabled", False, "KEDAVRA is disabled until reinstalled")
-
-        mounted = self._mounted()
-        add("mounted", mounted, "Gamescope KEDAVRA is mounted for this boot" if mounted
-            else "The stock Gamescope is active now (reboot after installing)")
-        procs = self._gamescope_procs()
-        if not procs:
-            add("running", False, "No gamescope process found")
-        for p in procs:
-            ours = self._ours(p)
-            add("running", ours, f"gamescope pid {p['pid']}: " + ("KEDAVRA" if ours else "stock"))
-            add("sys_nice", p["sys_nice"], "CAP_SYS_NICE present (realtime GPU queue)" if p["sys_nice"]
-                else "No CAP_SYS_NICE: the GPU queue is not realtime")
-        age = self.status_age()
-        add("status", age is not None and age < 3, "Engine status is fresh" if age is not None and age < 3
-            else ("Engine status is %.0f s old" % age if age is not None else "No engine status file"))
-        return {"checks": checks, "ok": all(c["ok"] for c in checks if c["key"] in ("libs", "mounted", "running", "status"))}
 

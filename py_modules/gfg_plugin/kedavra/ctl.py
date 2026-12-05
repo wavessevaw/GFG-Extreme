@@ -1,18 +1,9 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""KEDAVRA control backend (vendored from GSF Kedavra, adapted for GFG Extreme).
-
-The engine runs inside the patched Gamescope. This module only:
-  * sets Gamescope convars with gamescopectl (kfg_multiplier, kfg_base_fps, kfg_post, kfg_hud,
-    kfg_policy, kfg_trace, and Gamescope's own hdr_enabled);
-  * reads the status file the engine rewrites every second, and reports the
-    engine as running only while that file is fresh (never from settings alone);
-  * starts and stops KMS-flip trace captures and analyses them with kfg_pacing.
-"""
+"""Read fresh compositor status and apply generation policy."""
 import json
 import os
 import shutil
 import subprocess
-import sys
 import time
 from pathlib import Path
 
@@ -22,17 +13,16 @@ STATUS_STALE_S = 3.0
 
 
 class Control:
-    VARS = ("kfg_multiplier", "kfg_base_fps", "kfg_auto_floor", "kfg_hud", "kfg_policy")
+    VARS = ("kfg_multiplier", "kfg_base_fps", "kfg_auto_floor", "kfg_policy")
 
-    def __init__(self, home, plugin_dir, uid=1000, runner=subprocess.run, clock=time.time, sleep=time.sleep,
-                 data=None):
+    def __init__(self, home, plugin_dir, uid=1000, runner=subprocess.run, clock=time.time):
         self.home = Path(home)
         self.plugin_dir = Path(plugin_dir)
         self.runtime = Path(f"/run/user/{uid}")
-        self.data = Path(data) if data else self.home / ".local/share/kedavra"
+
         self.run = runner
         self.clock = clock
-        self.sleep = sleep
+
         self.uid = uid
         # The KEDAVRA gamescopectl speaks the same protocol; prefer it once installed.
         self.ctl_candidates = [Path("/var/lib/kedavra/runtime/bin/gamescopectl")]
@@ -98,29 +88,4 @@ class Control:
         if any(c in value for c in "\n\r\0") or len(value) > 512:
             raise ValueError(f"bad value for {name}")
         self._ctl(name, value)
-
-    def set_multiplier(self, mult):
-        mult = int(mult)
-        if mult not in (0, 1, 2, 3):
-            raise ValueError("multiplier must be 0 (off), 1 (auto), 2 or 3")
-        if mult == 1:
-            st = self.status()
-            if st.get("fresh") and "auto" not in st:
-                # A Gamescope from before auto mode reads 1 as "off".
-                raise RuntimeError("The installed Gamescope KEDAVRA is older than the plugin and has no Auto mode: "
-                                   "press Reinstall Gamescope KEDAVRA and reboot the Deck.")
-        self._ctl("kfg_multiplier", mult)
-        return {"multiplier": mult}
-
-    def set_base_fps(self, fps):
-        """Base frame cap the engine forces on the game before generation; 0 = automatic."""
-        fps = int(fps)
-        if fps != 0 and not 20 <= fps <= 240:
-            raise ValueError("base fps must be 0 (auto) or 20..240")
-        st = self.status()
-        if st.get("fresh") and "base_fps" not in st:
-            raise RuntimeError("The installed Gamescope KEDAVRA is older than the plugin and has no base FPS: "
-                               "press Reinstall Gamescope KEDAVRA and reboot the Deck.")
-        self._ctl("kfg_base_fps", fps)
-        return {"base_fps": fps}
 

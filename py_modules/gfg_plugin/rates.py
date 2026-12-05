@@ -1,0 +1,89 @@
+"""Frame cadence counters used by the Governor and Dash."""
+import math
+from typing import Any, Dict, Optional
+
+def _num(v: Any) -> Optional[float]:
+    if isinstance(v, bool) or not isinstance(v, (int, float)) or v < 0:
+        return None
+    try:
+        return float(v) if math.isfinite(v) else None
+    except OverflowError:
+        return None
+
+
+class Rates:
+    """Per-second rates from consecutive engine status snapshots (cumulative counters)."""
+
+    KEYS = ("flips", "sources", "real", "gen", "repeat")
+    OPTIONAL = ("unsupported", "degrade", "over_budget", "ring_miss")
+    PRESENTED = ("flip_real", "flip_gen", "flip_repeat", "flip_unknown", "flip_missed", "flip_uneven", "flip_cut")
+
+    def __init__(self) -> None:
+        self.prev: Optional[Dict[str, Any]] = None
+
+    def update(self, st: Dict[str, Any]) -> Optional[Dict[str, float]]:
+        t = _num(st.get("time_ns"))
+        if t is None:
+            self.prev = None
+            return None
+        prev = self.prev
+        # Counters are process-global. Never attribute a cross-game or Steam
+        # UI interval to either game, nor combine different display modes.
+        context = ("app_id", "steam_ui", "refresh_ns", "state")
+        if prev is None or _num(prev.get("time_ns")) is None or any(prev.get(k) != st.get(k) for k in context):
+            self.prev = dict(st)
+            return None
+        dt = (t - prev["time_ns"]) / 1e9
+        if 0 <= dt < 0.2:
+            return None  # retain the baseline until a measurable interval exists
+        self.prev = dict(st)
+        if not 0.2 <= dt <= 5.0:
+            return None
+        out = {}
+        for k in self.KEYS:
+            a, b = _num(prev.get(k)), _num(st.get(k))
+            if a is None or b is None or b < a:
+                return None
+            out[k] = (b - a) / dt
+        for k in self.OPTIONAL:
+            a, b = _num(prev.get(k)), _num(st.get(k))
+            out[k] = (b - a) / dt if a is not None and b is not None and b >= a else 0.0
+        if any(k in st for k in self.PRESENTED):
+            for k in self.PRESENTED:
+                a, b = _num(prev.get(k)), _num(st.get(k))
+                if a is None or b is None or b < a:
+                    return None
+                out[k] = (b - a) / dt
+        return out
+
+
+def live_for(st: Dict[str, Any], rates: Optional[Dict[str, float]]) -> Dict[str, Any]:
+    """Dash telemetry: fps on screen, the game's fps, pace, generated share."""
+    active = st.get("state") == "active"
+    if not rates or st.get("steam_ui") is True:
+        # No rates yet, or Steam's own UI is on screen: its repaints are not game frames.
+        return {"fps": None, "real": None, "pace": None, "gen_share": None, "unsupported": 0.0}
+    real = rates["sources"]
+    if active and "flip_real" in rates:
+        new = rates["flip_real"] + rates["flip_gen"]
+        presented = new + rates["flip_unknown"] + rates["flip_repeat"]
+        refresh_ns = _num(st.get("refresh_ns"))
+        refresh_hz = 1e9 / refresh_ns if refresh_ns and refresh_ns > 0 else 0
+        # A long display stall can leave too few flips to reconstruct every
+        # missing slot. Count the target grid over this status window as well.
+        expected = max(presented + rates["flip_missed"], refresh_hz)
+        known = presented > 0 and not rates["flip_unknown"]
+        return {"fps": new if known else None, "real": real,
+                "pace": min(new, max(0., presented-rates["flip_uneven"])) / expected if known else None,
+                "gen_share": rates["flip_gen"]/presented if known else None,
+                "unsupported": rates.get("unsupported", 0.)}
+    shown = rates["real"] + rates["gen"] + rates["repeat"]
+    # New frames per second, never more than the flips that carried them.
+    fps = min(rates["flips"], rates["real"] + rates["gen"]) if active else min(rates["flips"], real)
+    return {"fps": fps, "real": real,
+            "pace": 1.0 - rates["repeat"] / shown if active and shown > 0 else None,
+            "gen_share": rates["gen"] / shown if active and shown > 0 else 0.0,
+            # Paints per second whose game frame generation could not take (format, HDR).
+            "unsupported": rates.get("unsupported", 0.0)}
+
+

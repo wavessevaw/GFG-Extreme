@@ -16,7 +16,7 @@ from .autopilot import Autopilot
 from .governor import PowerGovernor
 from .game_book import GameBook, START_W as CLASS_START_W
 from .governor_device import external_display_connected
-from .kedavra import hud as hudmod
+from . import rates as hudmod
 from .pilot import PointPilot, ladder
 from .policy import Policy, PolicyCoordinator
 from .session_stats import SessionStats
@@ -37,8 +37,7 @@ IDLE_SENSORS_S = 5.0
 
 class Service:
     def __init__(self, *, settings: Any, ctl: Any, actuator: Any, model: Any, sensors: Any,
-                 battery: Callable[[], Dict[str, Any]], hud: Optional[Any] = None,
-                 hud_path: str = "", clock: Callable[[], float] = time.monotonic,
+                 battery: Callable[[], Dict[str, Any]], clock: Callable[[], float] = time.monotonic,
                  journal: Optional[Callable[..., None]] = None,
                  book: Optional[GameBook] = None, display: Optional[Callable[[], bool]] = None) -> None:
         self._lifecycle_lock = threading.RLock()
@@ -51,8 +50,6 @@ class Service:
         self.sensors = sensors
         self.battery = battery
         self._power_cache: Optional[Tuple[float, Dict[str, Any]]] = None
-        self.hud = hud
-        self.hud_path = hud_path
         self.coord = PolicyCoordinator(ctl, clock=clock, journal=self._j("policy"))
         self.pilot = PointPilot(clock=clock, journal=self._j("pilot"))
         self.autopilot = Autopilot(clock=clock)
@@ -113,7 +110,7 @@ class Service:
         lease = getattr(self.ctl, "controller_lease", None)
         if error or (lease is not None and not lease.active()):
             self.governor.stop("controller-conflict")
-            if self.hud: self.hud.tick(False,None)
+
             self.snapshot={**self.snapshot, "controller":error or "Another controller owns Gamescope", "game":False}
             return self.snapshot
         now = self.clock()
@@ -128,7 +125,7 @@ class Service:
             self.idle=False
             self.last_policy=None
             self.coord=PolicyCoordinator(self.ctl, clock=self.clock, journal=self._j("policy"))
-            if self.hud: self.hud.tick(False,None)
+
             self.snapshot={"game":False,"app":0,"engine":self._engine_view(st),"governor":self.governor.status(),"live":hudmod.live_for({},None)}
             return self.snapshot
         rates = self.rates.update(st) if fresh else None
@@ -152,23 +149,24 @@ class Service:
         elif self.idle and self.idle_rev==getattr(self.settings,"rev",0):
             return self._idle_tick(now,st,fresh,live)
         data=self.settings.data
-        profile_key,profile=self.settings.profile_for(self.app)
+        mode=data['mode']
+        enabled=mode!='off'
+        objective=mode if enabled else 'autopilot'
         sensors = self.sensors.sample() if self.sensors else {}
         power = self._power(now)
         temp = sensors.get("temp_c")
-        objective = profile["objective"]
         auto_reason = ""
         if objective == "autopilot":
             # Autopilot is its own adaptive mode (it does not switch between Battery, Balanced
             # and Quality); this only tracks the battery and the reason shown in the panel.
-            ap = self.autopilot.decide(data["autopilot"]["preference"], power, temp)
+            ap = self.autopilot.decide("auto", power, temp)
             auto_reason = ap["reason"]
         # Keep the last measured output rate across brief telemetry gaps in this game.
         refresh = self.cur[1] if self.cur[0] == self.app else 90
         if fresh and st.get("refresh_ns", 0):
             refresh = round(1e9 / st["refresh_ns"])
-        response60 = game and refresh == 60 and profile["fg"] in ("auto", "x2")
-        effective_fg = "x2" if response60 else profile["fg"]
+        response60 = game and enabled and refresh == 60
+        effective_fg = "off" if not enabled or not game else "x2" if response60 else "auto"
         if now - self.dock_at >= DOCK_CHECK_S:
             self.dock_at = now
             try:
@@ -183,15 +181,14 @@ class Service:
         confirmed = self.coord.engine_runs(self.last_policy, st)
         gov=self.governor
         req=self.pilot.tick({
-            "fg": effective_fg, "base_fps":profile["base_fps"],"objective":objective,
+            "fg": effective_fg,"objective":objective,
             "refresh":refresh,"game":game,"app":self.app,"engine":st,
             "real":live.get("real"),"pace":live.get("pace"),"confirmed":confirmed,
             "pace_required":fresh and st.get("state")=="active" and not st.get("steam_ui"),
             "gpu_busy":sensors.get("gpu_busy_pct"),"cpu_top":sensors.get("cpu_top_core_pct"),
             "autopilot":objective=="autopilot","stable_point":self._stable_point(refresh) if game else None,
             "known_point":gp.get("point"),"game_class":gp.get("class"),"dock":dock,
-            "low_battery":self.autopilot.low_battery or data["autopilot"]["preference"]=="battery",
-            "above_x3":data["engine"].get("above_x3",False),
+            "low_battery":self.autopilot.low_battery,
             "tdp_w":gov.tdp if gov.owned and not gov.paused else None,"gov_settled":gov.settled(),
             "warm":gov.warm,"at_ceiling":gov.at_ceiling(),
             "settling":bool(gov.search_probe or gov.acquisition_restore is not None or gov.restore_pending),
@@ -203,11 +200,11 @@ class Service:
         if game and self.pilot.light_failed and gp.get("class") == "light" and not self.light_dropped:
             self.book.not_light(self.app, refresh, dock)
             self.light_dropped = True
-        policy=Policy(req["multiplier"],req["base_fps"],self.hud_path,req["auto_floor"])
+        policy=Policy(req["multiplier"],req["base_fps"],req["auto_floor"])
         self.coord.want(policy)
         self.last_policy=policy
         coord=self.coord.tick(st)
-        gov.enabled=bool(data["power"]["enabled"])
+        gov.enabled=enabled
         locked=req["phase"] in ("locked","fixed") and confirmed
         sample = {
             "game": game, "key": f"app:{self.app}|{refresh}", "objective": objective,
@@ -225,31 +222,18 @@ class Service:
         if rates is not None:
             sample["ring_miss"] = rates.get("ring_miss", 0.0)
         g = gov.tick(sample)
-        if game and g.get("stable") and req["point"]:
+        if game and enabled and g.get("stable") and req["point"]:
             mark = (self.app, refresh, dock, req["point"], g.get("tdp_w"))
             if mark != self.noted_point:
                 self.noted_point = mark
                 self.book.note_point(self.app, refresh, dock, req["point"], g.get("tdp_w"), ladder(refresh)[-1])
-        hours = self._hours_left(power)
-        hud_cfg = data["hud"]
-        if self.hud is not None:
-            # Not managed (paused, or Governor off): the HUD still shows the TDP the Deck runs at.
-            extra = {"tdp_w": g.get("tdp_w") if g.get("owned") else g.get("observed_tdp_w"), "draw_w": g.get("draw_w"),
-                     "ceiling_w": g.get("ceiling_w"), "temp_c": temp, "managing": g.get("managing"),
-                     "battery": {**power, "hours_left": hours}}
-            try:
-                self.hud.tick(bool(hud_cfg["enabled"]) and game, st if fresh else None, extra,
-                              hud_cfg["position"], hud_cfg["detail"])
-            except OSError:
-                pass
-        if game:
+        if game and enabled:
             self.stats.add(now, output=live.get("fps"), real=live.get("real"), tdp=g.get("tdp_w"),
                            draw=g.get("draw_w"), reference_w=g.get("ceiling_w"), temp_c=temp,
                            stuttering=(live.get("pace") is not None and live["pace"] < 0.97), hot=(temp or 0) >= 85,
                            mode=objective)
         self.snapshot = {
-            "time": now, "game": game, "app": self.app, "profile": profile_key, "profile_name": profile["name"],
-            "fg": profile["fg"], "objective": objective, "objective_setting": profile["objective"],
+            "time": now, "game": game, "app": self.app, "mode": mode, "objective": objective,
             "autopilot_reason":auto_reason,"refresh":refresh,"engine":self._engine_view(st),
             "live":live,"pilot":req,"policy":coord,"governor":g,"game_profile":gp,"dock":dock,
             "sensors":sensors,"power":power,
@@ -265,7 +249,6 @@ class Service:
         self.pilot.context = None
         self.autopilot.reset()
         self.rates = hudmod.Rates()
-        self._drain = None
         self.noted_point = None
         self.cur = (0, 90, self.dock)
 
@@ -286,16 +269,6 @@ class Service:
             snap["power"] = self.battery() if self.battery else {}
         self.snapshot = snap
         return snap
-
-    def _hours_left(self, power: Dict[str, Any]) -> Optional[float]:
-        """Hours to empty from a smoothed discharge power (None on AC or without readings)."""
-        e, w = power.get("energy_uwh"), power.get("power_uw")
-        if not power.get("discharging") or not isinstance(e, (int, float)) or not isinstance(w, (int, float)) or w <= 0:
-            self._drain = None
-            return None
-        prev = getattr(self, "_drain", None)
-        self._drain = w if prev is None else prev + 0.08 * (w - prev)
-        return e / self._drain
 
     @staticmethod
     def _engine_view(st: Dict[str, Any]) -> Dict[str, Any]:
@@ -318,10 +291,17 @@ class Service:
             self._stop()
             self._stop_complete = True
 
+    def _disable_generation(self):
+        st = self.ctl.status()
+        if st.get("fresh") and st.get("lite_capable"):
+            self.ctl.set_var("kfg_multiplier", 0)
+            self.ctl.set_var("kfg_base_fps", 0)
+
     def _stop(self) -> None:
-        """Release TDP, hide the HUD, and retain engine ownership until recovery."""
+        """Release TDP, disable FG, and retain engine ownership until recovery."""
         actions=[lambda:self._end_session("unload"),lambda:self.governor.stop("unload")]
-        if self.hud is not None: actions.append(lambda:self.hud.tick(False,None))
+        if self.last_policy is not None:
+            actions.append(self._disable_generation)
         errors = []
         for action in actions:
             try:

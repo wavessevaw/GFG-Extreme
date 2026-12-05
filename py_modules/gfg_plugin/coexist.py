@@ -72,40 +72,9 @@ class Coexistence:
         except OSError:
             pass
 
-    def status(self) -> Dict[str, Any]:
-        found = find_standalone(self.home)
-        hud_on = None
-        try:
-            hud_on = bool(json.loads(self.standalone_settings.read_text()).get("hud", True))
-        except (OSError, ValueError):
-            pass
-        owner = self.engine_owner()
-        return {"standalone": found, "control_error": self.control_error(), "standalone_hud": hud_on if found else None,
-                "engine_owner": owner, "taken_over": bool(owner and owner.startswith("gfg-extreme"))}
-
     def control_error(self) -> str:
         for plugin in find_standalone(self.home):
             if not (Path(plugin["dir"]) / "py_modules/kedavra_controller.py").is_file():
                 return "Update installed standalone Kedavra to companion 1.6.1. Its older controller cannot share Gamescope safely."
         return ""
 
-    def take_over(self) -> Dict[str, Any]:
-        steps = []
-        if self.standalone_settings.exists():
-            try:
-                data = json.loads(self.standalone_settings.read_text())
-            except (OSError, ValueError):
-                data = {}
-            if data.get("hud", True):
-                backup = self.standalone_settings.with_name(f"settings.before-gfg-{int(time.time())}.json")
-                try:
-                    shutil.copy2(self.standalone_settings, backup)
-                    own(backup, self.owner)
-                    data["hud"] = False
-                    write_json_atomic(self.standalone_settings, data, self.owner)
-                    steps.append("GSF Kedavra's own HUD turned off (backup kept)")
-                except OSError as error:
-                    steps.append(f"Could not change GSF Kedavra's settings: {error}")
-        self.mark_owner()
-        steps.append("GFG Extreme now owns the KEDAVRA engine")
-        return {"ok": True, "steps": steps, **self.status()}

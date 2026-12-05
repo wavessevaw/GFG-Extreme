@@ -1,7 +1,6 @@
 """Policy Coordinator: the one place that tells the KEDAVRA Gamescope what to do.
 
-Every second the service hands it the policy it wants (multiplier, base frame cap, filters,
-HUD path) and the engine status. The coordinator sends the convars only when the wanted policy
+Every second the service hands it the policy it wants (multiplier and base frame cap) and the engine status. The coordinator sends the convars only when the wanted policy
 differs from what the engine reports, finishes each send with ``kfg_policy=<revision>``, and
 calls the policy applied only when the engine echoes that revision back with the same
 requested values. So the panel never shows a mode the engine did not take.
@@ -39,11 +38,10 @@ REAPPLY_MIN_S = 5.0
 class Policy:
     multiplier: int = 0  # 0 off, 1 auto, 2, 3
     base_fps: int = 0    # 0 = none / chosen by the engine
-    hud_path: str = ""
     auto_floor: int = 0  # lowest cap Auto may use; 0 = refresh / 3 (x3), 24 at 90 Hz = x3.75
 
     def key(self) -> tuple:
-        return (self.multiplier, self.base_fps, self.hud_path, self.auto_floor)
+        return (self.multiplier, self.base_fps, self.auto_floor)
 
 
 @dataclass
@@ -77,10 +75,6 @@ class PolicyCoordinator:
         self.pending: Optional[_Attempt] = None
         self.retry_at = 0.0
         self.last_apply_at = -1e9
-        # Boost (3.1.1) sends the base cap itself for a camera turn and puts it back after: until
-        # then the coordinator neither sends nor counts the difference as somebody else's drift.
-        self.hold_until = -1e9
-        self.hud_sent: Optional[str] = None   # the HUD path the engine has from us
         # The engine's policy revision restarts at 0 with Gamescope; ours keeps counting.
         self.next_rev = int(time.time()) % 1_000_000 + 1
 
@@ -139,8 +133,6 @@ class PolicyCoordinator:
             return self.snapshot()
         if "policy" not in st or "req_auto_floor" not in st or not st.get("lite_capable"):
             self._set("outdated", "Install the Lite runtime and reboot")
-            return self.snapshot()
-        if now < self.hold_until:
             return self.snapshot()
         want = self.wanted
         engine_rev = int(st.get("policy") or 0)
@@ -207,12 +199,12 @@ class PolicyCoordinator:
         """Send a policy. With st (the engine still runs our last confirmed revision), a convar the
         engine already reports at the wanted value is not sent again: every gamescopectl is a
         process start and a round trip through Gamescope, and a point change touches only one or
-        two of the seven (3.1.2). Without it (a restart, someone else's change) everything goes."""
+        two of the four. Without it (a restart, someone else's change) everything goes."""
         rev = self.next_rev
         self.next_rev += 1
         self.last_apply_at = now
         st = st or {}
-        hud_ok = bool(st) and self.hud_sent == want.hud_path
+
 
         def same(key: str, value: Any) -> bool:
             try:
@@ -222,12 +214,7 @@ class PolicyCoordinator:
                 return False
 
         try:
-            # HUD first (harmless), HDR switch, filters, cap, then the multiplier; the revision last, so its
-            # echo proves that everything before it arrived.
-            self.hud_sent = None
-            if want.hud_path and not hud_ok:
-                self.ctl.set_var("kfg_hud", want.hud_path)
-            self.hud_sent = want.hud_path
+            # Cap and multiplier, then revision last.
             if not same("req_auto_floor", want.auto_floor):
                 self.ctl.set_var("kfg_auto_floor", want.auto_floor)
             if not same("req_base_fps", want.base_fps):
@@ -243,15 +230,6 @@ class PolicyCoordinator:
         self.s.rev = rev
         self._set("applying", "Waiting for the engine to confirm")
         self._note("policy-sent", rev=rev, multiplier=want.multiplier, base_fps=want.base_fps)
-
-    def take_over(self) -> None:
-        """The player pressed "Take over" (or removed the other tool): send now, forget the conflict."""
-        self.s.drifts.clear()
-        self.s.conflicts = 0
-        self.retry_at = 0.0
-        self.s.applied = None
-        if self.s.state == "conflict":
-            self._set("error", "Taking over")
 
     def snapshot(self) -> Dict[str, Any]:
         w = self.wanted

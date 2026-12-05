@@ -1,156 +1,34 @@
-"""GFG Extreme Lite settings: one JSON file, validated on every load and change.
-
-Profiles: "default" applies to every game without its own profile; "app:<Steam app id>" is a
-game's own profile, made when the player chooses "only this game" for the running game.
-A profile holds what the player picks per game: frame generation, the power objective and
-the filters. HUD and Autopilot preference are global.
-"""
-from __future__ import annotations
-
-import copy
-import time
+"""Lite persists one global mode. Legacy settings are read only for migration."""
 from pathlib import Path
-from typing import Any, Callable, Dict, Optional, Tuple
-
 from .user_files import read_json, write_json_atomic
 
-SCHEMA = 3
-FG_MODES = ("off", "auto", "x2", "x3", "x3.75", "custom")
-TELEMETRY_LEVELS = ("minimal", "standard", "debug")
-OBJECTIVES = ("autopilot", "battery", "balanced", "quality")
-AUTOPILOT_PREFERENCES = ("auto", "battery", "smoothness")
-HUD_POSITIONS = ("top-left", "top-right", "bottom-left", "bottom-right")
-HUD_DETAILS = ("minimal", "standard")
-BASE_FPS_RANGE = (20, 90)
-DEFAULT_PROFILE = "default"
-
-
-def default_profile() -> Dict[str, Any]:
-    return {"name": "Default", "fg": "auto", "base_fps": 45, "objective": "autopilot"}
-
-
-def defaults() -> Dict[str, Any]:
-    return {
-        "schema": SCHEMA,
-        "profiles": {DEFAULT_PROFILE: default_profile()},
-        "hud": {"enabled": True, "position": "top-right", "detail": "standard"},
-        "autopilot": {"preference": "auto"},
-        "power": {"enabled": True},
-        "engine": {"above_x3": False},
-    }
-
-
-def profile_key(app_id: Any) -> Optional[str]:
-    try:
-        app = int(app_id)
-    except (TypeError, ValueError, OverflowError):
-        return None
-    return f"app:{app}" if app > 0 and app != 769 else None
-
-
-def _int_in(value: Any, low: int, high: int, default: int) -> int:
-    try:
-        v = int(value)
-    except (TypeError, ValueError, OverflowError):
-        return default
-    return min(high, max(low, v))
-
-
-def normalize_profile(raw: Any, name: str = "Default") -> Dict[str, Any]:
+MODES = ("quality", "balanced", "battery", "autopilot")
+def normalize(raw):
     raw = raw if isinstance(raw, dict) else {}
-    base = default_profile()
-    return {
-        "name": str(raw.get("name") or name)[:80],
-        # Dash offers only Off; every other stored choice now means the mode picks the multiplier.
-        "fg": "off" if raw.get("fg") == "off" else "auto",
-        "base_fps": _int_in(raw.get("base_fps"), *BASE_FPS_RANGE, base["base_fps"]),
-        "objective": raw.get("objective") if raw.get("objective") in OBJECTIVES else base["objective"],
-    }
-
-
-def normalize(raw: Any) -> Dict[str, Any]:
-    raw = raw if isinstance(raw, dict) else {}
-    out = defaults()
-    profiles = raw.get("profiles") if isinstance(raw.get("profiles"), dict) else {}
-    for key, value in profiles.items():
-        if key == DEFAULT_PROFILE or (isinstance(key, str) and key.startswith("app:") and key[4:].isdigit()):
-            out["profiles"][key] = normalize_profile(value, "Default" if key == DEFAULT_PROFILE else key)
-    hud = raw.get("hud") if isinstance(raw.get("hud"), dict) else {}
-    out["hud"] = {
-        "enabled": bool(hud.get("enabled", True)),
-        "position": hud.get("position") if hud.get("position") in HUD_POSITIONS else "top-right",
-        "detail": hud.get("detail") if hud.get("detail") in HUD_DETAILS else "standard",
-    }
-    ap = raw.get("autopilot") if isinstance(raw.get("autopilot"), dict) else {}
-    out["autopilot"] = {"preference": ap.get("preference") if ap.get("preference") in AUTOPILOT_PREFERENCES else "auto"}
-    power = raw.get("power") if isinstance(raw.get("power"), dict) else {}
-    out["power"] = {"enabled": bool(power.get("enabled", True))}
-    eng = raw.get("engine") if isinstance(raw.get("engine"), dict) else {}
-    out["engine"] = {"above_x3": bool(eng.get("above_x3", False))}
-    return out
-
+    if "mode" in raw:
+        mode = raw["mode"]
+    else:
+        profiles = raw.get("profiles")
+        p = profiles.get("default", {}) if isinstance(profiles, dict) else {}
+        p = p if isinstance(p, dict) else {}
+        power = raw.get("power")
+        mode = "off" if p.get("fg") == "off" or (isinstance(power, dict) and power.get("enabled") is False) else p.get("objective", "autopilot")
+    return {"mode": mode if mode in MODES or mode == "off" else "autopilot"}
 
 class Settings:
-    def __init__(self, path: Path, owner: Optional[Tuple[int, int]] = None,
-                 clock: Callable[[], float] = time.time) -> None:
-        self.path = Path(path)
-        self.owner = owner
-        self.clock = clock
-        self.exists = self.path.exists()
+    def __init__(self, path, owner=None):
+        self.path, self.owner = Path(path), owner
         self.data = normalize(read_json(self.path, {}))
+        self.rev = 0
 
-    def _commit(self, data):
-        write_json_atomic(self.path, data, self.owner)
-        self.data = data
-        self.rev = getattr(self, "rev", 0) + 1
-        self.exists = True
+    def save(self):
+        write_json_atomic(self.path, self.data, self.owner)
 
-    def save(self) -> None:
-        self._commit(self.data)
-
-    def replace(self, data: Dict[str, Any]) -> None:
-        self._commit(normalize(data))
-
-    def _set_profiles(self, profiles):
-        self._commit({**self.data, "profiles": profiles})
-
-    # ---------------------------------------------------------------- profiles
-    def profile_for(self, app_id: Any) -> Tuple[str, Dict[str, Any]]:
-        key = profile_key(app_id)
-        if key and key in self.data["profiles"]:
-            return key, copy.deepcopy(self.data["profiles"][key])
-        return DEFAULT_PROFILE, copy.deepcopy(self.data["profiles"][DEFAULT_PROFILE])
-
-    def update_profile(self, key: str, changes: Dict[str, Any]) -> Dict[str, Any]:
-        if key not in self.data["profiles"]:
-            raise KeyError(key)
-        merged = {**self.data["profiles"][key], **changes}
-        profile = normalize_profile(merged, self.data["profiles"][key]["name"])
-        self._set_profiles({**self.data["profiles"], key: profile})
-        return copy.deepcopy(self.data["profiles"][key])
-
-    def make_game_profile(self, app_id: Any, name: str = "") -> str:
-        key = profile_key(app_id)
-        if key is None:
-            raise ValueError("no game is running")
-        if key not in self.data["profiles"]:
-            base = copy.deepcopy(self.data["profiles"][DEFAULT_PROFILE])
-            base["name"] = name or key
-            self._set_profiles({**self.data["profiles"], key: normalize_profile(base, base["name"])})
-        return key
-
-    def drop_game_profile(self, app_id: Any) -> bool:
-        key = profile_key(app_id)
-        if key in self.data["profiles"]:
-            self._set_profiles({k: p for k, p in self.data["profiles"].items() if k != key})
-            return True
-        return False
-
-    # ---------------------------------------------------------------- globals
-    def set_section(self, section: str, changes: Dict[str, Any]) -> Dict[str, Any]:
-        if section not in ("hud", "autopilot", "power", "engine"):
-            raise KeyError(section)
-        candidate = copy.deepcopy(self.data)
-        candidate[section] = {**candidate[section], **changes}
-        self.replace(candidate)
-        return copy.deepcopy(self.data[section])
+    def set_mode(self, mode):
+        if mode not in MODES and mode != "off":
+            raise ValueError("Invalid generation mode")
+        candidate = {"mode": mode}
+        write_json_atomic(self.path, candidate, self.owner)
+        self.data = candidate
+        self.rev += 1
+        return mode

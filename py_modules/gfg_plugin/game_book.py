@@ -77,17 +77,17 @@ class GameBook:
         return out
 
     @staticmethod
-    def key(app: int, refresh: int, dock: bool, variant: str = "") -> str:
-        return f"app:{int(app)}|{int(refresh)}|{'dock' if dock else 'hand'}" + ("|sr-light" if variant == "light" else "")
+    def key(app: int, refresh: int, dock: bool) -> str:
+        return f"app:{int(app)}|{int(refresh)}|{'dock' if dock else 'hand'}"
 
     def hint(self, app: int) -> Optional[Dict[str, str]]:
         return self.known.get(str(int(app or 0)))
 
-    def profile(self, app: int, refresh: int, dock: bool, variant: str = "") -> Dict[str, Any]:
+    def profile(self, app: int, refresh: int, dock: bool) -> Dict[str, Any]:
         """The game as GFG knows it: class and where it comes from, the known point, the medians."""
         if not app:
             return {"class": None, "source": None}
-        e = self.entries.get(self.key(app, refresh, dock, variant), {})
+        e = self.entries.get(self.key(app, refresh, dock), {})
         hint = self.hint(app)
         cls, source = e.get("class"), "measured"
         if cls not in CLASSES:
@@ -106,18 +106,18 @@ class GameBook:
             out[f"median_{name}"] = round(statistics.median(vals), 1) if vals else None
         return out
 
-    def _entry(self, app: int, refresh: int, dock: bool, variant: str = "") -> Dict[str, Any]:
-        k = self.key(app, refresh, dock, variant)
+    def _entry(self, app: int, refresh: int, dock: bool) -> Dict[str, Any]:
+        k = self.key(app, refresh, dock)
         e = self.entries.setdefault(k, {"sessions": []})
         e["updated"] = self.clock()
         return e
 
-    def note_point(self, app: int, refresh: int, dock: bool, point: int, tdp_w: Optional[float], top: int, variant: str = "") -> None:
+    def note_point(self, app: int, refresh: int, dock: bool, point: int, tdp_w: Optional[float], top: int) -> None:
         """A point the Governor locked as stable: the next launch starts there. A game that holds
         the top point (x2) at light watts is a light game."""
         if not app or not point:
             return
-        e = self._entry(app, refresh, dock, variant)
+        e = self._entry(app, refresh, dock)
         e["point"] = int(point)
         t = _num(tdp_w)
         if t is not None:
@@ -128,30 +128,30 @@ class GameBook:
                 e["class"] = "medium"
         self._save()
 
-    def note_measure(self, app: int, refresh: int, dock: bool, held: int, steps: List[int], variant: str = "") -> None:
+    def note_measure(self, app: int, refresh: int, dock: bool, held: int, steps: List[int]) -> None:
         """Full power held only x3 or less: a heavy game (unless already measured light)."""
         if not app or not held or len(steps) < 2:
             return
-        e = self._entry(app, refresh, dock, variant)
+        e = self._entry(app, refresh, dock)
         if held <= steps[1]:
             e["class"] = "heavy"
         elif e.get("class") == "heavy":
             e["class"] = "medium"
         self._save()
 
-    def not_light(self, app: int, refresh: int, dock: bool, variant: str = "") -> None:
+    def not_light(self, app: int, refresh: int, dock: bool) -> None:
         """The list said light, the Deck could not hold x2 at full power: medium from now on."""
         if not app:
             return
-        e = self._entry(app, refresh, dock, variant)
+        e = self._entry(app, refresh, dock)
         e["class"] = "medium"
         e.pop("point", None)
         self._save()
 
-    def end_session(self, app: int, refresh: int, dock: bool, summary: Dict[str, Any], variant: str = "") -> None:
+    def end_session(self, app: int, refresh: int, dock: bool, summary: Dict[str, Any]) -> None:
         if not app or (_num(summary.get("minutes")) or 0.0) < MIN_SESSION_MIN:
             return
-        e = self._entry(app, refresh, dock, variant)
+        e = self._entry(app, refresh, dock)
         e.setdefault("sessions", []).append({
             "end": round(self.clock()), "minutes": summary.get("minutes"), "mode": summary.get("mode"),
             "real": _num(summary.get("avg_real_fps")), "tdp": _num(summary.get("avg_tdp_w")),
