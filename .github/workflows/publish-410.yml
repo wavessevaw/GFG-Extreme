@@ -1,0 +1,98 @@
+name: Official GFG Extreme 4.1.0
+on:
+  push:
+    branches: [publish/4.1.0]
+    paths: ['.github/workflows/publish-410.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: publish-410
+  cancel-in-progress: false
+jobs:
+  package:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/download-artifact@v4
+        with:
+          name: GFG-Extreme-4.1.0-rc.3-Decky
+          run-id: 47469197643
+          github-token: ${{ github.token }}
+          path: candidate
+      - name: Confirm RC.3 and test final version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euxo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/47469197643" | jq -e '.head_sha == "5ae3c75edd401bd5468ebec1403b8228ed6c39c7" and .conclusion == "success"'
+          (cd candidate && sha256sum -c SHA256SUMS.txt)
+          echo '7cefd89664b607f4c6d8a55a931b68b5ab70fe5170c4c9fb9cfc72e85520861b  candidate/GFG-Extreme-v4_1_0-rc_3.zip' | sha256sum -c
+          python3 -m unittest discover -s tests -p 'test_*.py'
+          python3 -m sandbox.run
+          npm ci
+          npm run build
+          git diff --exit-code -- dist/index.js
+          npx playwright-core install --with-deps chromium
+          node frontend/harness/smoke.mjs
+      - name: Repackage exact verified runtime and validate final archive
+        run: |
+          set -euxo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y libvulkan-dev mesa-vulkan-drivers libegl1 libgles2 libgbm1 libpulse0 libpipewire-0.3-0
+          unzip -q candidate/*.zip -d previous
+          cp -a previous/GFG-Extreme/runtime runtime
+          cp -a previous/GFG-Extreme/bench bench
+          test "$(cat runtime/VERSION)" = kedavra-4.1.0-rc.3
+          printf 'kedavra-4.1.0\n' > runtime/VERSION
+          for directory in out verify; do
+            bash scripts/build_release.sh 4.1.0 "$PWD/runtime" "$PWD/$directory" "$PWD/bench"
+          done
+          cmp out/*.zip verify/*.zip
+          (cd out && sha256sum -c SHA256SUMS.txt)
+          python3 tools/audit41/validate_zip.py out/*.zip candidate/*.zip
+          python3 - <<'PY'
+          import zipfile
+          from pathlib import Path
+          with zipfile.ZipFile(next(Path("candidate").glob("*.zip"))) as old, zipfile.ZipFile(next(Path("out").glob("*.zip"))) as new:
+              a={n:old.read(n) for n in old.namelist() if not n.endswith("/")}
+              b={n:new.read(n) for n in new.namelist() if not n.endswith("/")}
+              assert a.keys()==b.keys(), (a.keys()-b.keys(),b.keys()-a.keys())
+              changed={n for n in a if a[n]!=b[n]}
+              expected={"GFG-Extreme/package.json","GFG-Extreme/plugin.json","GFG-Extreme/py_modules/gfg_plugin/paths.py","GFG-Extreme/runtime/VERSION"}
+              print("Changed package members:",sorted(changed))
+              assert changed==expected, changed
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: GFG-Extreme-4.1.0-Decky
+          path: out/
+  publish:
+    needs: package
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: GFG-Extreme-4.1.0-Decky
+          path: out
+      - name: Publish stable 4.1.0 as Latest
+        run: |
+          set -euxo pipefail
+          (cd out && sha256sum -c SHA256SUMS.txt)
+          if gh release view v4.1.0 >/dev/null 2>&1; then
+            echo "Release already exists; refusing overwrite"; exit 1
+          fi
+          gh release create v4.1.0 --target "$GITHUB_SHA" --title "GFG Extreme 4.1.0" --notes-file RELEASE_DESCRIPTION_V4_1_0.md --draft out/GFG-Extreme-v4_1_0.zip out/SHA256SUMS.txt
+          gh release edit v4.1.0 --draft=false --prerelease=false --latest=true
+          # Keep the older RC.3 available to testers, but no longer mark it as stable.
+          gh release edit v4.1.0-rc.3 --prerelease --latest=false
+          gh api "repos/$GITHUB_REPOSITORY/releases/latest" | jq -e '.tag_name == "v4.1.0" and .name == "GFG Extreme 4.1.0" and .draft == false and .prerelease == false'
