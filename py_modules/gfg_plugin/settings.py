@@ -84,6 +84,10 @@ def normalize(raw: Any) -> Dict[str, Any]:
     for key, value in profiles.items():
         if key == DEFAULT_PROFILE or (isinstance(key, str) and key.startswith("app:") and key[4:].isdigit()):
             out["profiles"][key] = normalize_profile(value, "Default" if key == DEFAULT_PROFILE else key)
+            if key == DEFAULT_PROFILE:
+                # Default Core values live in engine; stale profile overrides
+                # must not shadow them in Dash or propagate to new games.
+                out["profiles"][key].pop("core", None)
     hud = raw.get("hud") if isinstance(raw.get("hud"), dict) else {}
     out["hud"] = {
         "enabled": bool(hud.get("enabled", True)),
