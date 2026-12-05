@@ -1,0 +1,43 @@
+name: Export verified Dual SR test ZIP
+on:
+  push:
+    branches: [test/4.1.1-dual.1]
+    paths: ['.github/workflows/export-dual-sr.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  export:
+    runs-on: ubuntu-24.04
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 370d27839425fac50b17e80e9ecee0a74b93acab
+      - uses: actions/checkout@v4
+        with:
+          repository: wavessevaw/GSF_Kedavra
+          ref: 8533394123f8df5d4011fe30eec865dbbf251c05
+          path: engine
+      - uses: actions/download-artifact@v4
+        with:
+          name: dual-sr-runtime
+          run-id: 47492313300
+          github-token: ${{ github.token }}
+      - name: Confirm verified build stages and reproduce package
+        run: |
+          set -euxo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/47493085383/jobs" | jq -e '.jobs[0].steps | any(.name=="Backend, sandbox and UI tests" and .conclusion=="success") and any(.name=="Verify the user-supplied Light and official Ultra references" and .conclusion=="success") and any(.name=="Package Decky and verify installation" and .conclusion=="success")'
+          sudo apt-get update -qq
+          sudo apt-get install -y build-essential libvulkan-dev libegl1 libgles2 libgbm1 libpulse0 libpipewire-0.3-0
+          tar -xzf engine-input.tar.gz
+          bash tools/audit41/build_bench.sh engine bench
+          bash scripts/build_release.sh 4.1.1-dual.1 "$PWD/runtime" "$PWD/out" "$PWD/bench"
+          (cd out && sha256sum -c SHA256SUMS.txt)
+          unzip -tq out/*.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: GFG-Extreme-4.1.1-dual.1-Decky
+          path: out/
+          if-no-files-found: error
