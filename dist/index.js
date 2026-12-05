@@ -372,7 +372,7 @@ var coreIcons = {
 };
 function selectedCore(s) {
   const profile = s.settings.profiles[s.profiles.active] || s.settings.profiles.default;
-  const core = { ...s.settings.engine, ...profile.core };
+  const core = { ...s.settings.engine, ...s.profiles.active === "default" ? {} : profile.core };
   return {
     super_resolution: !!core.super_resolution,
     focus: core.super_resolution ? core.sr_focus !== false : !!profile.filters?.focus,
@@ -389,7 +389,7 @@ function coreStatus(s, feature, selected) {
   if (feature === "focus" && engine.post_error) return "ON \xB7 ERROR";
   if (feature === "blade") {
     if (!engine.blade_enabled || engine.blade_applied === false) return "ON \xB7 WAIT";
-    if (engine.blade_path_reason === "allocation_failed") return "ON \xB7 ERROR";
+    if (["allocation_failed", "present_failed"].includes(engine.blade_path_reason)) return "ON \xB7 ERROR";
     if (["unsupported_geometry", "unsupported_source"].includes(engine.blade_path_reason)) return "ON \xB7 SOURCE";
   }
   if (["pq", "scrgb", "hdr10"].includes(engine.transfer)) return "ON \xB7 HDR";
@@ -626,7 +626,8 @@ function Engine({ s, set }) {
       typeof eng.sr_model_active === "string" ? h(Row, { k: "SR processing", v: eng.sr_active ? "Active" + (eng.sr_gpu_over_budget ? " \xB7 high load" : "") : (eng.sr_path_reason || "off").replaceAll("_", " ") }) : null,
       eng.sr_active && num(eng.gpu_sr_us_last) !== null && eng.gpu_sr_us_last >= 0 ? h(Row, { k: "SR GPU", v: (eng.gpu_sr_us_last / 1e3).toFixed(2) + " ms" }) : null,
       eng.focus_active && num(eng.gpu_focus_chain_us_last) !== null && eng.gpu_focus_chain_us_last >= 0 ? h(Row, { k: "Focus chain GPU", v: (eng.gpu_focus_chain_us_last / 1e3).toFixed(2) + " ms" }) : null,
-      selectedCore(s).blade ? h(Row, { k: "Blade processing", v: eng.blade_active ? "Active" : (eng.blade_path_reason || "Waiting").replaceAll("_", " ") }) : null,
+      selectedCore(s).blade ? h(Row, { k: "Blade processing", v: eng.blade_active ? eng.blade_phase ? "SR" + (eng.blade_with_focus ? " + Focus" : "") : "Standalone" : (eng.blade_path_reason || "Waiting").replaceAll("_", " ") }) : null,
+      selectedCore(s).blade && num(eng.blade_presented_frames) !== null ? h(Row, { k: "Blade displayed frames", v: String(eng.blade_presented_frames) }) : null,
       eng.blade_active && num(eng.gpu_blade_us_last) !== null && eng.gpu_blade_us_last >= 0 ? h(Row, { k: "Blade GPU", v: (eng.gpu_blade_us_last / 1e3).toFixed(2) + " ms" }) : null,
       h(Row, { k: "Color", v: eng.transfer === "pq" ? "HDR10 (PQ)" : eng.transfer === "scrgb" ? "HDR (scRGB)" : "SDR" }),
       h(Row, { k: "Policy", v: (pol.state || "\u2014")[0].toUpperCase() + (pol.state || "\u2014").slice(1) + (pol.epoch ? " \xB7 rev " + pol.epoch : "") })
