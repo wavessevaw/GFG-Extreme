@@ -8,10 +8,12 @@
 - Phase-aware reconstruction and bounded detail refinement.
 
 ### Kedavra Core
-- Native integration of Super Resolution, Focus and Blade within Gamescope.
-- Automatic game resolution management for 1024×640 to 1280×800 Super Resolution.
-- Independent Focus processing, enabled automatically with SR and optionally disabled.
-- Separate per-application core settings and status reporting.
+- Phase-aware, separable learned Super Resolution for 1024×640 → 1280×800, with a six-tap reconstruction kernel and adaptive protection of high-contrast edges.
+- A single efficient native reconstruction path, with no silent model substitution under GPU pressure.
+- Dedicated Super Resolution control and independent Focus and Blade controls in Dash.
+- Live activation and deactivation; automatic Steam resolution preparation and restoration of the previous game setting when disabled.
+- Focus is enabled automatically when SR is activated and can be disabled independently.
+- Per-game Core settings and confirmed processing status.
 
 ### GSF Kedavra Engine
 - Audit.2-derived engine with the original SR, Focus, Blade and FG algorithms retained.
@@ -45,14 +47,14 @@
 - Updated runtime version and verified upgrade path from RC.3.
 
 ### Testing
-- 309 backend tests, Sandbox scenarios, frontend build and smoke tests passed.
+- Backend tests, sandbox scenarios, frontend build and smoke tests passed.
 - Packaged Vulkan tests, upgrade validation, reproducibility and SHA-256 checks passed.
 - RC.2 runtime and shader payloads retained byte-for-byte, apart from the runtime version marker.
 
 ## Known limitations
-Engine overhead can be high on Steam Deck, especially with multiple graphics features enabled, and may limit TDP savings. Hardware performance and power savings are not yet independently quantified. Further performance optimization is planned separately.
+Dedicated Super Resolution requires a compatible SDR 1024×640 game surface and 1280×800 output. Live changes to the game surface size depend on the title and SteamOS. Focus and Blade add GPU cost; actual performance and power savings vary by game.
 
 ## Installation
 Install `GFG-Extreme-v4_1_0.zip` via Decky Loader, then open Setup → Engine Install → Reinstall and reboot. Verify the archive using `SHA256SUMS.txt`.
 
-[Build and validation](https://github.com/wavessevaw/GFG-Extreme/actions/runs/47469197643) · [Engine source](https://github.com/wavessevaw/GSF_Kedavra/tree/a945affff0a95327eb5278ac25521213b745dc08)
+[Engine source](https://github.com/wavessevaw/GSF_Kedavra/tree/9e6d055af05acd89fa4fee1f37231500ce817fcc)
