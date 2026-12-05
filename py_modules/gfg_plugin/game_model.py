@@ -136,12 +136,14 @@ class GameModelStore:
                 # not the wattage at which a previous cap failed.
                 entry["failed"].pop(point, None)
         self._entries[key] = entry
-        self._last_write[key] = now
         if len(self._entries) > MAX_ENTRIES:
             oldest = sorted(self._entries, key=lambda k: self._entries[k]["updated"])[: len(self._entries) - MAX_ENTRIES]
             for stale in oldest:
                 del self._entries[stale]
-        return self._save()
+        if self._save():
+            self._last_write[key] = now
+            return True
+        return False
 
     # Session-scale: a point that failed in one scene can hold in a lighter one later, so a failure
     # only bridges controller restarts (mode switches, plugin reloads) within the same play session.
@@ -246,14 +248,21 @@ class GameModelStore:
         return len(gone) + len(floors)
 
     def _save(self) -> bool:
+        tmp = None
         try:
             self.path.parent.mkdir(parents=True, exist_ok=True)
             fd, tmp = tempfile.mkstemp(prefix=self.path.name + ".", suffix=".tmp", dir=str(self.path.parent))
             with os.fdopen(fd, "w", encoding="utf-8") as handle:
                 json.dump({"version": 1, "entries": self._entries, "floors": self._floors}, handle, sort_keys=True)
-            os.replace(tmp, self.path)
             if self.owner is not None and os.geteuid() == 0:
-                os.chown(self.path, *self.owner)
+                os.chown(tmp, *self.owner)
+            os.replace(tmp, self.path)
             return True
         except OSError:
             return False
+        finally:
+            if tmp is not None:
+                try:
+                    os.unlink(tmp)
+                except OSError:
+                    pass

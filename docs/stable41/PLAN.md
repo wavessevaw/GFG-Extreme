@@ -9,3 +9,5 @@ Baseline: plugin 903a5bb5588b041cd94388827e78de1b3667135e; engine 6eb7d64c9c5592
 5. RC packaging: reproducibility, shader embedding, version coherence and frontend checks; physical Deck acceptance before official release.
 
 Hardware acceptance: installation and reboot, eight SR/Focus/Blade combinations, 640p to 800p and FG, workload changes, HUD benchmark, telemetry, temperature and power. No hardware performance claim from software Vulkan or simulation. No official release automatically.
+
+Persistence review: failed cache writes must not replace the previous valid file, leave staging files behind or rate-limit the next retry. Governor thresholds and decision code are unchanged.
