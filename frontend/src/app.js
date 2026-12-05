@@ -152,8 +152,11 @@ function coreStatus(s, feature, selected) {
   if (feature === "focus" && engine.post_error) return "ON · ERROR";
   if (["pq", "scrgb", "hdr10"].includes(engine.transfer)) return "ON · HDR";
   if (engine.transfer !== "sdr") return "ON · WAIT";
-  if (srModel && engine.sr_gpu_limited && engine.sr_selected) return "ON · LIMIT";
-  const processing = srModel ? engine.sr_active :
+  if (srModel && typeof engine.sr_model_active !== "string") return "ON · SETUP";
+  if (srModel && engine.sr_path_reason === "unsupported_layer") return "ON · FALLBACK";
+  if (srModel && engine.sr_path_reason === "allocation_failed") return "ON · ERROR";
+  if (srModel && engine.sr_path_reason === "waiting_surface") return "ON · SOURCE";
+  const processing = srModel ? engine.sr_active && engine.sr_model_active === (light ? "light" : "ultra") :
     feature === "focus" ? engine.focus_active : engine.blade_enabled && engine.blade_active;
   return processing ? "ON · LIVE" : "ON · WAIT";
 }
@@ -166,7 +169,12 @@ function KedavraCore({s, set}) {
     const status = coreStatus(s, key, on);
     const change = () => set(async () => {
       await rpc.core(s.profiles.active, key === "super_resolution" ? "sr_ultra" : key, !on);
-      if (sr) await restoreSteamResolution?.();
+      if (sr) {
+        // Explicit OFF -> ON may prepare the current game's Steam property.
+        // Light <-> Ultra must never change Steam Properties or relaunch.
+        const activate = !selected.super_resolution && !on && s.live?.game ? s.live.app : 0;
+        await restoreSteamResolution?.(activate);
+      }
     });
     const props = {key, className: "core-key " + key + (on ? " on" : ""), role: "button",
       "aria-label": title + ", " + status, "aria-pressed": on, onClick: change};
@@ -743,7 +751,18 @@ function installSteamResolution() {
       }
     }
   };
-  const requestSync = () => restoreDisabled(true);
+  const requestSync = async (activeApp=0) => {
+    await restoreDisabled(true);
+    if (!activeApp || disposed || !ledgerReady || mutationsInFlight) return;
+    try {
+      const current = await deadline(rpc.state(), 1500);
+      if (current?.live?.game && current.live.app === activeApp &&
+          current.live.engine?.fresh && current.live.engine?.sr_dual_capable &&
+          typeof current.live.engine.sr_model_active === "string" &&
+          srFor(activeApp,current.settings) === true && srFor(activeApp) === true)
+        await prepare(activeApp);
+    } catch (e) { report(e); }
+  };
   restoreSteamResolution = requestSync;
   const timer = setInterval(restoreDisabled, 2000);
   restoreDisabled();
