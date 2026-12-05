@@ -69,3 +69,16 @@ class CoreProfileTest(unittest.TestCase):
         self.cfg.set_core(self.key, "super_resolution", False)
         self.assertFalse(self.cfg.core_for(42)["super_resolution"])
         self.assertTrue(self.cfg.core_for(99)["super_resolution"])
+
+    def test_default_profile_cannot_shadow_global_blade_setting(self):
+        raw = self.cfg.data
+        raw["profiles"]["default"]["core"] = {"blade": False, "super_resolution": False}
+        raw["engine"]["blade"] = True
+        self.cfg.replace(raw)
+        self.assertNotIn("core", self.cfg.data["profiles"]["default"])
+        self.assertTrue(self.cfg.core_for(99)["blade"])
+        key = self.cfg.make_game_profile(99)
+        self.assertNotIn("core", self.cfg.data["profiles"][key])
+        self.assertTrue(self.cfg.core_for(99)["blade"])
+        self.cfg.set_core("default", "blade", False)
+        self.assertFalse(self.cfg.core_for(99)["blade"])
