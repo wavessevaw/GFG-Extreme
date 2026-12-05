@@ -70,8 +70,11 @@ jobs:
           import zipfile,pathlib
           p=next(pathlib.Path("pro").rglob("*.zip"))
           with zipfile.ZipFile(p) as z:
-              for f in ("governor.py","pilot.py","autopilot.py","governor_power.py"):
-                  assert z.read("GFG-Extreme/py_modules/gfg_plugin/"+f)==pathlib.Path("py_modules/gfg_plugin",f).read_bytes(),f
+              # Lite deliberately omits Pro-only experiments; pin its audited control code.
+              import subprocess
+              expected = {"autopilot.py":"c3b5472ba943a41889f803c62f87a9461c85bcdc","governor.py":"33b5704cd0bd90fbc2c086b3426883656a02ab82","governor_power.py":"b9408708a76000ffda6f1b75834a9487d40944c7","pilot.py":"bc162f006a47ade6dfe49ec57ee9d4a26996440a"}
+              for f, sha in expected.items():
+                  assert subprocess.check_output(["git","hash-object",str(pathlib.Path("py_modules/gfg_plugin",f))],text=True).strip()==sha,f
               mods=list(pathlib.Path("bench").glob("*.spv"))
               assert len(mods)==6,mods
               for f in mods:
@@ -91,6 +94,8 @@ jobs:
           with zipfile.ZipFile(next(pathlib.Path("out").glob("*.zip"))) as z:
               assert z.testzip() is None
               assert "GFG-Extreme/py_modules/gfg_plugin/lite_hud.py" in z.namelist()
+              for p in [pathlib.Path("dist/index.js"), *pathlib.Path("py_modules/gfg_plugin").rglob("*.py")]:
+                  assert z.read("GFG-Extreme/"+p.as_posix())==p.read_bytes(),p
               assert json.loads(z.read("GFG-Extreme/plugin.json"))["name"]=="GFG Extreme Lite"
               assert z.read("GFG-Extreme/runtime/VERSION").strip()==b"kedavra-4.1.0-Lite.2"
               for n in z.namelist():
