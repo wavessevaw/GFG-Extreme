@@ -2,7 +2,7 @@
 // @ts-ignore
 
 // Prevents it from being duplicated in output.
-const manifest = {"name": "GFG Extreme", "author": "Eugenio Segala", "flags": ["root"], "api_version": 1, "publish": {"tags": ["frame-generation", "framegen", "gamescope", "kedavra", "tdp", "steam-deck", "gfg-extreme"], "description": "GFG Extreme 3.0: frame generation x2–x3.75 on its own engine (GSF Kedavra in Gamescope), Autopilot, TDP Governor, Power Split and GPU clock ceiling. No Lossless Scaling."}};
+const manifest = {"name":"GFG Extreme Lite","author":"Eugenio Segala","flags":["root"],"api_version":1,"publish":{"tags":["frame-generation","framegen","gamescope","kedavra","tdp","steam-deck","gfg-extreme"],"description":"GFG Extreme Lite 4.1.0: compositor-native frame generation and TDP Governor."}};
 const API_VERSION = 2;
 const internalAPIConnection = window.__DECKY_SECRET_INTERNALS_DO_NOT_USE_OR_YOU_WILL_BE_FIRED_deckyLoaderAPIInit;
 // Initialize
@@ -34,7 +34,7 @@ const definePlugin = (fn) => {
 // frontend/src/theme.js
 var css = `
 .gfg-lite{--green:#52d64a;--bg:#0b100c;--panel:#161e17;--text:#eef5ed;--muted:#a3b2a1;font-family:"Motiva Sans",system-ui,sans-serif;background:var(--bg);color:var(--text);padding:10px;font-size:12px;min-height:100%}.gfg-lite *{box-sizing:border-box}
-.gfg-lite header{display:flex;align-items:center;gap:6px;font-size:12px;letter-spacing:1px;margin:6px 0 15px}.gfg-lite header b{color:var(--green)}.gfg-lite header small{margin-left:auto;color:var(--muted);letter-spacing:0}.lite-logo{display:inline-block;width:25px;height:25px;background:var(--green);mask-size:contain;mask-repeat:no-repeat;mask-position:center;-webkit-mask-size:contain;-webkit-mask-repeat:no-repeat;-webkit-mask-position:center}
+.gfg-lite header{display:flex;align-items:center;gap:6px;font-size:12px;letter-spacing:1px;margin:6px 0 15px}.gfg-lite header b{color:var(--green)}.gfg-lite header small{margin-left:auto;color:var(--muted);letter-spacing:0}.lite-logo{display:inline-block;width:25px;height:25px;object-fit:contain;flex-shrink:0}
 .lite-card{background:var(--panel);border:1px solid #29382c;border-radius:12px;padding:12px;margin:0 0 10px}.lite-card p{color:var(--muted);line-height:1.4;margin:8px 0 0}
 .lite-key{display:flex;justify-content:center;align-items:center;text-align:center;padding:9px 10px;min-height:34px;background:#232c23;color:var(--text);border:1px solid #38493a;border-radius:8px;font:inherit;cursor:pointer;flex:1}.lite-key.active{border-color:var(--green);background:#243d22;color:var(--green);font-weight:700}.lite-key:focus-visible{outline:2px solid var(--green)}.lite-key[disabled]{opacity:.5}.lite-modes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin-top:16px}.lite-status{font-weight:700;margin-bottom:10px}
 .lite-rings{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 4px}.lite-ring{position:relative;text-align:center}.lite-ring svg{width:64px;height:64px;display:block;margin:auto}.lite-ring-value{position:absolute;top:15px;left:0;right:0;font-size:17px;font-weight:800;font-variant-numeric:tabular-nums}.lite-ring-value small{display:block;color:var(--muted);font-size:9px}.lite-ring-label{font-size:9px;letter-spacing:.6px;color:var(--muted);margin-top:3px}.lite-error{color:#ffb5a0;background:#41251e;padding:10px;border-radius:8px;margin-bottom:8px}.lite-wait{color:var(--green);text-align:center}
@@ -72,7 +72,10 @@ function Content() {
     const id = ++seq.current;
     try {
       const next = await rpc.get_state();
-      if (id === seq.current) setS(next);
+      if (id === seq.current) {
+        setS(next);
+        setError("");
+      }
     } catch (e2) {
       if (id === seq.current) setError(String(e2?.message || e2));
     }
@@ -107,16 +110,16 @@ function Content() {
   }
   const live = s?.live || {}, g = live.governor || {}, e = live.engine || {}, l = live.live || {}, hud = s?.hud === true;
   const gate = s?.gate || {}, ready = gate.state === "ready", mode = s?.mode;
-  const logo = h("span", { className: "lite-logo", style: { maskImage: "url(" + LOGO + ")", WebkitMaskImage: "url(" + LOGO + ")" } });
+  const logo = h("img", { className: "lite-logo", src: LOGO, width: 25, height: 25, alt: "" });
   const running = mode !== "off" && live.game && e.state === "active" && live.policy?.state === "confirmed" && live.mode === mode;
   const status = mode === "off" ? e.state === "active" || g.owned ? "Stopping\u2026" : "Off" : running ? "Generation active" : live.controller || (!live.game ? "Waiting for a game" : "Measuring / applying");
   return h(
     "div",
     { className: "gfg-lite" },
     h("style", null, css),
-    h("header", null, logo, h("strong", null, "GFG EXTREME "), h("b", null, "LITE"), h("small", null, "4.1.0")),
+    h("header", null, logo, h("strong", null, "GFG EXTREME "), h("b", null, "LITE"), h("small", null, "4.1.0 L3")),
     error ? h("div", { className: "lite-error", role: "alert" }, error) : null,
-    !s ? h("p", null, "Loading\u2026") : !ready ? h(
+    !s ? error ? h(Key, { disabled: busy, onClick: read }, "Retry") : h("p", null, "Loading\u2026") : !ready ? h(
       "section",
       { className: "lite-card" },
       h("p", null, gate.state === "reboot" ? "Reboot to start the Lite engine." : gate.error || "Install the generation-only engine. Remove the Pro engine first if switching editions."),
@@ -133,7 +136,7 @@ function Content() {
     busy ? h("p", { className: "lite-wait" }, "Applying\u2026") : null
   );
 }
-var app_default = definePlugin(() => ({ name: "GFG Extreme Lite", titleView: h("div", { className: window.DFL?.staticClasses?.Title }, "GFG \xB7 EXTREME LITE"), alwaysRender: false, content: h(Content), icon: h("div", { style: { width: 24, height: 24, backgroundColor: color, maskImage: "url(" + LOGO + ")", maskSize: "contain", maskRepeat: "no-repeat", WebkitMaskImage: "url(" + LOGO + ")", WebkitMaskSize: "contain", WebkitMaskRepeat: "no-repeat" } }) }));
+var app_default = definePlugin(() => ({ name: "GFG Extreme Lite", titleView: h("div", { className: window.DFL?.staticClasses?.Title }, "GFG \xB7 EXTREME LITE"), alwaysRender: false, content: h(Content), icon: h("img", { src: LOGO, width: 20, height: 20, alt: "" }) }));
 export {
   app_default as default
 };
