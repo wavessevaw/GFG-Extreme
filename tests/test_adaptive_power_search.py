@@ -209,3 +209,50 @@ class AdaptivePowerSearchTest(unittest.TestCase):
         self.g._decide(self.clock(), {**self.good, "search_coverage": False}, 60)
         self.g._write.assert_called_once_with(10.0, "search-rollback", force=True)
         self.assertFalse(self.g.search_probe)
+
+    def test_initial_probe_recovery_retries_without_forgetting_target(self):
+        g = self.g
+        g.search_probe = False
+        g._write.return_value = False
+        g._restore_acquisition(10.0, "step-dipped")
+        self.assertEqual(g.acquisition_restore, (10.0, "step-dipped", 30, 9.0))
+        self.assertEqual(g.probe_from, 10.0)
+        self.assertEqual(g.floors, {})
+        g._write.return_value = True
+        g._retry_acquisition_restore()
+        self.assertIsNone(g.acquisition_restore)
+        self.assertIsNone(g.probe_from)
+        self.assertEqual(g.floors[30][0], 9.0)
+        self.assertEqual(g._write.call_count, 2)
+
+    def test_window_rejection_keeps_initial_rollback_pending(self):
+        g = self.g
+        g.search_probe = False
+        g._write.return_value = False
+        g._decide(self.clock(), {"ok": False, "reason": "below-cap", "real": 24}, 60)
+        self.assertIsNotNone(g.acquisition_restore)
+        self.assertEqual(g.probe_from, 10.0)
+
+    def test_failed_initial_write_does_not_create_probe(self):
+        g = self.g
+        g.search_probe = False
+        g.probe_from = None
+        g.tdp = 15.0
+        g._write.return_value = False
+        g._first_level(30)
+        self.assertIsNone(g.probe_from)
+
+    def test_thermal_limit_precedes_profile_switch_during_search(self):
+        from sandbox.vdeck import VPower
+        power = VPower(user_tdp=15.0)
+        g = PowerGovernor(power, None, clock=self.clock)
+        g._start("game", "autopilot")
+        g.cap, g.epoch = 30, 1
+        g._write(9.0, "test")
+        g.search_probe, g.probe_from = True, 10.0
+        g.tick({"game": True, "key": "game", "objective": "quality",
+                "cap": 30, "epoch": 1, "real": 30, "pace": 1.0,
+                "draw_w": 9.0, "temp_c": 90})
+        self.assertFalse(g.search_probe)
+        self.assertLessEqual(power.tdp, 9.0)
+        self.assertLessEqual(g.thermal_ceiling, 9.0)
