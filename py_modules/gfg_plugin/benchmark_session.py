@@ -23,7 +23,8 @@ class BenchmarkSession:
         app = int(st.get('app_id') or 0)
         core = self.s.settings.core_for(app)
         return dict(app=app, refresh=refresh, dock=dock,
-                    sr=core['super_resolution'], blade=core['blade'], fg=profile.get('fg', 'auto'),
+                    sr=core['super_resolution'], sr_light=bool(core['super_resolution'] and core['sr_light']),
+                    sr_model_ready=(not core['super_resolution'] or (bool(st.get('sr_dual_capable')) and st.get('sr_light') is core['sr_light']) or (not core['sr_light'] and not st.get('sr_dual_capable'))), blade=core['blade'], fg=profile.get('fg', 'auto'),
                     ac=power.get('external_power'), mode=profile['objective'],
                     post=filters.to_post(profile['filters']), hdr=st.get('transfer'),
                     response60=refresh == 60 and profile.get('fg', 'auto') in ('auto', 'x2'))
@@ -52,6 +53,8 @@ class BenchmarkSession:
         if self.saved or self.b.active or self.b.phase=='result': return
         if not st.get('fresh') or st.get('steam_ui') or not ctx['app'] or ctx['app']==769:
             self.message='An active game is required'; return
+        if not ctx.get('sr_model_ready', True):
+            self.message='Wait for the selected SR model or install the matching runtime'; return
         if st.get('hud_input_version')!=1 or 'native_frame_ms' not in st:
             self.message='Install matching Gamescope runtime'; return
         self.s.boost.stop() if self.s.boost else None
@@ -93,7 +96,7 @@ class BenchmarkSession:
                     record=copy.deepcopy(result)
                     record['user_accepted']=True
                     record['created']=time.time()
-                    key=f"{ctx['app']}:{ctx['mode']}:{refresh}:{int(dock)}:{ctx['ac']}"
+                    key=f"{ctx['app']}:{ctx['mode']}:{refresh}:{int(dock)}:{ctx['ac']}" + (":sr-light" if ctx.get("sr_light") else "")
                     self.s.settings.save_benchmark(key, ctx['app'], record)
                     # Re-enter the normal mode-specific Pilot/Governor pipeline now.
                     # The selected TDP is a starting hint, never an unguarded cap.
