@@ -40,7 +40,7 @@ class ResolutionController:
         if not self.enabled(target):
             # A backend/Decky restart may leave a compositor request alive.
             # Do not rely solely on the controller's in-memory app field.
-            if not self.app and st.get("fresh") and st.get("sr_capable") and (st.get("sr_managed_app") or st.get("sr_selected") or st.get("sr_model_active") in ("light", "ultra")):
+            if not self.app and st.get("fresh") and st.get("sr_capable") and (st.get("sr_managed_app") or st.get("sr_selected") or st.get("sr_model_active") in ("sep6", "light", "ultra")):
                 self.ctl.set_var("kfg_sr", "0")
             self.stop()
             return
@@ -71,7 +71,7 @@ class ResolutionController:
         if st.get("sr_selected") and actual == (1024, 640):
             if "sr_model_active" in st:
                 mode = st.get("sr_model_active")
-                self.message = f"640p confirmed; {mode.title()} active" if mode in ("light", "ultra") and st.get("sr_active") else "640p confirmed; waiting for selected model"
+                self.message = "640p confirmed; Super Resolution active" if mode == "sep6" and st.get("sr_active") else "640p confirmed; waiting for selected model"
             else:
                 self.message = "640p confirmed; Native SR active"
         elif st.get("sr_selected"):
