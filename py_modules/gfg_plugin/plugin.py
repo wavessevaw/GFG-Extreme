@@ -19,7 +19,7 @@ from .game_model import GameModelStore
 from .game_book import GameBook
 from .governor_battery import read_battery
 from .governor_power import SteamDeckPowerActuator
-from .host_sensors import HostSensors
+from .host_sensors import HostSensors, device_name
 from .kedavra.ctl import Control
 from .kedavra.controller import ControllerLease
 from .kedavra.install import Installer
@@ -35,6 +35,7 @@ PLUGIN_DIR = Path(__file__).resolve().parent.parent.parent
 class Plugin:
     async def _main(self) -> None:
         self.home = Path(decky.DECKY_USER_HOME)
+        self.device = device_name()
         self.owner = home_owner(self.home)
         uid = self.owner[0] if self.owner else 1000
         self.data = paths.data_dir(self.home)
@@ -161,7 +162,7 @@ class Plugin:
         return self._gate_cache
 
     async def get_state(self):
-        return {"version": paths.VERSION, "mode": self.settings.data["mode"], "hud": self.settings.data["hud"],
+        return {"version": paths.VERSION, "device": self.device, "mode": self.settings.data["mode"], "hud": self.settings.data["hud"],
                 "gate": await self._worker(self._gate), "live": self.state}
 
     async def set_mode(self, mode):
