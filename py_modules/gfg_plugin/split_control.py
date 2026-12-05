@@ -96,6 +96,11 @@ class SplitControl:
         available = bool(self.cpu.discover())
         if getattr(self.cpu, "restore_pending", False):
             self.cpu.restore()
+            if getattr(self.cpu, "restore_pending", False):
+                self.reals.clear()
+                self.status = {"enabled": bool(ctx.get("enabled")), "phase": "restore-pending",
+                               "available": available, "reason": "cpu-restore-pending"}
+                return self.status
         if not ctx.get("game") or not available:
             self._end()
             self.status = {"enabled": bool(ctx.get("enabled")), "phase": "off", "available": available,
@@ -119,11 +124,13 @@ class SplitControl:
         split = self.split
         assert split is not None and self.memory is not None
         split.enabled = bool(ctx.get("enabled")) and not self.game_off
-        if ctx.get("real") is not None:
-            self.reals.append(float(ctx["real"]))
         sensors = ctx.get("sensors") or {}
         eligible = bool(ctx.get("steady") and not ctx.get("menu") and not self.cpu.external_change
                         and not getattr(self.cpu, "restore_pending", False))
+        if not eligible or ctx.get("real") is None:
+            self.reals.clear()
+        else:
+            self.reals.append(float(ctx["real"]))
         real = statistics.median(self.reals) if self.reals else None
         point = float(ctx.get("point") or 0)
         pairs_before = len(split.pairs)

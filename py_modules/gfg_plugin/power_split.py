@@ -348,7 +348,8 @@ class SplitMemory:
             # under the corrected real-frame-safe evidence contract.
             record = {}
         self.level = int(record.get("level") or 0) if _ok(record.get("level")) else 0
-        self.pairs = [float(v) for v in (record.get("pairs") or []) if _ok(v)][-KEEP_PAIRS:]
+        pairs = record.get("pairs")
+        self.pairs = [float(v) for v in pairs if _ok(v)][-KEEP_PAIRS:] if isinstance(pairs, list) else []
         self.pair_sessions = int(record.get("pair_sessions") or 0) if _ok(record.get("pair_sessions")) else 0
         self.sessions = int(record.get("sessions") or 0) if _ok(record.get("sessions")) else 0
         off = record.get("off")

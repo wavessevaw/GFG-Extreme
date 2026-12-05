@@ -220,9 +220,12 @@ def _panel(w: int, h: int, radius: float) -> bytes:
 
 
 def _num(v: Any) -> Optional[float]:
-    if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v) or v < 0:
+    if isinstance(v, bool) or not isinstance(v, (int, float)) or v < 0:
         return None
-    return float(v)
+    try:
+        return float(v) if math.isfinite(v) else None
+    except OverflowError:
+        return None
 
 
 class Rates:
@@ -238,11 +241,19 @@ class Rates:
     def update(self, st: Dict[str, Any]) -> Optional[Dict[str, float]]:
         t = _num(st.get("time_ns"))
         if t is None:
+            self.prev = None
             return None
-        prev, self.prev = self.prev, st
-        if prev is None or _num(prev.get("time_ns")) is None:
+        prev = self.prev
+        # Counters are process-global. Never attribute a cross-game or Steam
+        # UI interval to either game, nor combine different display modes.
+        context = ("app_id", "steam_ui", "refresh_ns", "state")
+        if prev is None or _num(prev.get("time_ns")) is None or any(prev.get(k) != st.get(k) for k in context):
+            self.prev = dict(st)
             return None
         dt = (t - prev["time_ns"]) / 1e9
+        if 0 <= dt < 0.2:
+            return None  # retain the baseline until a measurable interval exists
+        self.prev = dict(st)
         if not 0.2 <= dt <= 5.0:
             return None
         out = {}

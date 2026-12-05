@@ -51,8 +51,12 @@ class BenchmarkSessionTest(unittest.TestCase):
             base=original()
             # Deterministic native intervals are fixture data, not hardware measurements.
             fps=min(50, r.power.tdp*5)
+            # The virtual display presents the scheduled frames without attribution loss.
             return dict(base,hud_input_version=1,hud_event_seq=event[0],hud_event=event[1],
-                        native_frame_ms=[1000/fps]*40,transfer='sdr')
+                        native_frame_ms=[1000/fps]*40,transfer='sdr',
+                        flip_real=base['real'],flip_gen=base['gen'],
+                        flip_repeat=base['repeat'],flip_unknown=0,
+                        flip_missed=0,flip_uneven=0,flip_cut=0)
         r.service.ctl.status=status
         for t in range(25):
             if t==5: event[:]=[1,1]
@@ -176,13 +180,20 @@ class BenchmarkSessionTest(unittest.TestCase):
         from gfg_plugin.benchmark_session import BenchmarkSession
         b=BenchmarkSession(None)
         b.saved=Policy(multiplier=3)
-        b.display_start=dict(real=100,gen=50,repeat=0,focus_frames=10)
-        st=dict(real=200,gen=50,repeat=0,focus_frames=30,focus_status='processing')
+        b.display_start=dict(real=100,gen=50,repeat=0,focus_frames=10,
+                             flip_real=100,flip_gen=50,flip_repeat=0,flip_unknown=0)
+        st=dict(real=200,gen=50,repeat=0,focus_frames=30,focus_status='processing',
+                flip_real=200,flip_gen=50,flip_repeat=0,flip_unknown=0)
         self.assertFalse(b.display_evidence(st,dict(post='detail=1',hdr='sdr'))['passed'])
         st['gen']=250
+        self.assertFalse(b.display_evidence(st,dict(post='detail=1',hdr='sdr'))['passed'])
+        st['flip_gen']=250
         self.assertTrue(b.display_evidence(st,dict(post='detail=1',hdr='sdr'))['passed'])
+        st['flip_unknown']=1
+        self.assertFalse(b.display_evidence(st,dict(post='detail=1',hdr='sdr'))['passed'])
+        st['flip_unknown']=0
         st['focus_frames']=10
         self.assertFalse(b.display_evidence(st,dict(post='detail=1',hdr='sdr'))['passed'])
         self.assertTrue(b.display_evidence(st,dict(post='detail=1',hdr='pq'))['passed'])
-        st['gen']=0
+        st['flip_gen']=0
         self.assertFalse(b.display_evidence(st,dict(post='',hdr='sdr'))['passed'])

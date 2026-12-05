@@ -168,6 +168,8 @@ class Boost:
             if self.active and (not useful or changed):
                 self._release(self.clock(), "policy-changed" if useful else "off")
             self.enabled = useful
+            if not useful:
+                self._reset_input()
         if not self.threaded:
             return
         if useful and self.thread is None:
@@ -248,7 +250,10 @@ class Boost:
         except Exception as error:   # gamescopectl failed: no boost, the policy stays as it is
             self.errors += 1
             if self.journal:
-                self.journal("boost-failed", error=str(error)[:200])
+                try:
+                    self.journal("boost-failed", error=str(error)[:200])
+                except Exception:
+                    pass
             return False
 
     def _engage(self, now: float, mult: float) -> None:
@@ -260,6 +265,11 @@ class Boost:
             return   # the game cannot render more frames at this TDP: a boost would only stutter
         self._hold(now)
         if not self._send(cap, 1):
+            # The first command may have succeeded before the second failed.
+            # Restore the complete requested policy, not only the multiplier.
+            if self.wanted is not None:
+                self._send(self.wanted.base_fps, self.wanted.multiplier)
+            self.need_rest = True
             return
         self.cap = cap
         self.active, self.engaged_at, self.last_active, self.rest_since = True, now, now, None
@@ -274,22 +284,41 @@ class Boost:
         self.last_why = why
 
     # ------------------------------------------------------------------ reader thread
+    def _reset_input(self) -> None:
+        self.deflection = 0.0
+        self.turn_since = self.sharp_since = self.rest_since = None
+        self.need_rest = False
+
     def start(self) -> None:
+        if self.thread is not None and self.thread.is_alive():
+            return
         self.stopping.clear()
         self.thread = threading.Thread(target=self._run, name="gfg-boost", daemon=True)
         self.thread.start()
 
-    def stop(self) -> None:
-        t = self.thread
-        self.thread = None
+    def stop(self, restore: bool = True) -> None:
         self.stopping.set()
+        with self.lock:
+            self.enabled = False
+            if self.active:
+                if restore:
+                    self._release(self.clock(), "stop")
+                else:
+                    # An external controller owns the policy now. Do not write.
+                    self.active, self.cap = False, 0
+                    self.last_active = -1e9
+            self._reset_input()
+        t = self.thread
         if t is not None and t is not threading.current_thread():
             t.join(timeout=1.0)
-        with self.lock:
-            if self.active:
-                self._release(self.clock(), "stop")
-        self._close_all()
-        self.deflection = 0.0
+            if t.is_alive():
+                # Keep the thread reference and its descriptors. The caller
+                # must retry shutdown rather than start another input reader.
+                raise RuntimeError("Boost input reader did not stop")
+        if t is not threading.current_thread():
+            self.thread = None
+            self._close_all()
+            self.deflection = 0.0
 
     def _rescan(self, now: float) -> None:
         if now < self.next_scan:
@@ -298,6 +327,8 @@ class Boost:
         nodes = {**self.pad_scan(), **self.hid_scan()}   # the Deck's own pad, Steam's virtual pad, a dock pad
         for node in [n for n in self.fds if n not in nodes]:
             self._close(node)
+        if not self.fds:
+            self._reset_input()
         for node, kind in nodes.items():
             if node in self.fds:
                 continue

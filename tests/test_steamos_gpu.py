@@ -69,6 +69,28 @@ class SteamOSGpuTests(unittest.TestCase):
         self.assertEqual(writes[-1][-3:], ("GpuPerformanceLevel", "s", "auto"))
         self.assertTrue(all(BUS_NAME in c and OBJECT_PATH in c and INTERFACE in c for c in writes))
 
+    def test_rejected_first_trial_restores_auto_not_another_manual_clock(self):
+        from gfg_plugin.gpu_clock_control import GpuClockControl
+        fake = FakeBus()
+        gpu = GpuClock(backend=self.backend(fake), writes_enabled=True)
+        control = GpuClockControl(gpu)
+        control.draws.extend([9.] * 20)
+        control.reals.extend([30.] * 20)
+        control._step(0, {"gpu_clock_mhz": 1000})
+        self.assertEqual((fake.level, fake.manual), ("manual", 900))
+        control._judge(25, 30)  # missing evidence after the trial
+        self.assertEqual((fake.level, fake.manual), ("auto", 1100))
+        self.assertFalse(gpu.owned)
+
+    def test_rejected_later_trial_restores_exact_prior_limit(self):
+        fake = FakeBus()
+        gpu = GpuClock(backend=self.backend(fake), writes_enabled=True)
+        self.assertTrue(gpu.lower_ceiling(1300)["applied"])
+        self.assertTrue(gpu.lower_ceiling(900)["applied"])
+        self.assertEqual(fake.manual,800)
+        self.assertTrue(gpu.rollback_trial(1200)["applied"])
+        self.assertEqual((fake.level,fake.manual),("manual",1200))
+
     def test_user_manual_clock_is_never_modified(self):
         fake = FakeBus(level="manual", manual=800)
         clock = GpuClock(backend=self.backend(fake), writes_enabled=True)

@@ -160,6 +160,7 @@ class Service:
         if error:
             if self.optimizer: self.optimizer.stop()
             actions = [lambda: self.benchmark.abort(error), lambda: self.governor.stop("controller-conflict")]
+            if self.boost: actions.insert(0, lambda: self.boost.stop(restore=False))
             if self.split: actions.append(self.split.stop)
             if self.gclock: actions.append(self.gclock.stop)
             if self.hud: actions.append(lambda: self.hud.tick(False,None))
@@ -171,6 +172,8 @@ class Service:
             return self.snapshot
         lease = getattr(self.ctl, "controller_lease", None)
         if lease is not None and not lease.active():
+            if self.boost:
+                self.boost.stop(restore=False)
             return {**self.snapshot, "controller": "Another GFG instance owns Gamescope"}
         now = self.clock()
         self.ticks += 1
@@ -181,6 +184,8 @@ class Service:
             self.rates.prev = None
         live = hudmod.live_for(st if fresh else {}, rates)
         app = int(st.get("app_id") or 0) if fresh else 0
+        if self.boost and (not fresh or st.get("steam_ui") or app != self.app):
+            self.boost.stop()
         if app and app != STEAM_APP:
             if app != self.app:
                 self._end_session("game-change")
@@ -268,7 +273,10 @@ class Service:
                           and seed_ctx.get("refresh")==refresh and seed_ctx.get("dock")==dock
                           and seed_ctx.get("ac")==power.get("external_power"))
         same_image = (seed_ctx.get("post")==filters.to_post(profile['filters'])
-                      and seed_ctx.get("hdr")==st.get("transfer"))
+                      and seed_ctx.get("hdr")==st.get("transfer")
+                      and seed_ctx.get("sr") is core["super_resolution"]
+                      and seed_ctx.get("blade") is core["blade"]
+                      and seed_ctx.get("fg")==profile["fg"])
         point=seed.get("target")
         tdp=seed.get("tdp")
         if (current and same_game_mode and same_image
@@ -291,6 +299,7 @@ class Service:
             "fg": effective_fg, "base_fps": profile["base_fps"], "objective": objective,
             "refresh": refresh, "game": game, "app": self.app, "engine": st,
             "real": live.get("real"), "pace": live.get("pace"), "confirmed": confirmed,
+            "pace_required": fresh and st.get("state") == "active" and not st.get("steam_ui"),
             "gpu_busy": sensors.get("gpu_busy_pct"), "cpu_top": sensors.get("cpu_top_core_pct"),
             "autopilot": objective == "autopilot", "stable_point": self._stable_point(refresh) if game else None,
             "known_point": gp.get("point"), "benchmark_point": round(seed["target"]) if seed else None,
@@ -325,7 +334,8 @@ class Service:
         if self.boost is not None:
             eng = data["engine"]
             self.boost.configure(
-                enabled=bool(game and not response60 and eng.get("boost") and req["phase"] in ("locked", "fixed")),
+                enabled=bool(game and fresh and app == self.app and not st.get("steam_ui")
+                             and not response60 and eng.get("boost") and req["phase"] in ("locked", "fixed")),
                 mult=eng.get("boost_mult", 1.5), refresh=refresh, wanted=policy,
                 headroom=Boost.estimate_headroom(refresh, live.get("real"), sensors.get("gpu_busy_pct"),
                                                  st.get("gpu_us_avg"), st.get("gpu_analysis_us_avg")))
@@ -356,6 +366,7 @@ class Service:
             # A CPU clock change (Power Split) restarts the TDP windows like a new policy does.
             "epoch": (coord["epoch"], self.split.changes if self.split else 0, self.gclock.changes if self.gclock else 0),
             "real": live.get("real"), "pace": live.get("pace"),
+            "pace_required": fresh and st.get("state") == "active" and not st.get("steam_ui"),
             "probe_active": bool((self.split and self.split.settling()) or (self.gclock and self.gclock.settling())),
             "over_budget": (rates or {}).get("over_budget", 0.0), "ring_miss": 0.0, "temp_c": temp,
             "draw_w": gov.status().get("draw_w"),

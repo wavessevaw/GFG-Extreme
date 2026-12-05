@@ -47,6 +47,10 @@ class Autopilot:
 
     def decide(self, preference: str, power: Dict[str, Any], temp_c: Optional[float]) -> Dict[str, Any]:
         pct = power.get("percent")
+        if not isinstance(pct, (int, float)) or isinstance(pct, bool) or not 0 <= pct <= 100:
+            pct = None
+        if not isinstance(temp_c, (int, float)) or isinstance(temp_c, bool) or not -40 <= temp_c <= 150:
+            temp_c = None
         if pct is not None:
             if pct < LOW_BATTERY:
                 self.low_battery = True

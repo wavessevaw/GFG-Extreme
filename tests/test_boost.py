@@ -87,6 +87,37 @@ class BoostTest(unittest.TestCase):
         self.run_stick(0.0, 0.3)
         self.assertEqual(self.ctl.sent[-2:], [("kfg_base_fps", 0), ("kfg_multiplier", 3)])
 
+    def test_stop_disarms_even_without_worker(self):
+        self.run_stick(.9,.2)
+        self.b.stop()
+        self.run_stick(.9,1)
+        self.assertEqual(self.ctl.sent, [])
+        self.b.configure(enabled=True,mult=1.5,refresh=90,wanted=self.want,headroom=60)
+        self.run_stick(.9,.1)
+        self.assertFalse(self.b.active)
+
+    def test_controller_loss_never_restores_over_external_policy(self):
+        self.run_stick(.9,.4)
+        self.assertTrue(self.b.active)
+        self.ctl.sent.clear()
+        self.b.stop(restore=False)
+        self.assertFalse(self.b.active)
+        self.assertFalse(self.b.enabled)
+        self.assertEqual(self.ctl.sent, [])
+
+    def test_partial_engage_restores_previous_policy(self):
+        original=self.ctl.set_var
+        failed=[False]
+        def send(name,value):
+            if name=="kfg_multiplier" and not failed[0]:
+                failed[0]=True
+                raise RuntimeError("second command failed")
+            original(name,value)
+        self.ctl.set_var=send
+        self.run_stick(.9,.4)
+        self.assertFalse(self.b.active)
+        self.assertEqual(self.ctl.sent[-2:],[("kfg_base_fps",30),("kfg_multiplier",1)])
+
     def test_headroom_estimate(self):
         # 30 real at 80 % GPU with generation filling 90 Hz: about 36 fps without some generated frames.
         self.assertAlmostEqual(Boost.estimate_headroom(90, 30, 80, 400, 2500), 35.9, places=1)
