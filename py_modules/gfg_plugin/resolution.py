@@ -22,7 +22,7 @@ class ResolutionController:
         if type(app) is not int or not 1 < app <= 0xffffffff or app == 769 or not self.enabled(app):
             return False
         st = self.ctl.status() or {}
-        if not st.get("fresh") or not st.get("sr_capable") or (st.get("sr_output_width"), st.get("sr_output_height")) != (1280, 800):
+        if not st.get("fresh") or not st.get("sr_capable") or not st.get("sr_single_capable") or (st.get("sr_output_width"), st.get("sr_output_height")) != (1280, 800):
             return False
         if self.app == app and (self.pending_until > self.clock() or app == st.get("app_id")):
             return False
@@ -46,6 +46,13 @@ class ResolutionController:
             return
         if not st.get("fresh") or not st.get("sr_capable"):
             self.message = "Waiting for compatible Gamescope"
+            return
+        if not st.get("sr_single_capable"):
+            # Never arm an older runtime whose SR is a different algorithm.
+            if not self.app and (st.get("sr_managed_app") or st.get("sr_selected") or st.get("sr_active")):
+                self.ctl.set_var("kfg_sr", "0")
+            self.stop()
+            self.message = "Reinstall Gamescope and reboot"
             return
         if (st.get("sr_output_width"), st.get("sr_output_height")) != (1280, 800):
             self.stop()
