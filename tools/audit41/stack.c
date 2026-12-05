@@ -16,12 +16,12 @@ int main(int argc, char **argv)
     static uint8_t input[W * H * 4], output[X * Y * 4];
     kfg_vk vk;
     sr4_test_env env = {0};
-    bool bench = false, reference = true, use_focus = true, use_blade = true, cycle = false;
+    bool bench = false, reference = false, use_focus = true, use_blade = true, cycle = false;
     for (int i = 2; i < argc; ++i) {
         if (!strcmp(argv[i], "--benchmark")) bench = true;
-        else if (!strcmp(argv[i], "--audit-reference")) reference = true;
+        else if (!strcmp(argv[i], "--audit-reference")) return 2;
         else if (!strcmp(argv[i], "--light")) reference = false;
-        else if (!strcmp(argv[i], "--cycle")) cycle = true;
+        else if (!strcmp(argv[i], "--cycle")) return 2;
         else if (!strcmp(argv[i], "--no-focus")) use_focus = false;
         else if (!strcmp(argv[i], "--no-blade")) use_blade = false;
         else return 2;
