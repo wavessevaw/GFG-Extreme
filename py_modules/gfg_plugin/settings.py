@@ -206,6 +206,12 @@ class Settings:
             raise KeyError(section)
         candidate = copy.deepcopy(self.data)
         candidate[section] = {**candidate[section], **changes}
+        # Explicit OFF at the Default (all games) scope must stop every SR
+        # override, including old per-app ON preferences. Leave Focus/Blade intact.
+        if section == "engine" and changes.get("super_resolution") is False:
+            for key, profile in candidate["profiles"].items():
+                if key != DEFAULT_PROFILE and profile.get("core", {}).get("super_resolution") is True:
+                    profile["core"]["super_resolution"] = False
         # Every new SR activation starts with Focus on. An explicit override
         # during this activation is independent of the standalone profile.
         if section == "engine" and changes.get("super_resolution") is True and not self.data["engine"]["super_resolution"]:
