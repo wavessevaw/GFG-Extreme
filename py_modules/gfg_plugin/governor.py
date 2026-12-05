@@ -71,7 +71,7 @@ SEVERE_STEP_W = 3.0
 FLOOR_BACKOFF_S = 300.0      # a level that failed is not tried again for this long ...
 FLOOR_BACKOFF_MAX_S = 1800.0  # ... doubling on each repeat up to this
 # Periodic search is separate from the proven initial acquisition / floor policy.
-SEARCH_BACKOFF = {"battery": (8.0, 180.0), "autopilot": (10.0, 240.0), "balanced": (30.0, 300.0)}
+SEARCH_BACKOFF = {"battery": (8.0, 180.0), "autopilot": (10.0, 240.0)}
 
 def search_backoff(objective: str, repeats: int) -> float:
     base, maximum = SEARCH_BACKOFF.get(objective, (FLOOR_BACKOFF_S, FLOOR_BACKOFF_MAX_S))
@@ -705,10 +705,6 @@ class PowerGovernor:
             return
         low = self._limits()["low"] or MIN_TDP_W
         if self.tdp - STEP_DOWN_W < low - .05:
-            return
-        # Balance keeps its original extra watt unless measured draw provides headroom.
-        if self.objective == "balanced" and (not isinstance(draw, (int, float))
-                or self.tdp - draw < DRAW_MARGIN_W):
             return
         due = self.search_at.setdefault(self.cap, now + search_backoff(self.objective, 1))
         if now < due:
