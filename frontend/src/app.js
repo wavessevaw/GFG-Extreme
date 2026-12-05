@@ -154,7 +154,7 @@ function KedavraCore({s, set}) {
     const on = selected[key], status = coreStatus(s, key, on);
     const change = () => set(async () => {
       await rpc.core(s.profiles.active, key, !on);
-      if (key === "super_resolution" && on) await restoreSteamResolution?.();
+      if (key === "super_resolution") await restoreSteamResolution?.();
     });
     const props = {key, className: "core-key " + key + (on ? " on" : ""), role: "button",
       "aria-label": title + ", " + status, "aria-pressed": on, onClick: change};
@@ -467,6 +467,7 @@ function installSteamResolution() {
   let disposed = false;
   let account = "";
   let restoring = false;
+  let syncing = false;
   const report = (error) => { errs.last = { name: "Steam resolution", message: String(error?.message || error) }; errs.subs.forEach(g => g()); };
   const key = () => account ? "gfg.sr2.resolution." + account : "";
   let epoch = 0;
@@ -578,32 +579,35 @@ function installSteamResolution() {
     try { save(); } catch (error) { journal.set(id, old); throw error; }
     prepared.delete(id);
   };
-  const prepare = id => {
+  const prepare = (id, snapshot) => {
     if (!id || disposed || restoring || !ledgerReady) return Promise.resolve(false);
     if (inflight.has(id)) return inflight.get(id);
     const generation = epoch;
     const task = (async () => {
-      const s = await deadline(rpc.state(), 1500);
-      const e = s?.live?.engine;
-      if (!srFor(id, s?.settings) || s?.gate?.state && s.gate.state !== "ready" ||
-          !e?.fresh || !e?.sr_capable || e.sr_output_width !== 1280 || e.sr_output_height !== 800 ||
-          s.live.game && s.live.app === id) return false;
+      const s = snapshot || await deadline(rpc.state(), 1500);
+      if (!srFor(id, s?.settings)) return false;
       if (!apps?.SetAppResolutionOverride || !apps?.GetResolutionOverrideForApp || !apps?.ToggleOverrideResolutionForInternalDisplay || !apps?.RegisterForAppDetails)
         throw new Error("Steam game resolution API unavailable");
       assertOwner(generation);
       const before = await read(id);
       assertOwner(generation);
       if (disposed || restoring || srFor(id) === false) return false;
-      if (journal.has(id) && (before.resolution !== target || !before.internal)) return false;
+      if (journal.get(id)?.restore) await restoreOne(id);
+      const currentBefore = await read(id);
+      assertOwner(generation);
+      if (disposed || restoring || srFor(id) === false) return false;
 
-      if (before.resolution === target && before.internal) { prepared.set(id, Date.now()); return true; }
       if (!journal.has(id)) {
-        journal.set(id, { ...before, changedInternal: false });
+        journal.set(id, {
+          resolution: currentBefore.resolution === target ? "Default" : currentBefore.resolution,
+          internal: currentBefore.resolution === target ? false : currentBefore.internal,
+          changedInternal: currentBefore.resolution === target && currentBefore.internal
+        });
         try { save(); } catch (error) { journal.delete(id); throw error; }
       }
       if (disposed) { await restoreOne(id); return false; }
       try {
-        if (before.resolution !== target) {
+        if (currentBefore.resolution !== target) {
           apps.SetAppResolutionOverride(id, target);
           await wait(id, x => x.resolution === target);
         }
@@ -661,18 +665,34 @@ function installSteamResolution() {
     })().finally(() => { restoring = false; });
     return restoring;
   };
-  const restoreDisabled = async () => {
-    const s = await deadline(rpc.state(), 1500);
-    if (s?.settings) await restore(true, s.settings);
+  // Steam library overview enumerates games before any launch notification.
+  // Never touch tools, DLC, drivers or the Steam client itself.
+  const libraryGames = () => {
+    const store = window.appStore;
+    const rows = store?.allApps || Array.from(store?.m_mapApps?.values?.() || []);
+    return [...new Set(rows.filter(a => [1, 8, 65536, 1073741824].includes(a.app_type))
+      .map(a => appId(a.appid)).filter(Boolean))];
   };
-  restoreSteamResolution = restoreDisabled;
-  const timer = setInterval(async () => {
-    if (disposed || restoring || !journal.size) return;
+  const restoreDisabled = async () => {
+    if (disposed || !ledgerReady || syncing) return;
+    syncing = true;
     try {
       const s = await deadline(rpc.state(), 1500);
-      if ([...journal.keys()].some(id => srFor(id, s?.settings) === false)) await restore(true, s.settings);
+      if (!s?.settings) return;
+      await restore(true, s.settings);
+      // The settings snapshot is refreshed by get_state and on each SR toggle.
+      // Sequential writes avoid flooding Steam's native client IPC.
+      for (const id of libraryGames()) {
+        if (disposed || !ledgerReady) break;
+        if (!srFor(id) || prepared.has(id)) continue;
+        await prepare(id, s);
+      }
     } catch (e) { report(e); }
-  }, 2000);
+    finally { syncing = false; }
+  };
+  restoreSteamResolution = restoreDisabled;
+  const timer = setInterval(restoreDisabled, 2000);
+  restoreDisabled();
   return () => {
     disposed = true;
     if (restoreSteamResolution === restoreDisabled) restoreSteamResolution = void 0;

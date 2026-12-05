@@ -160,6 +160,29 @@ await page.waitForFunction(() => window.__resolution === "Default" && !window.__
   JSON.parse(localStorage.getItem('gfg.sr2.resolution.' + window.App.m_CurrentUser.strSteamID) || "[]").length === 0,
   null, {timeout:5000});
 await page.evaluate(() => window.__defaultRestorePlugin.onDismount());
+// Global SR must update all game properties before any launch, and undo them on OFF.
+await page.evaluate(() => {
+  window.__state.settings.engine.super_resolution = false;
+  window.__state.profiles.active = "default";
+  window.__state.live.game = false;
+  window.appStore.allApps = [{appid:101,app_type:1},{appid:102,app_type:1},{appid:103,app_type:4}];
+  window.__libraryModes = {101:{resolution:"Default",internal:false},102:{resolution:"Native",internal:true},103:{resolution:"Default",internal:false}};
+  const a = window.SteamClient.Apps;
+  a.GetResolutionOverrideForApp = async id => window.__libraryModes[id].resolution;
+  a.RegisterForAppDetails = (id, cb) => {cb({bOverrideInternalResolution:window.__libraryModes[id].internal});return {unregister(){}}};
+  a.SetAppResolutionOverride = (id, value) => {window.__libraryModes[id].resolution=value};
+  a.ToggleOverrideResolutionForInternalDisplay = id => {window.__libraryModes[id].internal=!window.__libraryModes[id].internal};
+  window.__globalPlugin = window.__P.default();
+});
+await page.waitForFunction(() => document.querySelector(".core-key.super_resolution")?.getAttribute("aria-pressed") === "false");
+await page.locator(".core-key.super_resolution").click();
+await page.waitForFunction(() => [101,102].every(id => window.__libraryModes[id].resolution==="1024x640" && window.__libraryModes[id].internal));
+if (await page.evaluate(() => window.__libraryModes[103].resolution!=="Default")) errors.push("Global SR modified a tool");
+await page.waitForFunction(() => document.querySelector(".core-key.super_resolution")?.getAttribute("aria-pressed") === "true");
+await page.locator(".core-key.super_resolution").click();
+await page.waitForFunction(() => window.__libraryModes[101].resolution==="Default" && !window.__libraryModes[101].internal &&
+  window.__libraryModes[102].resolution==="Native" && window.__libraryModes[102].internal);
+await page.evaluate(() => {window.__globalPlugin.onDismount();window.appStore.allApps=[]});
 // Exercise the Decky callback contract as well as native keyboard and touch.
 await page.evaluate(() => {
  window.DFL.Focusable = ({onActivate,onClick,onButtonDown,...rest}) =>
