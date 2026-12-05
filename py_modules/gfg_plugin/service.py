@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import time
 import threading
+import subprocess
 from typing import Any, Callable, Dict, Optional, Tuple
 
 from . import filters
@@ -231,7 +232,7 @@ class Service:
             if bool(st["blade_enabled"]) != desired:
                 try:
                     self.ctl.set_var("kfg_blade", int(desired))
-                except (RuntimeError, OSError) as exc:
+                except (RuntimeError, OSError, subprocess.SubprocessError) as exc:
                     if self.journal:
                         self.journal("service", "blade-restore", error=str(exc))
         try:
@@ -510,7 +511,7 @@ class Service:
 
     @staticmethod
     def _engine_view(st: Dict[str, Any]) -> Dict[str, Any]:
-        keys = ("sr_single_capable", "sr_model_active", "sr_path_reason", "sr_reconstruction_frames", "sr_gpu_over_budget", "gpu_sr_us_last", "gpu_focus_chain_us_last", "gpu_blade_us_last", "sr_active", "focus_active", "filtered_reuse", "flip_real","flip_gen","flip_repeat","flip_cut","flip_unknown","flip_missed","flip_uneven","over_budget","degrade","ring_miss","bypass","source_late","blade_capable", "blade_active", "blade_enabled", "blade_frames", "sr_capable", "sr_selected", "sr_cascade_active", "sr_cascade_frames", "sr_inverse_active", "sr_inverse_frames", "sr_history_frames", "sr_gpu_limited", "sr_cache_builds", "sr_width", "sr_height", "sr_output_width", "sr_output_height",
+        keys = ("sr_single_capable", "sr_model_active", "sr_path_reason", "sr_reconstruction_frames", "sr_gpu_over_budget", "gpu_sr_us_last", "gpu_focus_chain_us_last", "gpu_blade_us_last", "sr_active", "focus_active", "filtered_reuse", "flip_real","flip_gen","flip_repeat","flip_cut","flip_unknown","flip_missed","flip_uneven","over_budget","degrade","ring_miss","bypass","source_late","blade_capable", "blade_active", "blade_enabled", "blade_applied", "blade_path_reason", "blade_frames", "sr_capable", "sr_selected", "sr_cascade_active", "sr_cascade_frames", "sr_inverse_active", "sr_inverse_frames", "sr_history_frames", "sr_gpu_limited", "sr_cache_builds", "sr_width", "sr_height", "sr_output_width", "sr_output_height",
                 "sr_managed_app", "sr_virtual_width", "sr_virtual_height", "engine", "fresh", "state", "multiplier", "cap_fps", "base_fps", "auto", "auto_floor",
                 "focus_status", "focus_frames", "post", "post_active", "post_error", "gpu_us_avg", "gpu_post_us_avg", "gpu_analysis_us_avg", "analysis_pairs", "last_problem",
                 "steam_ui", "width", "height", "message", "trace", "transfer", "hdr_enabled", "post_hdr_limited")
