@@ -1,0 +1,39 @@
+name: SEP6 Blade phase calibration
+on:
+  push:
+    branches: [fix/4.1.0-sep6-blade]
+    paths: ['.github/workflows/sep6-blade-calibration.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  fit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: wavessevaw/GSF_Kedavra
+          ref: 573017d72532272d91c0de15176e5eb01773ed58
+          path: engine
+      - uses: actions/download-artifact@v4
+        with:
+          name: GFG-Extreme-4.1.1-blade.1-Decky
+          run-id: 47502563246
+          github-token: ${{ github.token }}
+      - name: Train on real SEP6 and Focus shader readback
+        run: |
+          set -euxo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y mesa-vulkan-drivers python3-skimage python3-numpy python3-pil libegl1 libgles2 libgbm1
+          unzip -q GFG-Extreme-v4_1_1-blade_1.zip 'GFG-Extreme/bench/*' -d candidate
+          b="$PWD/candidate/GFG-Extreme/bench"
+          chmod +x "$b"/kfg_*test
+          export VK_ICD_FILENAMES=$(find /usr/share/vulkan/icd.d -name '*lvp*.json' -print -quit)
+          export OPENBLAS_NUM_THREADS=2 OMP_NUM_THREADS=2
+          /usr/bin/python3 tools/blade_native/fit_sep6.py "$b" engine/kedavra/shaders/kfg_blade.glsl evidence
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SEP6-Blade-calibration
+          path: evidence/
