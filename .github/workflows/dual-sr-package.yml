@@ -4,6 +4,9 @@ on:
     branches: [test/4.1.1-dual.1]
     paths: ['.github/workflows/dual-sr-package.yml']
   workflow_dispatch:
+concurrency:
+  group: dual-sr-package
+  cancel-in-progress: true
 permissions:
   contents: write
   actions: read
