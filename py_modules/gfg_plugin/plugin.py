@@ -15,11 +15,9 @@ from typing import Any, Dict, Optional
 
 import decky  # provided by Decky Loader at runtime
 
-from . import engine_gate, filters, paths
+from . import engine_gate, paths
 from .activity_log import ActivityLog
-from .boost import Boost
 from .coexist import Coexistence
-from .cpu_freq import CpuFreqActuator
 from .game_model import GameModelStore
 from .governor_battery import read_battery
 from .governor_power import SteamDeckPowerActuator
@@ -27,17 +25,10 @@ from .host_sensors import HostSensors, device_name
 from .kedavra.ctl import Control
 from .kedavra.controller import ControllerLease
 from .kedavra.hud import Hud
-from .kedavra.install import Installer, bench
-from .legacy_cleanup import LegacyCleanup
-from .migration import Migration
+from .kedavra.install import Installer
 from .service import Service
 from .settings import Settings, profile_key
-from .split_control import SplitControl
-from .gpu_clock import GpuClock
-from .gpu_clock_control import GpuClockControl
-from .steamos_gpu import SteamOSGpuBackend
 from .steamos_tdp import SteamOSManagerTdp
-from .telemetry import Telemetry
 from .user_files import ensure_dir, home_owner, read_json, write_json_atomic
 
 PLUGIN_DIR = Path(__file__).resolve().parent.parent.parent
@@ -52,12 +43,8 @@ class Plugin:
         self.runtime = paths.runtime_dir(self.home)
         ensure_dir(self.runtime, self.owner, stop=self.home)
         self.log = ActivityLog(self.runtime / "activity.jsonl", owner=self.owner)
-        self.telemetry = Telemetry(self.runtime / "telemetry", self.owner)
         self.settings = Settings(self.data / "settings.json", self.owner)
-        self.migration_report = read_json(self.data / "migration-report.json")
-        self.legacy = LegacyCleanup(self.home, owner=self.owner)
-        await self._worker(self._first_start)
-        self.telemetry.level = self.settings.data["telemetry"]["level"]
+        if not self.settings.exists: await self._worker(self.settings.save)
         self.ctl = Control(self.home, PLUGIN_DIR, uid=uid, data=self.runtime)
         self.controller_lease = ControllerLease("gfg")
         self.ctl.controller_lease = self.controller_lease
@@ -65,26 +52,13 @@ class Plugin:
         self.coexist = Coexistence(self.home, owner=self.owner, version=paths.VERSION)
         self.ctl.control_guard = self.coexist.control_error
         manager = SteamOSManagerTdp(home=str(self.home))
-        actuator = SteamDeckPowerActuator(manager=manager, marker=self.runtime / "tdp-cap.json")
+        actuator = SteamDeckPowerActuator(manager=manager, marker=self.home / ".config/gfg-extreme/runtime/tdp-cap.json")
         actuator.journal = lambda kind, **f: self.log.record("power", kind, **f)
+        ensure_dir(self.home / ".config/gfg-extreme/runtime", self.owner, stop=self.home)
         model = GameModelStore(self.data / "game-models.json", owner=self.owner)
-        cpu = CpuFreqActuator(marker=self.runtime / "cpu-cap.json")
-        cpu.journal = lambda kind, **f: self.log.record("power", kind, **f)
-        split = SplitControl(cpu, self.data / "power-split.json", self.owner,
-                             journal=lambda kind, **f: self.log.record("split", kind, **f))
-        # SteamOSManager's manual GPU clock (the QAM slider) runs on the user's session bus.
-        gpu = GpuClock(SteamOSGpuBackend(home=str(self.home)), writes_enabled=True,
-                       receipt_path=self.runtime / "gpu-clock.json")
-        gclock = GpuClockControl(gpu, journal=lambda kind, **f: self.log.record("gpu-clock", kind, **f))
-        self.service = Service(
-            settings=self.settings, ctl=self.ctl, actuator=actuator, model=model, sensors=HostSensors(),
-            battery=read_battery, hud=Hud(paths.HUD_PATH), hud_path=str(paths.HUD_PATH),
-            journal=lambda src, kind, **f: self.log.record(src, kind, **f), telemetry=self.telemetry,
-            split=split, gclock=gclock,
-            boost=Boost(self.ctl, journal=lambda kind, **f: self.log.record("boost", kind, **f)))
-        if self.owner and self.owner[0] >= 1000:
-            from .resource_optimizer import Optimizer
-            self.service.optimizer = Optimizer(self.owner[0])
+        self.service=Service(settings=self.settings,ctl=self.ctl,actuator=actuator,model=model,
+            sensors=HostSensors(),battery=read_battery,hud=Hud(paths.HUD_PATH),hud_path=str(paths.HUD_PATH),
+            journal=lambda src,kind,**f:self.log.record(src,kind,**f))
         self.lock = asyncio.Lock()
         self._installer_lock = asyncio.Lock()
         self._gate_at, self._gate_cache = -1e9, {}
@@ -94,24 +68,6 @@ class Plugin:
         loop = asyncio.get_event_loop()
         self.tasks = [loop.create_task(self._loop()), loop.create_task(self._health())]
         self.log.record("plugin", "start", version=paths.VERSION)
-
-    def _first_start(self) -> None:
-        mig = Migration(self.home, self.data, self.owner)
-        if mig.needed(self.settings):
-            try:
-                self.migration_report = mig.run(self.settings)
-                self.log.record("migration", "done", profiles=len(self.migration_report.get("profiles", [])),
-                                backup=self.migration_report.get("backup"))
-            except Exception as error:  # a broken 2.x file never blocks 3.0 from starting
-                self.log.record("migration", "failed", error=str(error))
-                self.settings.save()
-        elif not self.settings.exists:
-            self.settings.save()
-        marker = self.data / "legacy-cleanup.json"
-        if not marker.exists() and not self.legacy.pending()["clean"]:
-            result = self.legacy.run(system_state=True)
-            write_json_atomic(marker, {"time": time.time(), **result}, self.owner)
-            self.log.record("legacy", "cleanup", ok=result["ok"], steps=len(result["steps"]))
 
     async def _worker(self, fn, *args, **kwargs):
         """Cancellation must not release our lock while its thread can still write."""
@@ -138,7 +94,10 @@ class Plugin:
                 async with self.lock:
                     if self.stopping:
                         return
-                    self.state = await self._worker(self.service.tick)
+                    if (await self._worker(self._gate)).get("state") == "ready":
+                        self.state = await self._worker(self.service.tick)
+                    else:
+                        await self._worker(self.service.governor.stop, "runtime-not-ready")
             except Exception as error:
                 decky.logger.warning(f"tick: {error}")
             await asyncio.sleep(max(0.2, 1.0 - (time.monotonic() - started)))
@@ -174,13 +133,7 @@ class Plugin:
             task.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
         async with self.lock:
-            if getattr(self, "_blade_selected", False):
-                try:
-                    await self._write_blade(False)
-                except (OSError, RuntimeError, subprocess.SubprocessError) as err:
-                    self.log.record("blade", "disable", ok=False, error=str(err))
             await self._worker(self.service.stop)
-        await self._worker(self.telemetry.flush)
         if hasattr(self, "controller_lease"):
             await self._worker(self.controller_lease.release)
         self.log.record("plugin", "unload")
@@ -216,68 +169,17 @@ class Plugin:
                 "gate": await self._worker(self._gate),
                 "device": host["device"],
                 "settings": self.settings.data, "profiles": self._profiles(),
-                "migration": self.migration_report, "coexist": host["coexist"],
-                "capture": self.ctl._capture_info()}
+                "coexist": host["coexist"]}
 
     def _profiles(self) -> Dict[str, Any]:
         app = (self.state or {}).get("app") or 0
         key, _ = self.settings.profile_for(app)
         return {"active": key, "game_key": profile_key(app), "names": {k: v["name"] for k, v in self.settings.data["profiles"].items()}}
 
-    async def set_blade(self, enabled: bool) -> Dict[str, Any]:
-        if not isinstance(enabled, bool):
-            raise ValueError("Blade expects an on/off selection")
-        async with self.lock:
-            if self.stopping:
-                raise RuntimeError("Plugin is stopping")
-            await self._write_blade(enabled)
-            await self._worker(self.settings.set_section, "engine", {"blade": enabled})
-        return {"requested": enabled}
-
-    async def _write_blade(self, enabled: bool) -> None:
-        status = await self._worker(self.ctl.status)
-        if not (status.get("fresh") and status.get("blade_capable")):
-            raise RuntimeError("Kedavra Blade requires a compatible Gamescope runtime. Install it in Setup and reboot.")
-        await self._worker(self.ctl.set_var, "kfg_blade", int(enabled))
-
-    async def set_core(self, key: str, technology: str, enabled: bool) -> Dict[str, Any]:
-        async with self.lock:
-            if self.stopping:
-                raise RuntimeError("Plugin is stopping")
-            current = self._profiles()["active"]
-            if current != key:
-                raise ValueError("Game profile changed. Open Dash and try again.")
-            await self._worker(self.settings.set_core, key, technology, enabled)
-            if technology == "blade":
-                # Dispatch the selected value immediately under the same lock
-                # as the service tick. Keep the saved preference on failure;
-                # the regular service reconciliation retries it.
-                try:
-                    await self._write_blade(enabled)
-                except (RuntimeError, OSError, subprocess.SubprocessError) as err:
-                    self.log.record("blade", "command", ok=False, error=str(err))
-                    raise RuntimeError(f"Blade preference saved; command not acknowledged: {err}") from err
-            # Settings are committed first. Disarm a launch that was prepared
-            # before OFF, even when the next service tick has not run yet.
-            resolution = self.service.resolution
-            if resolution.app and not resolution.enabled(resolution.app):
-                try:
-                    await self._worker(resolution.stop)
-                except (RuntimeError, OSError):
-                    # The service retries disarming; never undo the saved OFF.
-                    pass
-            settings = self.settings.data
-        return {"requested": enabled, "settings": settings}
-
-    async def get_catalog(self) -> Dict[str, Any]:
-        return filters.catalog()
-
     async def set_profile(self, scope: str, changes: Dict[str, Any]) -> Dict[str, Any]:
         """scope "game": the running game's own profile (made from Default when missing);
         "default": every game without its own profile."""
-        allowed = {k: v for k, v in (changes or {}).items() if k in ("fg", "base_fps", "objective", "filters")}
-        if "filters" in allowed and isinstance(allowed["filters"], str):
-            allowed["filters"] = filters.preset(allowed["filters"])
+        allowed = {k: v for k, v in (changes or {}).items() if k in ("fg", "base_fps", "objective")}
         async with self.lock:
             if self.stopping:
                 return {"ok": False, "error": "Plugin is stopping"}
@@ -298,19 +200,11 @@ class Plugin:
             ok = await self._worker(self.settings.drop_game_profile, (self.state or {}).get("app"))
         return {"dropped": ok}
 
-    async def sr_launch(self, app: int) -> bool:
-        async with self.lock:
-            if self.stopping:
-                return False
-            return await self._worker(self.service.resolution.launch, app)
-
     async def set_section(self, section: str, changes: Dict[str, Any]) -> Dict[str, Any]:
         async with self.lock:
             if self.stopping:
                 return {"ok": False, "error": "Plugin is stopping"}
             value = await self._worker(self.settings.set_section, section, changes or {})
-            if section == "telemetry":
-                self.telemetry.level = value["level"]
         self.log.record("ui", "set-section", section=section, **(changes or {}))
         return value
 
@@ -354,57 +248,9 @@ class Plugin:
         self.log.record("engine", "reboot")
         return await self._worker(self.inst.reboot)
 
-    async def diagnose(self) -> Dict[str, Any]:
-        def inspect():
-            d = self.inst.diagnose()
-            d["bundled"] = self.inst.bundled_version()
-            d["installed"] = self.inst.installed_version()
-            return d
-        d = await self._installer_worker(inspect)
-        d["legacy"] = await self._worker(self.legacy.pending)
-        return d
+    async def diagnose(self):
+        return await self._installer_worker(self.inst.diagnose)
 
-    async def run_bench(self) -> Dict[str, Any]:
-        async with self.lock:
-            if self.stopping:
-                return {"ok": False, "error": "Plugin is stopping"}
-            return await self._worker(bench, PLUGIN_DIR, self.runtime)
-
-    async def save_report(self) -> Dict[str, Any]:
-        extra = [(f"gfg/{p.name}", p) for p in self.telemetry.files()]
-        for name in ("activity.jsonl",):
-            if (self.runtime / name).exists():
-                extra.append((f"gfg/{name}", self.runtime / name))
-        for name in ("settings.json", "migration-report.json", "legacy-cleanup.json"):
-            if (self.data / name).exists():
-                extra.append((f"gfg/{name}", self.data / name))
-        snap = self.runtime / "state.json"
-        try:
-            snap.write_text(json.dumps(self.state, default=str, indent=1))
-            extra.append(("gfg/state.json", snap))
-        except OSError:
-            pass
-        return await self._worker(self.inst.report, self.runtime, None, "GFG-Extreme-report", extra)
-
-    async def start_capture(self, label: str = "run") -> Dict[str, Any]:
-        async with self.lock:
-            if self.stopping:
-                return {"ok": False, "error": "Plugin is stopping"}
-            return await self._worker(self.ctl.start_capture, label)
-
-    async def stop_capture(self) -> Dict[str, Any]:
-        async with self.lock:
-            if self.stopping:
-                return {"ok": False, "error": "Plugin is stopping"}
-            return await self._worker(self.ctl.stop_capture)
-
-    async def list_captures(self):
-        return await self._worker(self.ctl.list_captures)
-
-    async def get_logs(self) -> str:
-        return await self._worker(self.ctl.logs)
-
-    # ------------------------------------------------------------------ coexistence / legacy
     async def take_over(self) -> Dict[str, Any]:
         async with self.lock:
             if self.stopping:
@@ -416,10 +262,3 @@ class Plugin:
             self.log.record("coexist", "take-over", steps=result.get("steps"))
             return result
 
-    async def legacy_cleanup(self) -> Dict[str, Any]:
-        async with self.lock:
-            if self.stopping:
-                return {"ok": False, "error": "Plugin is stopping"}
-            result = await self._worker(self.legacy.run, system_state=False)
-            self.log.record("legacy", "cleanup-manual", ok=result["ok"])
-            return result
