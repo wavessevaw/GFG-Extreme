@@ -59,7 +59,7 @@ class DualSRTest(unittest.TestCase):
         svc = type("ServiceStub", (), {"settings": self.cfg})()
         b = BenchmarkSession(svc)
         profile = self.cfg.profile_for(42)[1]
-        st = dict(app_id=42, transfer="sdr", sr_dual_capable=True, sr_light=False)
+        st = dict(app_id=42, transfer="sdr", sr_dual_capable=True, sr_light=False, sr_model_active="ultra", sr_active=True)
         self.cfg.set_core(self.key, "sr_ultra", True)
         ultra = b.context(st, profile, {}, 90, False)
         self.assertTrue(ultra["sr_model_ready"])
@@ -67,6 +67,13 @@ class DualSRTest(unittest.TestCase):
         waiting = b.context(st, profile, {}, 90, False)
         self.assertFalse(waiting["sr_model_ready"])
         st["sr_light"] = True
+        self.assertFalse(b.context(st, profile, {}, 90, False)["sr_model_ready"])
+        st["sr_model_active"] = "none"
+        st["sr_active"] = False
+        self.assertFalse(b.context(st, profile, {}, 90, False)["sr_model_ready"])
+        st["sr_model_active"] = "light"
+        st["sr_active"] = True
+        st["sr_gpu_over_budget"] = True
         light = b.context(st, profile, {}, 90, False)
         self.assertTrue(light["sr_model_ready"])
         self.assertNotEqual(light, ultra)
