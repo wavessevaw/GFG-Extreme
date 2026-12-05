@@ -16,8 +16,12 @@ const srFor = (id, settings = launchSettings) =>
   settings?.profiles?.["app:" + id]?.core?.super_resolution ?? settings?.engine?.super_resolution;
 const errs = { last: null, subs: new Set() };
 const call = (name) => { const f = callable(name); return async (...a) => {
-  const request = name === "get_state" ? ++stateVersion : 0;
+  const mutation = ["set_core","set_profile","drop_game_profile","set_section"].includes(name);
+  const request = name === "get_state" || mutation ? ++stateVersion : 0;
   try { const r = await f(...a);
+    // Invalidate all requests started before a committed mutation. The next
+    // authoritative state read must not be overwritten by a pre-OFF snapshot.
+    if (mutation) { ++stateVersion; launchSettings = r?.settings; }
     if (request === stateVersion && name === "get_state" && r?.settings) launchSettings = r.settings;
     if (errs.last && errs.last.name === name) { errs.last = null; errs.subs.forEach((g) => g()); } return r; }
   catch (e) { errs.last = { name, message: String((e && e.message) || e) }; errs.subs.forEach((g) => g()); throw e; } }; };
@@ -565,6 +569,12 @@ function installSteamResolution() {
         internal: old.changedInternal !== false && !old.internal ? false : now.internal};
       try { save(); } catch (error) { delete old.restore; throw error; }
     }
+    // Respect a manual Properties change made after a previous recovery
+    // attempt. Only the plugin-owned 640p override may be replaced.
+    if (now.resolution !== target && now.resolution !== old.restore.resolution) {
+      old.restore.resolution = now.resolution;
+      save();
+    }
     const wanted = old.restore;
     if (now.resolution !== wanted.resolution) {
       await deadline(apps.SetAppResolutionOverride(id, wanted.resolution));
@@ -591,12 +601,13 @@ function installSteamResolution() {
     if (inflight.has(id)) return inflight.get(id);
     const generation = epoch;
     const task = (async () => {
-      const s = snapshot || await deadline(rpc.state(), 1500);
-      if (!srFor(id, s?.settings)) return false;
+      // Never use a cached positive preference to authorize a native write.
+      const s = await deadline(rpc.state(), 1500);
+      if (srFor(id, s?.settings) !== true || srFor(id) !== true) return false;
       if (!apps?.SetAppResolutionOverride || !apps?.GetResolutionOverrideForApp || !apps?.ToggleOverrideResolutionForInternalDisplay || !apps?.RegisterForAppDetails)
         throw new Error("Steam game resolution API unavailable");
       assertOwner(generation);
-      const cancelled = () => disposed || generation !== epoch || srFor(id) === false;
+      const cancelled = () => disposed || generation !== epoch || srFor(id) !== true;
       if (cancelled()) return false;
       if (journal.get(id)?.restore) await restoreOne(id);
       const currentBefore = await read(id);
@@ -611,11 +622,13 @@ function installSteamResolution() {
         });
         try { save(); } catch (error) { journal.delete(id); throw error; }
       }
-      if (disposed) { await restoreOne(id); return false; }
+      if (cancelled()) { await restoreOne(id); return false; }
       try {
         let current = currentBefore;
         if (current.resolution !== target) {
-          await deadline(apps.SetAppResolutionOverride(id, target));
+          // Keep the transaction alive until the native setter settles.
+          // A timeout cannot cancel a Steam write that is already queued.
+          await apps.SetAppResolutionOverride(id, target);
           current = await wait(id, x => x.resolution === target);
         }
         assertOwner(generation);
@@ -623,14 +636,14 @@ function installSteamResolution() {
         if (!current.internal) {
           journal.get(id).changedInternal = true;
           save();
-          await deadline(apps.ToggleOverrideResolutionForInternalDisplay(id));
+          await apps.ToggleOverrideResolutionForInternalDisplay(id);
           current = await wait(id, x => x.internal);
         }
         assertOwner(generation);
         if (cancelled()) { await restoreOne(id); return false; }
         // Some Steam clients reset the mode when toggling the internal override.
         if (current.resolution !== target) {
-          await deadline(apps.SetAppResolutionOverride(id, target));
+          await apps.SetAppResolutionOverride(id, target);
           await wait(id, x => x.resolution === target && x.internal);
         }
         assertOwner(generation);
@@ -648,12 +661,20 @@ function installSteamResolution() {
   const original = apps?.RunGame;
   const wrapped = function(...args) {
     const id = appId(args[0]);
-    if (!id || disposed || (srFor(id) === false && !journal.has(id))) return original.apply(this, args);
+    if (!id || disposed) return original.apply(this, args);
     if (pendingLaunch.has(id)) return;
     pendingLaunch.add(id);
     // RunGame is a void API. Release the original call only after the setting is confirmed.
-    const ready = srFor(id) === false ? restore(true) : prepare(id);
-    ready.then(() => original.apply(this, args)).catch(report).finally(() => pendingLaunch.delete(id));
+    const receiver = this;
+    const ready = (async () => {
+      const s = await deadline(rpc.state(), 1500);
+      if (srFor(id, s?.settings) !== true || srFor(id) !== true) {
+        await restore(true, s?.settings);
+        return;
+      }
+      await prepare(id, s);
+    })();
+    ready.catch(report).then(() => original.apply(receiver, args)).catch(report).finally(() => pendingLaunch.delete(id));
   };
   let hooked = false;
   if (typeof original === "function") {
@@ -661,10 +682,15 @@ function installSteamResolution() {
   }
   const sub = apps?.RegisterForGameActionStart?.((_id, app, action) => {
     const id = appId(app);
-    if (action !== "LaunchApp" || !id || srFor(id) === false) return;
-    rpc.srLaunch(id).catch(() => {});
-    // Other launch surfaces can bypass RunGame. Best effort only, no forced restart.
-    if (!pendingLaunch.has(id) && Date.now() - (prepared.get(id) || 0) > 5000) prepare(id);
+    if (action !== "LaunchApp" || !id) return;
+    // Launch notification can arrive after RunGame. Never reassert a 640p
+    // property here: Steam may already be starting the game or the user may
+    // have changed the property. Backend still validates the effective SR.
+    (async () => {
+      const s = await deadline(rpc.state(), 1500);
+      if (srFor(id, s?.settings) === true && srFor(id) === true) await rpc.srLaunch(id);
+      else await restore(true, s?.settings);
+    })().catch(report);
   });
   const restore = (disabledOnly = false, settings = launchSettings) => {
     if (restoring) return restoring;
@@ -678,20 +704,15 @@ function installSteamResolution() {
     })().finally(() => { restoring = false; });
     return restoring;
   };
-  // Steam library overview enumerates games before any launch notification.
-  // Never touch tools, DLC, drivers or the Steam client itself.
-  const libraryGames = () => {
-    const store = window.appStore;
-    const rows = store?.allApps || Array.from(store?.m_mapApps?.values?.() || []);
-    return [...new Set(rows.filter(a => [1, 8, 65536, 1073741824].includes(a.app_type))
-      .map(a => appId(a.appid)).filter(Boolean))];
-  };
   const restoreDisabled = async (explicit = false) => {
     if (disposed || !ledgerReady) return;
     if (syncing) {
       if (explicit) {
         rerun = true;
-        try { await deadline(rpc.state(), 1500); } catch (e) { report(e); }
+        try {
+          const s = await deadline(rpc.state(), 1500);
+          await restore(true, s?.settings);
+        } catch (e) { report(e); }
       }
       return;
     }
@@ -702,13 +723,7 @@ function installSteamResolution() {
       if (!s?.settings) return;
       const settings = launchSettings || s.settings;
       if (journal.size || inflight.size) await restore(true, settings);
-      if (settings.engine?.super_resolution || Object.values(settings.profiles || {}).some(p => p?.core?.super_resolution)) {
-        for (const id of libraryGames()) {
-          if (disposed || !ledgerReady || rerun) break;
-          if (!srFor(id) || prepared.has(id)) continue;
-          await prepare(id, { settings });
-        }
-      }
+      // Recovery only. A timer must never create a new Steam override.
       if (!rerun && reports === reportVersion && errs.last?.name === "Steam resolution") {
         errs.last = null;
         errs.subs.forEach(g => g());
