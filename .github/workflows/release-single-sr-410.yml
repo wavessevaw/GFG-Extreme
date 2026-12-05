@@ -1,0 +1,166 @@
+name: Official 4.1.0 single Super Resolution
+on:
+  push:
+    branches: [release/4.1.0-single-sr]
+    paths: ['.github/workflows/release-single-sr-410.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+  actions: read
+concurrency:
+  group: official-410-single
+  cancel-in-progress: false
+jobs:
+  package:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Backend, sandbox and three-control UI regressions
+        run: |
+          set -euxo pipefail
+          mkdir -p evidence
+          python3 -m unittest discover -s tests -p 'test_*.py'
+          python3 -m sandbox.run --report evidence/sandbox.md
+          npm ci
+          npm run build
+          npx playwright-core install --with-deps chromium
+          node frontend/harness/smoke.mjs evidence | tee evidence/ui.json
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add dist/index.js
+          if ! git diff --cached --quiet; then git commit -m "Build verified official 4.1.0 frontend"; git push origin HEAD:refs/heads/release/4.1.0-single-sr; fi
+          git rev-parse HEAD | tee evidence/source-commit.txt
+      - uses: actions/checkout@v4
+        with:
+          repository: wavessevaw/GSF_Kedavra
+          ref: 9e6d055af05acd89fa4fee1f37231500ce817fcc
+          path: engine
+      - uses: actions/download-artifact@v4
+        with:
+          name: dual-sr-runtime
+          run-id: 47500243586
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: GFG-Extreme-4.1.1-dual.3-Decky
+          run-id: 47498038676
+          github-token: ${{ github.token }}
+          path: previous
+      - name: Validate single-model runtime and exact shader identity
+        run: |
+          set -euxo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y build-essential libvulkan-dev mesa-vulkan-drivers libegl1 libgles2 libgbm1 libpulse0 libpipewire-0.3-0 spirv-tools python3-numpy
+          (cd previous && sha256sum -c SHA256SUMS.txt)
+          cp previous/*.zip reference.zip
+          unzip -q reference.zip -d ref
+          tar -xzf engine-input.tar.gz
+          python3 - <<'PY'
+          from pathlib import Path
+          import hashlib,json
+          old=Path("ref/GFG-Extreme/bench")
+          new=Path("bench")
+          assert {p.name for p in new.glob("*.spv")}=={p.name for p in old.glob("*.spv")}
+          assert len(list(new.glob("*.spv")))==13
+          assert all(p.read_bytes()==(new/p.name).read_bytes() for p in old.glob("*.spv"))
+          assert Path("py_modules/gfg_plugin/governor.py").read_bytes()==Path("ref/GFG-Extreme/py_modules/gfg_plugin/governor.py").read_bytes()
+          src=Path("engine/kedavra/gamescope/src/kfg/kfg.cpp").read_text()
+          gate=src.split("static bool CanSrCascade")[1].split("static void RecordSrCascade")[0]
+          dispatch=src.split("static void RecordSrCascade")[1].split("static std::string JsonSafe")[0]
+          assert "srBudget" not in src and "bQueryUnsupported" not in gate
+          assert "SHADER_TYPE_KFG_SEP6" in dispatch and "SHADER_TYPE_KFG_SR_MERGE" not in dispatch
+          assert "kfg_sr_light" not in src and "cv_kfg_sr_pg2" not in src
+          Path("evidence/shader-identity.json").write_text(json.dumps({p.name:hashlib.sha256(p.read_bytes()).hexdigest() for p in new.glob("*.spv")},indent=2))
+          PY
+          for p in bench/*.spv; do spirv-val --target-env vulkan1.3 --scalar-block-layout "$p"; done
+          bash tools/audit41/build_bench.sh engine bench
+      - name: Reproducible package and upgrade validation
+        run: |
+          set -euxo pipefail
+          for dir in out verify; do bash scripts/build_release.sh 4.1.0 "$PWD/runtime" "$PWD/$dir" "$PWD/bench"; done
+          cmp out/*.zip verify/*.zip
+          (cd out && sha256sum -c SHA256SUMS.txt)
+          python3 tools/audit41/validate_zip.py out/*.zip reference.zip | tee evidence/upgrade-test.json
+          curl -fsSL --retry 3 'https://github.com/wavessevaw/GFG-Extreme/releases/download/v4.0.3/GFG-Extreme-v4_0_3.zip' -o stable-reference.zip
+          echo '056f553c9203e9b4b625306dcab55ac4614f4e4f1d375a4a2f98532598242baa  stable-reference.zip' | sha256sum -c
+          python3 tools/audit41/validate_zip.py out/*.zip stable-reference.zip | tee evidence/upgrade-stable.json
+      - name: Vulkan regression and identical reconstruction
+        run: |
+          set -euxo pipefail
+          export VK_ICD_FILENAMES=$(find /usr/share/vulkan/icd.d -name '*lvp*.json' -print -quit)
+          unzip -q out/*.zip 'GFG-Extreme/bench/*' -d shipping
+          b="$PWD/shipping/GFG-Extreme/bench"
+          chmod +x "$b"/kfg_*test ref/GFG-Extreme/bench/kfg_stacktest
+          "$b/kfg_vktest" --spv "$b" | tee evidence/vulkan.txt
+          /usr/bin/python3 - <<'PY'
+          import numpy as np,subprocess,json
+          from pathlib import Path
+          y,x=np.indices((640,1024),dtype=np.int32)
+          r=(x*3+y*5)%256;g=(x//5*16+y*7)%256;b=((x^y)&1)*200+20
+          payload=np.stack((r,g,b,np.full_like(x,255)),axis=-1).astype("uint8").tobytes()
+          def run(folder,opts,data):
+              p=Path(folder).resolve()
+              r=subprocess.run([str(p/"kfg_stacktest"),str(p),*opts],input=data,capture_output=True,check=True)
+              return r.stdout
+          new="shipping/GFG-Extreme/bench";old="ref/GFG-Extreme/bench"
+          rows=[]
+          for opts in (["--no-focus","--no-blade"],[]):
+              ref=run(old,["--light",*opts],payload);actual=run(new,opts,payload)
+              assert len(actual)==1280*800*4
+              assert ref==actual
+              rows.append({"stack":"SR only" if opts else "SR+Focus+Blade","max_channel_difference":0})
+          Path("evidence/parity.json").write_text(json.dumps(rows,indent=2));print(rows)
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Official-410-QA
+          path: evidence/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: GFG-Extreme-4.1.0-Decky
+          path: out/
+          if-no-files-found: error
+  publish:
+    needs: package
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/download-artifact@v4
+        with:
+          name: GFG-Extreme-4.1.0-Decky
+          path: out
+      - uses: actions/download-artifact@v4
+        with:
+          name: Official-410-QA
+          path: evidence
+      - name: Publish new official version after successful verification
+        run: |
+          set -euxo pipefail
+          (cd out && sha256sum -c SHA256SUMS.txt)
+          target=$(cat evidence/source-commit.txt)
+          git fetch origin release/4.1.0-single-sr
+          git merge-base --is-ancestor "$GITHUB_SHA" "$target"
+          test "$(git diff --name-only "$GITHUB_SHA" "$target")" = dist/index.js || test "$GITHUB_SHA" = "$target"
+          git show "$target:RELEASE_DESCRIPTION_V4_1_0.md" > release-notes.md
+          printf '\n[Build and validation](https://github.com/%s/actions/runs/%s)\n' "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" >> release-notes.md
+          if gh release view v4.1.0 >/dev/null 2>&1; then echo "Release already exists; refusing overwrite"; exit 1; fi
+          old=$(git ls-remote origin refs/tags/v4.1.0 | cut -f1)
+          test "$old" = 65ecadde359cfb6b11c6d3752ff9b7a4414ce237
+          # Previous release was removed by the maintainer; update its remaining
+          # tag only after the new ZIP passed every gate, with an explicit lease.
+          git push --force-with-lease=refs/tags/v4.1.0:$old origin "$target:refs/tags/v4.1.0"
+          gh release create v4.1.0 --verify-tag --title "GFG Extreme 4.1.0" --notes-file release-notes.md --draft out/GFG-Extreme-v4_1_0.zip out/SHA256SUMS.txt
+          gh release edit v4.1.0 --draft=false --prerelease=false --latest=true
+          gh api "repos/$GITHUB_REPOSITORY/releases/latest" | jq -e '.tag_name=="v4.1.0" and .name=="GFG Extreme 4.1.0" and .draft==false and .prerelease==false'
