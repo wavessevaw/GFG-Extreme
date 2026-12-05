@@ -203,8 +203,9 @@ class Service:
         core = self.settings.core_for(self.app)
         sr_mode = ("light" if core["sr_light"] else "ultra") if core["super_resolution"] else "off"
         sr_light = sr_mode == "light"
-        sr_pending = bool(game and core["super_resolution"] and (st.get("sr_light") is not sr_light if st.get("sr_dual_capable") else sr_light))
-        if sr_mode != self.sr_mode:
+        sr_pending = bool(game and (st.get("sr_light") is not sr_light if st.get("sr_dual_capable") else sr_light))
+        sr_changed = sr_mode != self.sr_mode
+        if sr_changed:
             if game:
                 self._end_session("sr-model-change")
                 self.stats.start(self.app, now)
@@ -221,7 +222,9 @@ class Service:
                 self.ctl.set_var("kfg_sr_light", int(sr_light))
             except (RuntimeError, OSError) as exc:
                 if self.journal: self.journal("service", "sr-model", error=str(exc))
-        if sr_pending:
+        if sr_pending or sr_changed:
+            self.rates.prev = None
+            rates = None
             live = {**live, "real": None, "pace": None}
         if fresh and st.get("blade_capable") and "blade_enabled" in st:
             desired = core["blade"]
