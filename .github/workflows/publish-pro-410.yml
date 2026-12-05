@@ -1,0 +1,78 @@
+name: Publish GFG Extreme 4.1.0 Pro
+on:
+  push:
+    branches: [release/4.1.0-pro]
+    paths: ['.github/workflows/publish-pro-410.yml']
+permissions:
+  contents: write
+  actions: read
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/download-artifact@v4
+        with:
+          name: GFG-Extreme-4.1.1-blade.2-Decky
+          run-id: 47504763189
+          github-token: ${{ github.token }}
+          path: previous
+      - name: Verify tested payload and rebuild branded frontend
+        run: |
+          set -euxo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/47504763189" | jq -e '.conclusion=="success"'
+          (cd previous && sha256sum -c SHA256SUMS.txt)
+          unzip -q previous/*.zip -d verified
+          python3 -m unittest discover -s tests -p 'test_*.py'
+          python3 -m sandbox.run
+          npm ci
+          npm run build
+          npx playwright-core install --with-deps chromium
+          mkdir -p evidence
+          node frontend/harness/smoke.mjs evidence | tee evidence/ui.json
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add dist/index.js
+          if ! git diff --cached --quiet; then git commit -m "Build verified Pro frontend"; git push origin HEAD:refs/heads/release/4.1.0-pro; fi
+      - name: Repackage exact verified engine and validate migration
+        run: |
+          set -euxo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y libegl1 libgles2 libgbm1 libpulse0 libpipewire-0.3-0
+          cp -a verified/GFG-Extreme/runtime runtime
+          printf 'kedavra-4.1.0-Pro\n' > runtime/VERSION
+          cp -a verified/GFG-Extreme/bench bench
+          for dir in out verify; do bash scripts/build_release.sh 4.1.0-Pro "$PWD/runtime" "$PWD/$dir" "$PWD/bench"; done
+          cmp out/*.zip verify/*.zip
+          python3 tools/audit41/validate_zip.py out/*.zip previous/*.zip
+          python3 - <<'PY'
+          import zipfile,json,pathlib
+          with zipfile.ZipFile(next(pathlib.Path("out").glob("*.zip"))) as z, zipfile.ZipFile(next(pathlib.Path("previous").glob("*.zip"))) as old:
+              assert json.loads(z.read("GFG-Extreme/plugin.json"))["name"]=="GFG Extreme Pro"
+              assert b"GFG Extreme Pro" in z.read("GFG-Extreme/dist/index.js")
+              for p in old.namelist():
+                  if p.endswith("/") or not p.startswith(("GFG-Extreme/runtime/","GFG-Extreme/bench/","GFG-Extreme/py_modules/")) or p.endswith(("/VERSION","/paths.py")): continue
+                  assert old.read(p)==z.read(p),p
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: GFG-Extreme-4.1.0-Pro-Decky
+          path: out/
+      - name: Publish stable Pro release
+        run: |
+          set -euxo pipefail
+          if gh release view v4.1.0-Pro >/dev/null 2>&1; then exit 1; fi
+          test -z "$(git ls-remote origin refs/tags/v4.1.0-Pro)"
+          git tag v4.1.0-Pro
+          git push origin refs/tags/v4.1.0-Pro
+          gh release create v4.1.0-Pro --verify-tag --title "GFG Extreme 4.1.0 Pro" --notes-file RELEASE_DESCRIPTION_V4_1_0.md --draft out/*.zip out/SHA256SUMS.txt
+          gh release edit v4.1.0-Pro --draft=false --prerelease=false --latest=true
+          gh api "repos/$GITHUB_REPOSITORY/releases/latest" | jq -e '.tag_name=="v4.1.0-Pro" and .draft==false and .prerelease==false'
