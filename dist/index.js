@@ -117,7 +117,7 @@ function Content() {
     "div",
     { className: "gfg-lite" },
     h("style", null, css),
-    h("header", null, logo, h("strong", null, "GFG EXTREME "), h("b", null, "LITE"), h("small", null, "4.1.0 L4")),
+    h("header", null, logo, h("strong", null, "GFG EXTREME "), h("b", null, "LITE"), h("small", null, "4.1.0 L5")),
     error ? h("div", { className: "lite-error", role: "alert" }, error) : null,
     !s ? error ? h(Key, { disabled: busy, onClick: read }, "Retry") : h("p", null, "Loading\u2026") : !ready ? h(
       "section",
