@@ -63,6 +63,7 @@ class AdaptivePowerSearchTest(unittest.TestCase):
         self.g._maybe_search(self.clock(), 9.0)
         self.g._write.assert_not_called()
         self.clock.t += 8
+        self.g._write.side_effect = lambda watts, why: setattr(self.g, "tdp", watts) or True
         self.g._maybe_search(self.clock(), 9.0)
         self.g._write.assert_called_once_with(8.0, "adaptive-search")
         self.assertTrue(self.g.search_probe)
@@ -153,3 +154,43 @@ class AdaptivePowerSearchTest(unittest.TestCase):
         g.actuator.set_tdp_w.return_value = {"success": True, "state": {"observed_tdp_w": 9.0}}
         self.assertTrue(g._write(9.2, "rounding"))
         self.assertEqual(g.tdp, 9.0)
+
+    def test_unverified_actuator_rollback_restores_player_limits(self):
+        self.g.owned = True
+        self.g.actuator = Mock()
+        self.g._act = Mock(return_value={"owned": False})
+        self.g.actuator.restore_if_owned.return_value = {"success": True, "restored": True}
+        self.g._write.return_value = False
+        self.assertFalse(self.g._finish_search(self.clock(), False))
+        self.g.actuator.restore_if_owned.assert_called_once()
+        self.assertFalse(self.g.owned)
+        self.assertFalse(self.g.search_probe)
+        self.assertTrue(self.g.paused)
+
+    def test_boost_interrupt_does_not_override_external_slider(self):
+        self.g.owned = True
+        self.g._verified = Mock(return_value={"external_change": True})
+        self.g.interrupt_search(self.clock(), 60)
+        self.g._write.assert_not_called()
+        self.assertFalse(self.g.owned)
+        self.assertFalse(self.g.search_probe)
+        self.assertEqual(self.g.tdp, 10.0)
+
+    def test_boost_interrupt_respects_thermal_priority(self):
+        self.g.owned = True
+        self.g._verified = Mock(return_value={"external_change": False})
+        self.g._thermal = Mock()
+        self.g.interrupt_search(self.clock(), 90)
+        self.g._write.assert_not_called()
+        self.g._thermal.assert_called_once_with(self.clock(), 90)
+        self.assertFalse(self.g.search_probe)
+
+    def test_quantized_noop_does_not_start_probe(self):
+        self.g.search_probe = False
+        self.g.probe_from = None
+        self.g.stable = True
+        self.g._limits = Mock(return_value={"low": 4.0})
+        self.g.search_at[30] = self.clock()
+        self.g._maybe_search(self.clock(), 9.0)
+        self.assertFalse(self.g.search_probe)
+        self.assertEqual(self.g.search_at[30], self.clock()+8)
