@@ -18,10 +18,14 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: Wait for final native build to finish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run watch 47507915083 --exit-status --interval 5
       - uses: actions/download-artifact@v4
         with:
           name: lite-runtime
-          run-id: 47506457629
+          run-id: 47507915083
           github-token: ${{ github.token }}
       - uses: actions/download-artifact@v4
         with:
@@ -29,6 +33,11 @@ jobs:
           run-id: 47505872745
           github-token: ${{ github.token }}
           path: pro
+      - uses: actions/checkout@v4
+        with:
+          repository: wavessevaw/GSF_Kedavra
+          ref: 52d7aace1e028f7f7e6013f1d8ec838f05d2b812
+          path: engine-src
       - name: Backend regression tests (Lite)
         run: |
           python -m compileall -q py_modules
@@ -53,8 +62,8 @@ jobs:
         run: |
           tar xzf engine-input.tar.gz
           sudo apt-get update -qq
-          sudo apt-get install -y -qq mesa-vulkan-drivers libvulkan1 spirv-tools
-          chmod +x bench/kfg_vktest
+          sudo apt-get install -y -qq mesa-vulkan-drivers libvulkan-dev spirv-tools
+          cc -O2 -std=c11 -Iengine-src/kedavra/engine engine-src/kedavra/engine/kfg_vktest.c engine-src/kedavra/engine/kfg_vk.c -lvulkan -lm -o bench/kfg_vktest
           for p in bench/*.spv; do spirv-val --target-env vulkan1.2 "$p"; done
           bench/kfg_vktest --spv bench
           python - <<'PY'
@@ -69,7 +78,7 @@ jobs:
                   assert z.read("GFG-Extreme/bench/"+f.name)==f.read_bytes(),f
               b=pathlib.Path("runtime/bin/gamescope").read_bytes()
               for f in mods: assert f.read_bytes() in b
-              for name in (b"kfg_post",b"kfg_blade",b"kfg_sr",b"kfg_smaa"):
+              for name in (b"kfg_post",b"kfg_blade",b"kfg_sr",b"kfg_smaa",b"kfg_trace",b"kfg_debug_marker"):
                   assert name not in b,name
           PY
           bash scripts/build_lite.sh runtime out
