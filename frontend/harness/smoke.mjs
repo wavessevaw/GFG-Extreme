@@ -33,6 +33,7 @@ var callable = (n) => async (...a) => { window.__calls.push([n, a]); return ({ g
  const engine = window.__state.settings.engine, profile = window.__state.settings.profiles[key];
  if (tech === "focus" && !engine.super_resolution) profile.filters.focus = on;
  else if (tech === "focus") engine.sr_focus = on;
+ else if (tech === "sr_light" || tech === "sr_ultra") { const was = engine.super_resolution; engine.sr_light = tech === "sr_light"; engine.super_resolution = on; if (on && !was) engine.sr_focus = true; }
  else { engine[tech] = on; if (tech === "super_resolution" && on) engine.sr_focus = true; }
  return {requested:on}; }, get_catalog: () => __cat, diagnose: () => ({ checks: [{ key: "a", ok: true, text: "Gamescope KEDAVRA 3.0.0 installed" }, { key: "b", ok: true, text: "Running after reboot (confirmed)" }, { key: "c", ok: true, text: "Libraries found on this SteamOS" }] }) }[n] || (() => ({})))(...a); };
 var definePlugin = (f) => f; window.__toasts = []; var toaster = { toast: (t) => window.__toasts.push(t) };`;
@@ -54,7 +55,7 @@ for (const [i, t] of ["Dash", "Graphics", "Engine", "Setup"].entries()) {
     if (!text.includes(want) && !(t === "Setup" && want === "Take over")) errors.push(`${t}: missing "${want}"`);
 }
 await page.locator(".tab", {hasText:"Dash"}).click();
-const keys = Object.fromEntries(["super_resolution","focus","blade"].map(k => [k,page.locator(".core-key."+k)]));
+const keys = Object.fromEntries(["super_resolution","sr_light","focus","blade"].map(k => [k,page.locator(".core-key."+k)]));
 async function selected(key, value) {
   await page.waitForFunction(([k,v]) => document.querySelector(".core-key."+k)?.getAttribute("aria-pressed") === String(v), [key,value]);
 }
@@ -79,6 +80,9 @@ if (await page.locator(".gfg.ice").count() !== 1) errors.push("Ice theme missing
 if (!(await page.evaluate(() => window.__themeFrames.some(v=>v>0 && v<1)))) errors.push("Palette changed without intermediate colours");
 await keys.focus.tap(); await selected("focus",false);
 await keys.focus.tap(); await selected("focus",true);
+// Selecting Light and Ultra must be mutually exclusive; neither changes Focus or Blade.
+await keys.sr_light.tap(); await selected("sr_light",true); await selected("super_resolution",false); await selected("focus",true); await selected("blade",true);
+await keys.super_resolution.tap(); await selected("super_resolution",true); await selected("sr_light",false);
 for (const [i,t] of ["Dash","Graphics","Engine","Setup"].entries()) {
  await page.locator(".tab",{hasText:t}).first().click();
  if (await page.locator(".gfg.ice").count() !== 1) errors.push("Theme lost in "+t);
