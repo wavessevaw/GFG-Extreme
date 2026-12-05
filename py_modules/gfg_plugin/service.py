@@ -203,7 +203,12 @@ class Service:
         core = self.settings.core_for(self.app)
         sr_mode = ("light" if core["sr_light"] else "ultra") if core["super_resolution"] else "off"
         sr_light = sr_mode == "light"
-        sr_pending = bool(game and (st.get("sr_light") is not sr_light if st.get("sr_dual_capable") else sr_light))
+        # A selected model is not a measured model. Do not seed or learn a
+        # power point from a fallback or from the previous pipeline.
+        sr_pending = bool(game and (
+            (st.get("sr_model_active") != sr_mode or not st.get("sr_active"))
+            if sr_mode != "off" else
+            (st.get("sr_model_active") in ("light", "ultra") or st.get("sr_active") is True)))
         sr_changed = sr_mode != self.sr_mode
         if sr_changed:
             if game:
