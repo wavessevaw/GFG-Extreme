@@ -1,12 +1,12 @@
-name: Dual SR native runtime
+name: Dual SR live-selection runtime
 on:
   push:
-    branches: [test/4.1.1-dual.1]
+    branches: [test/4.1.1-dual.3]
     paths: ['.github/workflows/dual-sr-runtime.yml']
 permissions:
   contents: read
 env:
-  ENGINE_SHA: 8533394123f8df5d4011fe30eec865dbbf251c05
+  ENGINE_SHA: d78456f535b75e99be9e2f9d79ee2910af5de228
 jobs:
   runtime:
     runs-on: ubuntu-24.04
@@ -60,7 +60,7 @@ jobs:
       - name: Stage engine and extract embedded shaders
         run: |
           make -C engine/kedavra test-sched
-          version=4.1.1-dual.1
+          version=4.1.1-dual.3
           sh engine/kedavra/gamescope/bundle.sh gamescope/build runtime "kedavra-$version"
           cp -R notices runtime/share
           mkdir -p bench
