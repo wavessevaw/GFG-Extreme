@@ -27,14 +27,14 @@ class AdaptivePowerSearchTest(unittest.TestCase):
         self.assertFalse(self.g._search_guard(self.clock(), bad))
         self.clock.t += 1
         self.assertTrue(self.g._search_guard(self.clock(), bad))
-        self.g._write.assert_called_once_with(10.0, "search-rollback")
+        self.g._write.assert_called_once_with(10.0, "search-rollback", force=True)
         self.assertIsNone(self.g.probe_from)
         self.assertEqual(self.g.search_at[30], self.clock()+8)
         self.assertEqual(self.g.search_failures[30], 1)
 
     def test_severe_drop_restores_immediately(self):
         self.assertTrue(self.g._search_guard(self.clock(), {"real": 20, "pace": 1.0}))
-        self.g._write.assert_called_once_with(10.0, "search-rollback")
+        self.g._write.assert_called_once_with(10.0, "search-rollback", force=True)
 
     def test_write_failure_does_not_discard_rollback_target(self):
         self.g._write.return_value = False
@@ -50,7 +50,7 @@ class AdaptivePowerSearchTest(unittest.TestCase):
 
     def test_other_experiment_does_not_interfere(self):
         self.assertTrue(self.g._search_guard(self.clock(), {"real": 20, "pace": .5, "experiment": True}))
-        self.g._write.assert_called_once_with(10.0, "search-rollback")
+        self.g._write.assert_called_once_with(10.0, "search-rollback", force=True)
 
     def test_repeated_failure_backoff(self):
         self.assertEqual([search_backoff("battery", i) for i in range(1,8)], [8,16,32,64,128,180,180])
@@ -125,3 +125,31 @@ class AdaptivePowerSearchTest(unittest.TestCase):
         accepted = [kw["tdp_w"] for kind, kw in events if kind == "governor-search-accepted"]
         self.assertEqual(accepted, [14, 13, 12, 11, 10, 9])
         self.assertTrue(any(kind == "governor-search-rejected" for kind, _ in events))
+
+    def test_failed_rollback_remains_mandatory_even_after_good_sample(self):
+        self.g._write.return_value = False
+        self.g._search_guard(self.clock(), {"real": 20, "pace": 1.0})
+        self.assertTrue(self.g.search_restore_pending)
+        self.g._write.return_value = True
+        self.clock.t += 1
+        self.assertTrue(self.g._search_guard(self.clock(), {"real": 30, "pace": 1.0}))
+        self.assertFalse(self.g.search_restore_pending)
+        self.assertFalse(self.g.search_probe)
+        self.assertEqual(self.g.search_failures[30], 1)
+        self.g._write.assert_called_with(10.0, "search-rollback", force=True)
+
+    def test_rejected_probe_cannot_be_accepted_after_write_failure(self):
+        self.g._write.return_value = False
+        self.assertFalse(self.g._finish_search(self.clock(), False))
+        self.g._write.return_value = True
+        self.assertTrue(self.g._finish_search(self.clock(), True))
+        self.assertEqual(self.g.search_failures[30], 1)
+        self.g._write.assert_called_with(10.0, "search-rollback", force=True)
+
+    def test_write_tracks_verified_observed_tdp(self):
+        g = PowerGovernor(Mock(), None, clock=self.clock)
+        g.ceiling, g.tdp = 15.0, 10.0
+        g._limits = Mock(return_value={"low": 4.0})
+        g.actuator.set_tdp_w.return_value = {"success": True, "state": {"observed_tdp_w": 9.0}}
+        self.assertTrue(g._write(9.2, "rounding"))
+        self.assertEqual(g.tdp, 9.0)
