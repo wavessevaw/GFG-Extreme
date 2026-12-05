@@ -22,15 +22,15 @@ Compositor-Native Frame Generation · Intelligent APU Control · Super Resolutio
 [![License](https://img.shields.io/badge/license-GPL--3.0-20242e?style=flat-square)](LICENSE.md)
 [![Telegram](https://img.shields.io/badge/Telegram-gfg__extreme-26a5e4?style=flat-square&logo=telegram&logoColor=white)](https://t.me/gfg_extreme)
 
-<img src="docs/img/card-overview.png" alt="GFG Extreme 3.0.8: Dash, Graphics, Engine and Setup tabs" width="900">
+<img src="docs/img/card-overview.png" alt="GFG Extreme interface: Dash, Graphics, Engine and Setup tabs (earlier version)" width="900">
 
-<sub>Настоящий интерфейс GFG Extreme 3.0.0, отрисованный в браузере на примерных данных. Это не замер игры.</sub>
+<sub>Иллюстрация интерфейса предыдущей версии на примерных данных. В 4.1.0 блок Kedavra Core расположен на Dash. Это не замер игры.</sub>
 
 
 <table>
 <tr>
-<td width="33%" align="center"><b>GSF KEDAVRA</b><br><sub>Своя генерация кадров внутри Gamescope. Auto, ×2, ×3, ×3.75, Custom. SDR и HDR.</sub></td>
-<td width="33%" align="center"><b>AUTOPILOT</b><br><sub>Измерить, закрепить, охранять, адаптировать. Минимальный TDP, который держит FPS.</sub></td>
+<td width="33%" align="center"><b>GSF KEDAVRA</b><br><sub>Своя генерация кадров внутри Gamescope. Автоматический выбор рабочей точки; до ×3.75 при разрешении. SDR и HDR.</sub></td>
+<td width="33%" align="center"><b>AUTOPILOT</b><br><sub>Измерить, закрепить, охранять, адаптировать. Поиск минимального TDP, сохраняющего FPS и PACE.</sub></td>
 <td width="33%" align="center"><b>ОДИН ZIP</b><br><sub>Ставится из Decky. Сам ставит свой Gamescope и сам откатывается.</sub></td>
 </tr>
 </table>
@@ -138,7 +138,7 @@ GSF Kedavra — собственный графический движок GFG E
 
 С 3.3.1 (GSF Kedavra 1.4.3) поворот камеры идёт единой картинкой: движение камеры описывается проективным преобразованием плоскости (точным движением картинки при повороте), и каждый сгенерированный кадр показывает камеру, повёрнутую ровно на свою долю угла, и поворот идёт цельно и плавно по всему экрану. Тест движка, поворот до 10° за кадр: 25,35 → 27,56 дБ, ошибка от кадра к кадру 8,70 → 5,18.
 
-GFG Extreme 4.1.0 включает соответствующий [движок GSF Kedavra](https://github.com/wavessevaw/GSF_Kedavra/tree/a945affff0a95327eb5278ac25521213b745dc08). При 60 Гц (включая 59,94 Гц с округлением до 60) автоматическая FG целится в 30 реальных FPS / ×2 во всех режимах, включая Battery и док. Off сохраняется; Boost уступает этой политике.
+GFG Extreme 4.1.0 включает соответствующий [движок GSF Kedavra](https://github.com/wavessevaw/GSF_Kedavra/tree/a945affff0a95327eb5278ac25521213b745dc08). При 60 Гц (включая 59,94 Гц с округлением до 60) автоматическая FG целится в 30 реальных FPS / ×2 во всех режимах, включая Battery и док. Off сохраняется; Boost уступает этой политике. При включении Boost незавершённая проверка снижения TDP безопасно прерывается.
 
 **Processing pipeline**
 
@@ -194,7 +194,7 @@ GFG Extreme 4.1.0 включает соответствующий [движок 
 | Processing | GPU Compute Shaders |
 | Motion Estimation | Multi-resolution, bidirectional, with temporal seeding |
 | Frame Reconstruction | Motion-compensated interpolation |
-| Super Resolution | Optional PG.3, 1024×640 → 1280×800, SDR; one compute dispatch; independent of FG |
+| Super Resolution | Optional learned reconstruction, 1024×640 → 1280×800, SDR; one compute dispatch; independent of FG |
 | Generation control | Dash: automatic point by mode / Off; engine supports fixed and fractional multipliers |
 | Automatic Mode | Base FPS chosen from the game's measured frame rate |
 | Source FPS Control | Kedavra base FPS cap inside Gamescope (Steam's limiter is not used) |
@@ -496,7 +496,7 @@ Blade — независимый проход детализации SDR-изо�
 
 **Пространственная реконструкция фиксированного разрешения, встроенная в Gamescope.**
 
-Super Resolution восстанавливает поддерживаемый SDR-кадр 1024×640 до 1280×800. Алгоритм намеренно специализирован под геометрию 5:4 экрана Steam Deck. Фиксированный коэффициент позволяет использовать предвычисленные сепарабельные операторы и блочную обработку на GPU. При 1024×640 количество выходных пикселей игры на 36% меньше, чем при нативных 1280×800; реальный выигрыш в производительности и энергопотреблении зависит от нагрузки.
+Super Resolution восстанавливает поддерживаемый SDR-кадр 1024×640 до 1280×800. Алгоритм намеренно специализирован под геометрию 5:4 экрана Steam Deck. Фиксированный коэффициент позволяет использовать обученные коэффициенты для фаз пиксельной сетки и блочную обработку на GPU. При 1024×640 количество выходных пикселей игры на 36% меньше, чем при нативных 1280×800; реальный выигрыш в производительности и энергопотреблении зависит от нагрузки.
 
 ```
               GAME FRAME · 1024×640
@@ -507,28 +507,30 @@ Super Resolution восстанавливает поддерживаемый SDR
              │  SUPER RESOLUTION   │
              │                     │
              │  01  Geometry +     │
-             │      adaptive seed  │
+             │      local context  │
              │           ↓         │
-             │  02  Source-guided  │
+             │  02  Phase-aware    │
              │      reconstruction │
              │           ↓         │
-             │  03  Fine structure │
+             │  03  Bounded texture│
              │      refinement     │
              └──────────┬──────────┘
                         │
               OUTPUT · 1280×800
                         │
+              Optional Focus / Blade
+                        │
                 Composite + HUD
 ```
 
-Каждая стадия работает с результатом предыдущей. Первая восстанавливает базовую геометрию и добавляет ограниченное детерминированное возмущение, зависящее от содержимого кадра. Вторая использует локальное направление структуры и исходный кадр для перераспределения деталей и уточнения границ. Третья анализирует полученные соседние пиксели на сетке 800p и уточняет тонкие структуры с контролем соответствия исходному кадру.
+Алгоритм использует точную геометрию сетки 5:4, локальную окрестность яркости и направление структуры. Обученные коэффициенты предсказывают яркость для соответствующей фазы выходного пикселя; ограниченная адаптивная поправка уточняет фактуру. Цвет восстанавливается с учётом локального градиента. Все вычисления SR выполняются за один блочный GPU-проход; Focus и Blade остаются отдельными этапами.
 
 | Компонент | Реализация |
 |---|---|
 | Вход / выход | 1024×640 → 1280×800 |
 | Масштаб | 1,25× по каждой оси |
-| Архитектура | Обучаемая пространственная реконструкция одного кадра (PG.3) |
-| Начальное возмущение | Адаптивное, до 3,5% нормализованного диапазона |
+| Архитектура | Фазовая обученная пространственная реконструкция одного кадра |
+| Уточнение деталей | Фазовые коэффициенты, адаптивная ограниченная поправка яркости |
 | Вычисления GPU | Один проход; блоки 16×16 → 20×20 |
 | Промежуточные данные | Общая память рабочей группы; без промежуточных глобальных текстур |
 | Выход | Одна текстура 800p для штатной композиции |
@@ -574,7 +576,7 @@ Super Resolution восстанавливает поддерживаемый SDR
 | KMS Flip Events | Зарегистрированные события предъявления |
 | GPU per frame | Внутренний GPU-тайминг генерации и постобработки/SR; не полное время игры и вывода |
 | Analysis / post time | Раздельные счётчики; post включает активные вычисления SR |
-| SR status / dimensions | Фактический вход/выход, состояние каскада и резервный режим в Kedavra Core |
+| Kedavra Core status | Подтверждённая активность SR, Focus и Blade, ожидание, HDR и ограничение GPU |
 | APU Power Draw | Фактическое потребление APU |
 | TDP Limit | Установленный энергетический бюджет |
 | APU Temperature | Температура и тепловой запас |
@@ -658,7 +660,7 @@ GFG Extreme 4.1.0 использует собственный графическ
 | GPU Processing | Vulkan Compute |
 | Motion Estimation | Multi-resolution |
 | Frame Reconstruction | Motion-compensated interpolation |
-| Super Resolution | PG.3 spatial generator, fixed 1024×640 → 1280×800 |
+| Super Resolution | Learned spatial reconstruction, fixed 1024×640 → 1280×800 |
 | Resolution Management | Steam per-app override + account-scoped restore journal |
 | Image Processing | Vulkan filters / Kedavra Focus / Kedavra Blade |
 | In-game Benchmark | HUD touch input + native frame timing + accepted power point |
