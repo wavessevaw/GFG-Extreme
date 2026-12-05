@@ -723,8 +723,22 @@ class PowerGovernor:
         return True
 
     def interrupt_search(self, now: float, temp: Optional[float]) -> None:
-        """Abort a periodic trial when Boost suspends regular ticks."""
-        if not self.search_probe or not self.owned:
+        """Continue mandatory recovery while Boost suspends regular telemetry."""
+        if self.restore_pending:
+            self.stop("retry-restore")
+            return
+        if not self.owned or (not self.search_probe and self.acquisition_restore is None):
+            return
+        if self.acquisition_restore is not None:
+            if temp is not None and temp >= HOT_C:
+                if self.tdp is not None:
+                    self.thermal_ceiling = min(self._top(), self.tdp)
+                self.acquisition_restore = None
+                self.probe_from = None
+                self._unlock("thermal")
+                self._thermal(now, temp)
+            else:
+                self._retry_acquisition_restore()
             return
         if self._verified().get("external_change"):
             previous = self.probe_from
@@ -791,6 +805,16 @@ class PowerGovernor:
             self.probe_bad = 0
             self.recent.clear()
             self.window_start = now
+        elif self.owned:
+            # Even a failed write may have changed one PPT limit. The actuator
+            # journal identifies our changes; restore the known point before
+            # any further search or learning.
+            self.search_probe = True
+            self.probe_from = previous
+            self.search_restore_pending = True
+            self._finish_search(now, False)
+        else:
+            self.search_at[self.cap] = now + search_backoff(self.objective, 1)
 
     def _search_healthy(self, verdict: Dict[str, Any]) -> bool:
         pace = verdict.get("pace")
