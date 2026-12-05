@@ -162,10 +162,9 @@ var css = `
 .gfg .core-copy b{font-size:11.5px;line-height:1.15;color:var(--tx)}
 .gfg .core-copy small{color:var(--tx2);font-size:8px;line-height:1.2;letter-spacing:.08em}
 .gfg .core-state{font-size:8px;font-weight:800;letter-spacing:.05em;line-height:1.3}
-.gfg .sr-heading{font-size:10px;margin-bottom:5px;color:var(--tx2)}
-.gfg .core-key.super_resolution,.gfg .core-key.sr_light{min-height:48px}
+.gfg .core-key.super_resolution{grid-column:1/-1;grid-template-columns:26px minmax(0,1fr) auto;min-height:39px}
 .gfg .super_resolution .mico{grid-row:auto;width:26px;height:25px}
-.gfg .super_resolution .core-copy b,.gfg .sr_light .core-copy b{font-size:11.5px}
+.gfg .super_resolution .core-copy b{font-size:13px}
 .gfg .core-key.on{border-color:var(--red);background:linear-gradient(160deg,color-mix(in srgb,var(--red) 22%,var(--s2)),var(--s1));box-shadow:0 0 12px rgba(var(--accent-rgb),0.2)}
 .gfg .core-key.on .core-state,.gfg .core-key.on .mico{color:var(--red)}
 .gfg .core-key .core-state.failed{color:#ffb4a8}
@@ -376,19 +375,16 @@ function selectedCore(s) {
   const core = { ...s.settings.engine, ...profile.core };
   return {
     super_resolution: !!core.super_resolution,
-    sr_light: !!core.sr_light,
     focus: core.super_resolution ? core.sr_focus !== false : !!profile.filters?.focus,
     blade: !!core.blade
   };
 }
 function coreStatus(s, feature, selected) {
   if (!selected) return "OFF";
-  const srModel = feature === "sr_light" || feature === "super_resolution";
-  const light = feature === "sr_light";
+  const srModel = feature === "super_resolution";
   const live = s.live || {}, engine = live.engine || {};
   if (!engine.fresh || live.controller) return "ON \xB7 WAIT";
-  if (feature === "blade" && !engine.blade_capable || srModel && !engine.sr_capable || light && !engine.sr_dual_capable) return "ON \xB7 SETUP";
-  if (srModel && engine.sr_dual_capable && engine.sr_light !== light) return "ON \xB7 WAIT";
+  if (feature === "blade" && !engine.blade_capable || srModel && (!engine.sr_capable || !engine.sr_single_capable)) return "ON \xB7 SETUP";
   if (!live.game || engine.steam_ui) return "ON \xB7 WAIT";
   if (feature === "focus" && engine.post_error) return "ON \xB7 ERROR";
   if (["pq", "scrgb", "hdr10"].includes(engine.transfer)) return "ON \xB7 HDR";
@@ -397,18 +393,18 @@ function coreStatus(s, feature, selected) {
   if (srModel && engine.sr_path_reason === "unsupported_layer") return "ON \xB7 FALLBACK";
   if (srModel && engine.sr_path_reason === "allocation_failed") return "ON \xB7 ERROR";
   if (srModel && engine.sr_path_reason === "waiting_surface") return "ON \xB7 SOURCE";
-  const processing = srModel ? engine.sr_active && engine.sr_model_active === (light ? "light" : "ultra") : feature === "focus" ? engine.focus_active : engine.blade_enabled && engine.blade_active;
+  const processing = srModel ? engine.sr_active && engine.sr_model_active === "sep6" : feature === "focus" ? engine.focus_active : engine.blade_enabled && engine.blade_active;
   return processing ? "ON \xB7 LIVE" : "ON \xB7 WAIT";
 }
 function KedavraCore({ s, set }) {
   const selected = selectedCore(s);
   const F = window.DFL?.Focusable;
   function button(key, title, caption) {
-    const sr = key === "super_resolution" || key === "sr_light";
-    const on = sr ? selected.super_resolution && selected.sr_light === (key === "sr_light") : selected[key];
+    const sr = key === "super_resolution";
+    const on = selected[key];
     const status = coreStatus(s, key, on);
     const change = () => set(async () => {
-      await rpc.core(s.profiles.active, key === "super_resolution" ? "sr_ultra" : key, !on);
+      await rpc.core(s.profiles.active, key, !on);
       if (sr) {
         const activate = !selected.super_resolution && !on && s.live?.game ? s.live.app : 0;
         await restoreSteamResolution?.(activate);
@@ -430,11 +426,10 @@ function KedavraCore({ s, set }) {
       h("span", { className: "core-state" + (status.endsWith("ERROR") ? " failed" : "") }, status)
     );
   }
-  return h(Card, { title: "KEDAVRA CORE", cls: "core" }, h("div", { className: "note sr-heading" }, "Super Resolution \xB7 640 \u2192 800p"), h(
+  return h(Card, { title: "KEDAVRA CORE", cls: "core" }, h(
     "div",
     { className: "core-grid" },
-    button("sr_light", "LIGHT", "PERFORMANCE"),
-    button("super_resolution", "ULTRA", "DETAIL"),
+    button("super_resolution", "Super Resolution", "640 \u2192 800p"),
     button("focus", "FOCUS", "CLARITY"),
     button("blade", "BLADE", "TEXTURE")
   ));
@@ -623,7 +618,7 @@ function Engine({ s, set }) {
       h(Row, { k: "State", v: stateText, first: true }),
       h(Row, { k: "Base cap", v: eng.cap_fps ? `${eng.cap_fps} FPS${eng.auto ? ` (Auto, floor ${eng.auto_floor || "\u2014"})` : ""}` : "\u2014" }),
       h(Row, { k: "GPU per frame", v: num(eng.gpu_us_avg) === null ? "\u2014" : (eng.gpu_us_avg / 1e3).toFixed(1) + " ms" }),
-      typeof eng.sr_model_active === "string" ? h(Row, { k: "SR processing", v: eng.sr_active ? eng.sr_model_active.toUpperCase() + (eng.sr_gpu_over_budget ? " \xB7 high load" : "") : (eng.sr_path_reason || "off").replaceAll("_", " ") }) : null,
+      typeof eng.sr_model_active === "string" ? h(Row, { k: "SR processing", v: eng.sr_active ? "Active" + (eng.sr_gpu_over_budget ? " \xB7 high load" : "") : (eng.sr_path_reason || "off").replaceAll("_", " ") }) : null,
       eng.sr_active && num(eng.gpu_sr_us_last) !== null && eng.gpu_sr_us_last >= 0 ? h(Row, { k: "SR GPU", v: (eng.gpu_sr_us_last / 1e3).toFixed(2) + " ms" }) : null,
       eng.focus_active && num(eng.gpu_focus_chain_us_last) !== null && eng.gpu_focus_chain_us_last >= 0 ? h(Row, { k: "Focus chain GPU", v: (eng.gpu_focus_chain_us_last / 1e3).toFixed(2) + " ms" }) : null,
       eng.blade_active && num(eng.gpu_blade_us_last) !== null && eng.gpu_blade_us_last >= 0 ? h(Row, { k: "Blade GPU", v: (eng.gpu_blade_us_last / 1e3).toFixed(2) + " ms" }) : null,
@@ -1066,7 +1061,7 @@ function installSteamResolution() {
     const generation = epoch;
     const task = (async () => {
       const s = await deadline(rpc.state(), 1500);
-      if (mutationsInFlight || srFor(id, s?.settings) !== true || srFor(id) !== true) return false;
+      if (mutationsInFlight || !s?.live?.engine?.fresh || !s.live.engine.sr_single_capable || srFor(id, s?.settings) !== true || srFor(id) !== true) return false;
       if (!apps?.SetAppResolutionOverride || !apps?.GetResolutionOverrideForApp || !apps?.ToggleOverrideResolutionForInternalDisplay || !apps?.RegisterForAppDetails)
         throw new Error("Steam game resolution API unavailable");
       assertOwner(generation);
@@ -1237,7 +1232,7 @@ function installSteamResolution() {
     if (!activeApp || disposed || !ledgerReady || mutationsInFlight) return;
     try {
       const current = await deadline(rpc.state(), 1500);
-      if (current?.live?.game && current.live.app === activeApp && current.live.engine?.fresh && current.live.engine?.sr_dual_capable && typeof current.live.engine.sr_model_active === "string" && srFor(activeApp, current.settings) === true && srFor(activeApp) === true)
+      if (current?.live?.game && current.live.app === activeApp && current.live.engine?.fresh && current.live.engine?.sr_single_capable && typeof current.live.engine.sr_model_active === "string" && srFor(activeApp, current.settings) === true && srFor(activeApp) === true)
         await prepare(activeApp);
     } catch (e) {
       report(e);
