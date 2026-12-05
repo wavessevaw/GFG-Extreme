@@ -38,7 +38,7 @@ jobs:
           repository: wavessevaw/GSF_Kedavra
           ref: 3a31fbb95fd6087dad0424ce3b862bbb0dd30072
           path: engine-src
-      - name: Backend regression tests (Lite)
+      - name: Backend and real Decky entry-point regression tests (Lite)
         run: |
           python -m compileall -q py_modules
           python -m unittest discover -s tests -p 'test_*.py' -v
@@ -96,7 +96,10 @@ jobs:
               assert "GFG-Extreme/py_modules/gfg_plugin/lite_hud.py" in z.namelist()
               for p in [pathlib.Path("dist/index.js"), *pathlib.Path("py_modules/gfg_plugin").rglob("*.py")]:
                   assert z.read("GFG-Extreme/"+p.as_posix())==p.read_bytes(),p
-              assert json.loads(z.read("GFG-Extreme/plugin.json"))["name"]=="GFG Extreme Lite"
+              manifest=json.loads(z.read("GFG-Extreme/plugin.json"))
+              assert manifest["name"]=="GFG Extreme Lite"
+              assert json.loads(z.read("GFG-Extreme/package.json"))["version"]=="4.1.0-Lite.3"
+              assert ("const manifest = "+json.dumps(manifest,separators=(",",":"))+";").encode() in z.read("GFG-Extreme/dist/index.js")
               assert z.read("GFG-Extreme/runtime/VERSION").strip()==b"kedavra-4.1.0-Lite.2"
               for n in z.namelist():
                   assert not n.startswith(("GFG-Extreme/bench/","GFG-Extreme/bin/")),n
@@ -104,7 +107,7 @@ jobs:
           PY
       - uses: actions/upload-artifact@v4
         with:
-          name: GFG-Extreme-4.1.0-Lite
+          name: GFG-Extreme-4.1.0-Lite.3
           path: out/
       - uses: actions/upload-artifact@v4
         with:

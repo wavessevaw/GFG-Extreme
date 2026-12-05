@@ -34,7 +34,7 @@ function Content(){
  const running=mode!=="off"&&live.game&&e.state==="active"&&live.policy?.state==="confirmed"&&live.mode===mode;
  const status=mode==="off"?(e.state==="active"||g.owned?"Stopping…":"Off"):running?"Generation active":live.controller||(!live.game?"Waiting for a game":"Measuring / applying");
  return h("div",{className:"gfg-lite"},h("style",null,css),
-  h("header",null,logo,h("strong",null,"GFG EXTREME "),h("b",null,"LITE"),h("small",null,"4.1.0 · .3")),
+  h("header",null,logo,h("strong",null,"GFG EXTREME "),h("b",null,"LITE"),h("small",null,"4.1.0 L3")),
   error?h("div",{className:"lite-error",role:"alert"},error):null,
   !s?(error?h(Key,{disabled:busy,onClick:read},"Retry"):h("p",null,"Loading…")):!ready?h("section",{className:"lite-card"},
      h("p",null,gate.state==="reboot"?"Reboot to start the Lite engine.":gate.error||"Install the generation-only engine. Remove the Pro engine first if switching editions."),
