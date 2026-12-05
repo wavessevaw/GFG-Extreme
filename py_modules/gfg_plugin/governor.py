@@ -72,6 +72,7 @@ FLOOR_BACKOFF_S = 300.0      # a level that failed is not tried again for this l
 FLOOR_BACKOFF_MAX_S = 1800.0  # ... doubling on each repeat up to this
 # Periodic search is separate from the proven initial acquisition / floor policy.
 SEARCH_BACKOFF = {"battery": (8.0, 180.0), "autopilot": (10.0, 240.0)}
+SEARCH_COVERAGE = 0.8
 
 def search_backoff(objective: str, repeats: int) -> float:
     base, maximum = SEARCH_BACKOFF.get(objective, (FLOOR_BACKOFF_S, FLOOR_BACKOFF_MAX_S))
@@ -549,6 +550,16 @@ class PowerGovernor:
             verdict = {"ok": None, "reason": "no-data"}   # missed ticks: too few seconds were seen
         draws = [s["draw_w"] for s in self.window if isinstance(s.get("draw_w"), (int, float))]
         verdict["draw"] = round(statistics.median(draws), 2) if draws else None
+        if self.objective in SEARCH_BACKOFF:
+            # Search is more conservative than the ordinary acquisition window.
+            # Do not accept sparse telemetry or a stale PACE estimate as proof.
+            count = len(self.window)
+            valid_real = sum(isinstance(x.get("real"), (int, float)) and math.isfinite(x["real"]) for x in self.window)
+            required = [x for x in self.window if x.get("pace_required")]
+            valid_pace = sum(isinstance(x.get("pace"), (int, float)) and math.isfinite(x["pace"]) for x in required)
+            verdict["search_coverage"] = (count >= SEARCH_COVERAGE * (now - self.window_start)
+                                          and valid_real >= SEARCH_COVERAGE * count
+                                          and valid_pace >= SEARCH_COVERAGE * len(required))
         self.window = []
         self.window_start = now
         self.last = verdict
@@ -655,7 +666,10 @@ class PowerGovernor:
             target = min(self.probe_from, self._top())
             if not self._write(target, "search-rollback", force=True):
                 if not self.owned and self.external_at is not None:
+                    previous = self.probe_from
                     self._cancel_search(now, "external-change")
+                    if previous is not None:
+                        self.tdp = previous
                 elif self.owned and self._act().get("owned") is False:
                     # An unverified actuator write can drop its internal ownership.
                     # Its recovery journal still owes the original player limits.
@@ -744,7 +758,7 @@ class PowerGovernor:
             return
         if self.cap <= 0 or self.warm or self.thermal_ceiling is not None:
             return
-        if verdict is not None and not self._search_healthy(verdict):
+        if verdict is None or not self._search_healthy(verdict):
             return
         low = self._limits()["low"] or MIN_TDP_W
         if self.tdp - STEP_DOWN_W < low - .05:
@@ -767,6 +781,7 @@ class PowerGovernor:
     def _search_healthy(self, verdict: Dict[str, Any]) -> bool:
         pace = verdict.get("pace")
         return bool(verdict.get("ok") is True
+                    and verdict.get("search_coverage") is True
                     and verdict.get("real", 0) >= .985 * self.cap
                     and verdict.get("p5", 0) >= .97 * self.cap
                     and (pace is None or pace >= .99)
