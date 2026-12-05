@@ -16,8 +16,14 @@ int main(int argc, char **argv)
     static uint8_t input[W * H * 4], output[X * Y * 4];
     kfg_vk vk;
     sr4_test_env env = {0};
-    const int bench = argc == 3 && !strcmp(argv[2], "--benchmark");
-    if ((!bench && argc != 2) || kfg_vk_init(&vk, argv[1], 0)) return 1;
+    int bench=0, light=0;
+    if (argc < 2) return 1;
+    for (int i=2;i<argc;i++) {
+        if (!strcmp(argv[i],"--benchmark")) bench=1;
+        else if (!strcmp(argv[i],"--light")) light=1;
+        else return 1;
+    }
+    if (kfg_vk_init(&vk, argv[1], 0)) return 1;
     VkFormat fmt = kfg_vk_format(KFG_FORMAT_RGBA8);
     for (unsigned i = 0; i < 3; ++i)
         if (kfg_vk_image_create(&vk, &env.src[i], fmt, i ? X : W, i ? Y : H)) return 1;
@@ -27,13 +33,13 @@ int main(int argc, char **argv)
     kfg_image_ref input_ref = kfg_ref(KFG_ROLE_COLOR, 0, 0);
     kfg_image_ref scaled = kfg_ref(KFG_ROLE_COLOR, 1, 0);
     kfg_image_ref focused = kfg_ref(KFG_ROLE_COLOR, 2, 0);
-    kfg_pass *sr = kfg_plan_add(&plan, KFG_SHADER_SR_MERGE, scaled, "SR");
+    kfg_pass *sr = kfg_plan_add(&plan, light ? KFG_SHADER_SEP6 : KFG_SHADER_SR_MERGE, scaled, "SR");
     sr->slots[0] = input_ref;
     sr->nslots = 1;
     sr->params.src_size[0] = W; sr->params.src_size[1] = H;
     sr->params.dst_size[0] = X; sr->params.dst_size[1] = Y;
     sr->params.level = 9; sr->params.flags = 3 | (2 << 8);
-    sr->groups[0] = X / 20; sr->groups[1] = Y / 20;
+    sr->groups[0] = X / (light ? 10 : 20); sr->groups[1] = Y / 20;
     kfg_post_cfg cfg;
     char error[128];
     kfg_plan focus;
