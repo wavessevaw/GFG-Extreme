@@ -33,142 +33,11 @@ const definePlugin = (fn) => {
 
 // frontend/src/theme.js
 var css = `
-@property --gfg-ice{syntax:"<number>";inherits:true;initial-value:0}
-.gfg{--bg:#0a0a0c;--s1:#141417;--s2:#1c1c21;--s3:#26262d;--line:#2e2e36;--tx:#f5f5f7;--tx2:#a1a1ab;--tx3:#6b6b76;--gfg-ice:0;transition:--gfg-ice 300ms ease;--accent-rgb:calc(251 - 194 * var(--gfg-ice)),calc(13 + 172 * var(--gfg-ice)),calc(244 * var(--gfg-ice));--red:rgb(var(--accent-rgb));--redbg:rgba(var(--accent-rgb),0.13);--ok:#3ecf6e;--warn:#e3c04a;
- font-family:"Motiva Sans","Inter","Segoe UI",system-ui,sans-serif;color:var(--tx);box-sizing:border-box;-webkit-font-smoothing:antialiased;
- padding:10px 10px 18px;min-height:100%;background:linear-gradient(180deg,rgb(calc(18 + -8 * var(--gfg-ice)),calc(12 + 4 * var(--gfg-ice)),calc(13 + 8 * var(--gfg-ice))) 0%,var(--bg) 22%,var(--bg) 100%)}
-.gfg.ice{--gfg-ice:1}
-.gfg{--arc-glow:rgba(var(--accent-rgb),0.75)}
-.gfg *{box-sizing:border-box}
-.gfg .top{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 10px;margin:4px 2px 12px;line-height:1.2}
-.gfg .brand{display:flex;align-items:center;font-weight:800;letter-spacing:.14em;font-size:12px;white-space:nowrap}
-.gfg .brand img{width:20px;height:20px;margin-right:6px;filter:drop-shadow(0 0 6px rgba(var(--accent-rgb),0.6))}
-.gfg .brand b{color:var(--red);text-shadow:0 0 12px rgba(var(--accent-rgb),0.65);margin-left:5px}
-.gfg .chip{display:inline-flex;align-items:center;gap:5px;font-size:9.5px;font-weight:600;color:var(--tx2);background:var(--s2);border:1px solid var(--line);border-radius:999px;padding:3px 8px;white-space:nowrap;margin-left:auto}
-.gfg .chip i{width:5px;height:5px;border-radius:50%;background:var(--red);box-shadow:0 0 8px var(--red)}
-.gfg .tabs{display:flex;align-items:center;gap:3px;background:var(--s1);border:1px solid var(--line);border-radius:14px;padding:4px;margin-bottom:10px}
-.gfg .bump{font-size:10px;font-weight:800;color:var(--tx3);background:var(--s3);border-radius:6px;padding:3px 5px}
-.gfg .tab{flex:1;text-align:center;font-size:11.5px;font-weight:700;color:var(--tx2);padding:7px 0;border-radius:10px}
-.gfg .tab.on{color:var(--tx);background:linear-gradient(180deg,rgba(var(--accent-rgb),0.24),rgba(var(--accent-rgb),0.08));box-shadow:inset 0 -2px 0 var(--red),0 0 14px rgba(var(--accent-rgb),0.28)}
-.gfg .card{background:linear-gradient(160deg,rgb(calc(24 + -3 * var(--gfg-ice)),calc(22 + 3 * var(--gfg-ice)),calc(26 + 2 * var(--gfg-ice))) 0%,var(--s1) 55%,#121214 100%);border:1px solid var(--line);border-radius:16px;padding:12px;margin-bottom:10px;box-shadow:inset 0 1px 0 rgba(255,255,255,.035)}
-.gfg .sec{font-size:10.5px;font-weight:800;letter-spacing:.14em;color:var(--tx3);margin:0 0 9px}
-.gfg .sec2{margin-top:12px}
-.gfg .hero{display:flex;gap:12px;align-items:center;background:radial-gradient(120% 110% at 22% 20%,rgba(var(--accent-rgb),0.16) 0%,rgb(calc(26 + -10 * var(--gfg-ice)),calc(18 + 7 * var(--gfg-ice)),calc(20 + 12 * var(--gfg-ice))) 38%,var(--s1) 72%)}
-.gfg .hero.col{flex-direction:column;text-align:center}
-.gfg .herotap{flex:none;border-radius:50%}
-.gfg .ring{position:relative;flex:none}.gfg .ring svg{position:absolute;inset:0;transform:rotate(-90deg);overflow:visible}
-.gfg .ring .arcg{filter:drop-shadow(0 0 6px rgba(var(--accent-rgb),0.75));transition:stroke-dashoffset .6s}
-.gfg .ring .n,.gfg .arc .n{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center}
-.gfg .arc{position:relative;width:190px;height:104px}.gfg .arc svg{overflow:visible}.gfg .arc .n{top:auto;justify-content:flex-end}
-.gfg .wolfimg{display:block;filter:drop-shadow(0 0 6px rgba(var(--accent-rgb),0.6))}
-.gfg .big{font-weight:800;line-height:1;font-variant-numeric:tabular-nums}
-.gfg .sm{font-weight:700;letter-spacing:.14em;color:var(--tx2);margin-top:2px}
-.gfg .st h3{margin:0 0 3px;font-size:19px;font-weight:800}.gfg .st h3 b{color:var(--red)}
-.gfg .st p{margin:0;font-size:11.5px;color:var(--tx2);line-height:1.35}
-.gfg .phase{display:flex;flex-wrap:wrap;gap:4px;margin-top:8px}.gfg .hero.col .phase{justify-content:center}
-.gfg .phase span{font-size:8px;font-weight:800;letter-spacing:.06em;padding:3px 5px;border-radius:6px;background:var(--s3);color:var(--tx3)}
-.gfg .phase span.on{background:linear-gradient(135deg,rgb(calc(255 + -182 * var(--gfg-ice)),calc(45 + 143 * var(--gfg-ice)),calc(26 + 224 * var(--gfg-ice))),rgb(calc(179 + -172 * var(--gfg-ice)),calc(8 + 80 * var(--gfg-ice)),calc(0 + 130 * var(--gfg-ice))));color:#fff;box-shadow:0 0 10px rgba(var(--accent-rgb),0.55)}
-.gfg .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-bottom:6px}
-.gfg .stat{background:linear-gradient(180deg,#222228,var(--s2));border-radius:10px;padding:6px 2px;text-align:center}
-.gfg .stat b{display:block;font-size:14px;font-variant-numeric:tabular-nums}.gfg .stat span{font-size:9px;color:var(--tx3);font-weight:700;letter-spacing:.08em}
-.gfg .minis{display:grid;grid-template-columns:repeat(4,1fr);gap:8px 4px;background:linear-gradient(160deg,rgb(calc(24 + -3 * var(--gfg-ice)),calc(22 + 3 * var(--gfg-ice)),calc(26 + 2 * var(--gfg-ice))) 0%,var(--s1) 55%,#121214 100%);border:1px solid var(--line);border-radius:16px;padding:10px 4px 8px;margin-bottom:10px}
-.gfg .mini{display:flex;flex-direction:column;align-items:center}
-.gfg .mring{position:relative;width:62px;height:62px}.gfg .mring svg{position:absolute;inset:0;transform:rotate(-90deg);overflow:visible}
-.gfg .mring .mg{transition:stroke-dashoffset .6s,stroke .6s}
-.gfg .mn{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1}
-.gfg .mn b{font-weight:800;font-variant-numeric:tabular-nums;line-height:1}.gfg .mn i{font-style:normal;line-height:1;font-size:8px;font-weight:700;color:var(--tx3);margin-top:2px;letter-spacing:.04em}
-.gfg .mini>span{font-size:8.5px;font-weight:800;letter-spacing:.08em;color:var(--tx3);margin-top:4px}
-.gfg .fgrid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
-.gfg .ftile{display:flex;flex-direction:column;align-items:center;gap:6px;padding:8px 2px 7px;border-radius:12px;border:1px solid transparent;background:var(--s2)}
-.gfg .ftile .sw{position:relative;width:38px;height:38px;border-radius:11px;box-shadow:inset 0 0 0 1px rgba(255,255,255,.08);overflow:hidden}
-.gfg .ftile .slash{position:absolute;left:50%;top:-4px;bottom:-4px;width:2px;background:var(--tx3);transform:rotate(45deg)}
-.gfg .ftile .fl{font-size:10.5px;font-weight:700;color:var(--tx2);white-space:nowrap}
-.gfg .ftile.on{border-color:var(--red);background:var(--redbg);box-shadow:0 0 14px rgba(var(--accent-rgb),0.22)}.gfg .ftile.on .fl{color:var(--tx)}
-.gfg .fmore{margin-top:10px;padding:9px 10px;border-radius:11px;background:var(--s2);font-size:11.5px;color:var(--tx2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.gfg .egrid{display:grid;grid-template-columns:repeat(2,1fr);gap:6px}
-.gfg .echip{display:flex;align-items:center;gap:8px;padding:8px 9px;border-radius:11px;background:var(--s2);border:1px solid var(--line);min-width:0}
-.gfg .echip .en{font-size:12px;font-weight:600;color:var(--tx2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.gfg .echip.on{border-color:rgba(var(--accent-rgb),0.6);background:var(--redbg)}.gfg .echip.on .en{color:var(--tx)}
-.gfg .eord{width:20px;height:20px;border-radius:6px;background:var(--s3);color:var(--tx3);font-size:11px;font-weight:800;display:flex;align-items:center;justify-content:center;flex:none}
-.gfg .eord.on{background:var(--red);color:#fff}
-.gfg .t2 b{display:block;font-size:12.5px;font-weight:600}.gfg .t2 span{font-size:10px;color:var(--tx3)}
-.gfg .tile.mode{display:flex;align-items:center;gap:8px;position:relative;overflow:hidden;padding:7px 8px;line-height:1.2}
-.gfg .tile.mode>div:last-child{min-width:0}
-.gfg .tile.mode b{font-size:12.5px;line-height:1.2}.gfg .tile.mode span{display:block;font-size:10px;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.gfg .mico{width:26px;height:26px;flex:none;border-radius:8px;display:flex;align-items:center;justify-content:center;color:var(--tx2);
- background:linear-gradient(160deg,#33333b,#1c1c21);box-shadow:inset 0 1px 0 rgba(255,255,255,.06),0 0 0 1px var(--line)}
-.gfg .tile.mode{background:linear-gradient(160deg,#222228 0%,var(--s2) 60%,#18181c 100%)}
-.gfg .tile.mode.on .mico{color:#fff;background:linear-gradient(160deg,rgb(calc(255 + -182 * var(--gfg-ice)),calc(45 + 143 * var(--gfg-ice)),calc(26 + 224 * var(--gfg-ice))),rgb(calc(179 + -172 * var(--gfg-ice)),calc(8 + 80 * var(--gfg-ice)),calc(0 + 130 * var(--gfg-ice))));box-shadow:0 0 12px rgba(var(--accent-rgb),0.5)}
-.gfg .grid2{display:grid;grid-template-columns:1fr 1fr;gap:7px}
-.gfg .tile{background:var(--s2);border:1px solid var(--line);border-radius:12px;padding:9px 10px;height:100%}
-.gfg .tile b{display:block;font-size:13px}.gfg .tile span{font-size:10.5px;color:var(--tx2)}
-.gfg .tile.on,.gfg .pre.on,.gfg .ec.on{border-color:var(--red);background:linear-gradient(160deg,rgba(var(--accent-rgb),0.22),rgba(var(--accent-rgb),0.06));box-shadow:0 0 16px rgba(var(--accent-rgb),0.25);color:var(--tx)}
-.gfg .seg{display:flex;background:var(--s2);border-radius:11px;padding:3px;gap:2px}
-.gfg .seg>div{flex:1}
-.gfg .seg .o{text-align:center;font-size:11.5px;font-weight:700;color:var(--tx2);padding:7px 0;border-radius:9px;white-space:nowrap}
-.gfg .seg .o.on{background:linear-gradient(180deg,rgb(calc(255 + -182 * var(--gfg-ice)),calc(45 + 143 * var(--gfg-ice)),calc(26 + 224 * var(--gfg-ice))),rgb(calc(209 + -201 * var(--gfg-ice)),calc(10 + 100 * var(--gfg-ice)),calc(0 + 158 * var(--gfg-ice))));color:#fff;box-shadow:0 0 14px rgba(var(--accent-rgb),0.45)}
-.gfg .lrow{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 2px;border-top:1px solid var(--line);font-size:12.5px}
-.gfg .lrow.first{border-top:0}
-.gfg .lrow .v{color:var(--tx);font-weight:700;font-size:11.5px;text-align:right}
-.gfg .tog{width:34px;height:20px;border-radius:999px;background:var(--s3);position:relative;flex:none}
-.gfg .tog::after{content:"";position:absolute;top:3px;left:3px;width:14px;height:14px;border-radius:50%;background:var(--tx3)}
-.gfg .tog.on{background:linear-gradient(180deg,rgb(calc(255 + -182 * var(--gfg-ice)),calc(45 + 143 * var(--gfg-ice)),calc(26 + 224 * var(--gfg-ice))),rgb(calc(196 + -188 * var(--gfg-ice)),calc(9 + 94 * var(--gfg-ice)),calc(0 + 143 * var(--gfg-ice))));box-shadow:0 0 10px rgba(var(--accent-rgb),0.55)}.gfg .tog.on::after{left:17px;background:#fff}
-.gfg .step{display:flex;align-items:center;gap:6px}
-.gfg .step .b{width:26px;height:26px;border-radius:8px;background:var(--s3);display:flex;align-items:center;justify-content:center;font-weight:800}
-.gfg .step .val{min-width:44px;text-align:center;font-weight:800;font-variant-numeric:tabular-nums}
-.gfg .chips{display:flex;flex-wrap:wrap;gap:5px}
-.gfg .ec{font-size:10.5px;font-weight:700;padding:5px 8px;border-radius:999px;background:var(--s2);border:1px solid var(--line);color:var(--tx2)}
-.gfg .grid4{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
-.gfg .pre{background:var(--s2);border:1px solid var(--line);border-radius:10px;text-align:center;padding:8px 0;font-size:10.5px;font-weight:700;color:var(--tx2)}
-.gfg .note{font-size:10.5px;color:var(--tx2);background:var(--s2);border-radius:10px;padding:8px 9px;line-height:1.4;margin-top:8px}
-.gfg .note.bad{color:#ffb4a8;background:#2a1010}
-.gfg .btns{display:flex;gap:6px;margin-top:9px}.gfg .btns>div{flex:1}
-.gfg .btn{text-align:center;font-size:11.5px;font-weight:800;padding:9px 0;border-radius:10px;background:var(--s3)}
-.gfg .btn.red{background:linear-gradient(180deg,rgb(calc(255 + -182 * var(--gfg-ice)),calc(45 + 143 * var(--gfg-ice)),calc(26 + 224 * var(--gfg-ice))),rgb(calc(209 + -201 * var(--gfg-ice)),calc(10 + 100 * var(--gfg-ice)),calc(0 + 158 * var(--gfg-ice))));box-shadow:0 0 14px rgba(var(--accent-rgb),0.45)}
-.gfg .check{display:flex;gap:7px;font-size:11.5px;padding:3px 0;color:var(--tx2)}.gfg .check b{color:var(--ok)}.gfg .check b.x{color:#fb0d00}
-.gfg .warn{border-color:#5a2a10;background:linear-gradient(180deg,#22140d,var(--s1))}
-.gfg .sub{font-size:10.5px;color:var(--tx3);line-height:1.4}
-.gfg .err{font-size:11px;color:#ffb4a8;background:#2a1010;border:1px solid #5a1a10;border-radius:10px;padding:7px 9px;margin-bottom:8px}
-.gfg .row{display:block}
-/* Gamepad focus: Steam marks the element under the stick / D-pad with .gpfocus, but our own
-   backgrounds hide its ring. As in 2.x, the focused control turns white; a selected one gets a white ring. */
-.gfg .gpfocus,.gfg :focus-visible{outline:none}
-.gfg .tab.gpfocus,.gfg .seg .o.gpfocus,.gfg .pre.gpfocus,.gfg .ec.gpfocus,.gfg .ftile.gpfocus,.gfg .echip.gpfocus,.gfg .btn.gpfocus,.gfg .step .b.gpfocus,.gfg .bump.gpfocus,.gfg .gpfocus>.tile,
-.gfg .tab:focus-visible,.gfg .seg .o:focus-visible,.gfg .pre:focus-visible,.gfg .ec:focus-visible,.gfg .btn:focus-visible,.gfg .step .b:focus-visible,.gfg :focus-visible>.tile{background:linear-gradient(180deg,#fff 0%,#dcdce2 100%)!important;color:#0a0a0c!important;border-color:#fff!important;box-shadow:0 0 16px rgba(255,255,255,.35)!important}
-.gfg .gpfocus>.tile span,.gfg :focus-visible>.tile span{color:#3a3a44!important}
-.gfg .tab.on.gpfocus,.gfg .seg .o.on.gpfocus,.gfg .pre.on.gpfocus,.gfg .ec.on.gpfocus,.gfg .ftile.on.gpfocus,.gfg .echip.on.gpfocus,.gfg .btn.red.gpfocus,.gfg .gpfocus>.tile.on,
-.gfg .tab.on:focus-visible,.gfg .seg .o.on:focus-visible,.gfg .pre.on:focus-visible,.gfg .ec.on:focus-visible,.gfg .btn.red:focus-visible,.gfg :focus-visible>.tile.on{background:linear-gradient(180deg,rgb(calc(255 + -182 * var(--gfg-ice)),calc(45 + 143 * var(--gfg-ice)),calc(26 + 224 * var(--gfg-ice))),rgb(calc(209 + -201 * var(--gfg-ice)),calc(10 + 100 * var(--gfg-ice)),calc(0 + 158 * var(--gfg-ice))))!important;color:#fff!important;box-shadow:0 0 0 2px #fff,0 0 18px rgba(var(--accent-rgb),0.6)!important}
-.gfg .gpfocus>.tile.on span,.gfg :focus-visible>.tile.on span{color:rgb(calc(255 + -43 * var(--gfg-ice)),calc(217 + 27 * var(--gfg-ice)),calc(212 + 43 * var(--gfg-ice)))!important}
-.gfg .tog.gpfocus,.gfg .tog:focus-visible,.gfg .herotap.gpfocus,.gfg .herotap:focus-visible{box-shadow:0 0 0 2px #fff,0 0 14px rgba(255,255,255,.4)!important}
-.gfg .gpfocus>.lrow,.gfg :focus-visible>.lrow{background:var(--s3);border-radius:10px;box-shadow:0 0 0 2px #fff}
-.gfg .gate{text-align:center;padding:18px 12px 16px}
-.gfg .gate .wolf{display:block;width:60px;height:60px;margin:2px auto 10px;filter:drop-shadow(0 0 16px rgba(var(--accent-rgb),0.7))}
-.gfg .gate .gh{font-size:14px;font-weight:800;margin:0 0 6px;line-height:1.25}
-.gfg .gate .gp{font-size:10.5px;color:var(--tx2);line-height:1.45;margin:0 0 12px}
-.gfg .steps{display:flex;gap:5px;margin:0 0 12px}
-.gfg .steps .st{flex:1;min-width:0;border-radius:10px;padding:7px 2px;background:var(--s2);border:1px solid var(--line);font-size:9.5px;font-weight:700;color:var(--tx3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.gfg .steps .st b{display:block;font-size:12.5px;margin-bottom:1px}
-.gfg .steps .st.on{color:var(--tx);border-color:rgba(var(--accent-rgb),0.6);background:linear-gradient(180deg,rgba(var(--accent-rgb),0.22),rgba(var(--accent-rgb),0.06));box-shadow:0 0 14px rgba(var(--accent-rgb),0.25)}
-.gfg .steps .st.done{color:var(--ok)}
-.gfg .gate>.steps,.gfg .gate>.btn,.gfg .gate>.btns,.gfg .gate>.note{align-self:stretch;width:100%}
-.gfg .gate .btn{white-space:nowrap}
-.gfg .gate .small{font-size:9.5px;color:var(--tx3);margin-top:9px;line-height:1.4}
-.gfg .gate .note{text-align:left}
-.gfg .core{padding:10px 12px}.gfg .core .sec{margin-bottom:6px}
-.gfg .core-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}
-.gfg .core-key{appearance:none;display:grid;grid-template-columns:22px minmax(0,1fr);align-content:center;align-items:center;gap:0 6px;min-width:0;min-height:48px;position:relative;text-align:left;color:var(--tx2);font:inherit;padding:5px 7px;border-radius:10px;border:1px solid var(--line);background:linear-gradient(160deg,#222228,var(--s2) 60%,#18181c)}
-.gfg .core-key .mico{grid-row:1/3;width:22px;height:24px;border-radius:7px}
-.gfg .core-key .core-copy{display:flex;flex-direction:column;min-width:0}
-.gfg .core-copy b{font-size:11.5px;line-height:1.15;color:var(--tx)}
-.gfg .core-copy small{color:var(--tx2);font-size:8px;line-height:1.2;letter-spacing:.08em}
-.gfg .core-state{font-size:8px;font-weight:800;letter-spacing:.05em;line-height:1.3}
-.gfg .core-key.super_resolution{grid-column:1/-1;grid-template-columns:26px minmax(0,1fr) auto;min-height:39px}
-.gfg .super_resolution .mico{grid-row:auto;width:26px;height:25px}
-.gfg .super_resolution .core-copy b{font-size:13px}
-.gfg .core-key.on{border-color:var(--red);background:linear-gradient(160deg,color-mix(in srgb,var(--red) 22%,var(--s2)),var(--s1));box-shadow:0 0 12px rgba(var(--accent-rgb),0.2)}
-.gfg .core-key.on .core-state,.gfg .core-key.on .mico{color:var(--red)}
-.gfg .core-key .core-state.failed{color:#ffb4a8}
-.gfg .core-key.gpfocus,.gfg .core-key:focus-visible{outline:2px solid #fff;outline-offset:-2px}
+.gfg-lite{--green:#52d64a;--bg:#0b100c;--panel:#161e17;--text:#eef5ed;--muted:#a3b2a1;font-family:"Motiva Sans",system-ui,sans-serif;background:var(--bg);color:var(--text);padding:10px;font-size:12px;min-height:100%}.gfg-lite *{box-sizing:border-box}
+.gfg-lite header{display:flex;align-items:center;gap:6px;font-size:12px;letter-spacing:1px;margin:6px 0 15px}.gfg-lite header b{color:var(--green)}.gfg-lite header small{margin-left:auto;color:var(--muted);letter-spacing:0}.lite-logo{display:inline-block;width:25px;height:25px;background:var(--green);mask-size:contain;mask-repeat:no-repeat;mask-position:center;-webkit-mask-size:contain;-webkit-mask-repeat:no-repeat;-webkit-mask-position:center}
+.gfg-lite nav,.lite-row,.lite-modes{display:flex;gap:6px;align-items:center}.gfg-lite nav{margin-bottom:10px}.lite-card{background:var(--panel);border:1px solid #29382c;border-radius:12px;padding:12px;margin:0 0 10px}.lite-card h3{margin:0 0 10px;font-size:10px;letter-spacing:1.6px;color:var(--muted)}.lite-card p{color:var(--muted);line-height:1.4;margin:8px 0 0}
+.lite-key{display:flex;justify-content:center;align-items:center;text-align:center;padding:9px 10px;min-height:34px;background:#232c23;color:var(--text);border:1px solid #38493a;border-radius:8px;font:inherit;cursor:pointer;flex:1}.lite-key.active{border-color:var(--green);background:#243d22;color:var(--green);font-weight:700}.lite-key:focus-visible{outline:2px solid var(--green)}.lite-key[disabled]{opacity:.5}.lite-card>.lite-key{margin-bottom:5px}.lite-modes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));margin-top:7px}.lite-status{font-weight:700;margin-bottom:10px}
+.lite-rings{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px 4px}.lite-ring{position:relative;text-align:center}.lite-ring svg{width:64px;height:64px;display:block;margin:auto}.lite-ring-value{position:absolute;top:15px;left:0;right:0;font-size:17px;font-weight:800;font-variant-numeric:tabular-nums}.lite-ring-value small{display:block;color:var(--muted);font-size:9px}.lite-ring-label{font-size:9px;letter-spacing:.6px;color:var(--muted);margin-top:3px}.lite-error{color:#ffb5a0;background:#41251e;padding:10px;border-radius:8px;margin-bottom:8px}.lite-wait{color:var(--green);text-align:center}
 `;
 
 // frontend/src/logo.js
@@ -176,1101 +45,134 @@ var LOGO = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAIAAAACACAYAAADDPmHLAA
 
 // frontend/src/app.js
 var R = window.SP_REACT;
-var { useState, useEffect, useCallback } = R;
+var { useState, useEffect, useRef } = R;
 var h = (t, p, ...c) => R.createElement(t, p, ...c);
-var launchSettings;
-var restoreSteamResolution;
-var stateVersion = 0;
-var mutationsInFlight = 0;
-var srFor = (id, settings = launchSettings) => settings?.profiles?.["app:" + id]?.core?.super_resolution ?? settings?.engine?.super_resolution;
-var errs = { last: null, subs: /* @__PURE__ */ new Set() };
-var call = (name) => {
-  const f = callable(name);
-  return async (...a) => {
-    const mutation = ["set_core", "set_profile", "drop_game_profile", "set_section"].includes(name);
-    const request = name === "get_state" || mutation ? ++stateVersion : 0;
-    if (mutation) mutationsInFlight++;
-    try {
-      const r = await f(...a);
-      if (mutation) {
-        ++stateVersion;
-        launchSettings = r?.settings;
-      }
-      if (request === stateVersion && name === "get_state" && r?.settings) launchSettings = r.settings;
-      if (errs.last && errs.last.name === name) {
-        errs.last = null;
-        errs.subs.forEach((g) => g());
-      }
-      return r;
-    } catch (e) {
-      errs.last = { name, message: String(e && e.message || e) };
-      errs.subs.forEach((g) => g());
-      throw e;
-    } finally {
-      if (mutation) mutationsInFlight--;
-    }
-  };
-};
-var rpc = {
-  core: call("set_core"),
-  state: call("get_state"),
-  catalog: call("get_catalog"),
-  setProfile: call("set_profile"),
-  dropGame: call("drop_game_profile"),
-  srLaunch: call("sr_launch"),
-  setSection: call("set_section"),
-  install: call("engine_install"),
-  uninstall: call("engine_uninstall"),
-  reboot: call("reboot"),
-  diagnose: call("diagnose"),
-  bench: call("run_bench"),
-  report: call("save_report"),
-  startCapture: call("start_capture"),
-  stopCapture: call("stop_capture"),
-  captures: call("list_captures"),
-  logs: call("get_logs"),
-  takeOver: call("take_over")
-};
-var TABS = ["Dash", "Graphics", "Engine", "Setup"];
-var num = (v) => typeof v === "number" && isFinite(v) ? v : null;
-var fmt = (v, d = 0, unit = "") => num(v) === null ? "\u2014" : v.toFixed(d) + unit;
-var Focusable = ({ onClick, className, children, style, onButtonDown }) => {
-  const F = window.DFL && window.DFL.Focusable;
-  if (F) return h(F, { className, style, onActivate: onClick, onClick, onButtonDown }, children);
-  return h("div", { className, style, onClick }, children);
-};
-var Seg = ({ value, options, onChange }) => h(
-  "div",
-  { className: "seg" },
-  options.map(([v, label]) => h(Focusable, { key: v, className: "o" + (value === v ? " on" : ""), onClick: () => onChange(v) }, label))
-);
-var Tog = ({ on, onChange }) => h(Focusable, { className: "tog" + (on ? " on" : ""), onClick: () => onChange(!on) });
-var Row = ({ k, v, first, children }) => h("div", { className: "lrow" + (first ? " first" : "") }, k, children || h("span", { className: "v" }, v));
-var Card = ({ title, children, cls }) => h("div", { className: "card" + (cls ? " " + cls : "") }, title ? h("div", { className: "sec" }, title) : null, children);
-var LAYOUTS = ["side", "classic", "compact", "arc"];
-var LAYOUT_KEY = "gfg3.ring";
-function useLayout() {
-  const [v, setV] = useState(() => {
-    try {
-      const s = window.localStorage.getItem(LAYOUT_KEY);
-      if (LAYOUTS.includes(s)) return s;
-    } catch (e) {
-    }
-    return "side";
-  });
-  const next = () => setV((cur) => {
-    const n = LAYOUTS[(LAYOUTS.indexOf(cur) + 1) % LAYOUTS.length];
-    try {
-      window.localStorage.setItem(LAYOUT_KEY, n);
-    } catch (e) {
-    }
-    return n;
-  });
-  return [v, next];
+var rpc = Object.fromEntries(["get_state", "set_profile", "drop_game_profile", "set_section", "engine_install", "engine_uninstall", "reboot", "diagnose", "take_over"].map((n2) => [n2, callable(n2)]));
+var n = (x, d = 0) => typeof x === "number" && Number.isFinite(x) ? x.toFixed(d) : "\u2014";
+var color = "#52d64a";
+function Key({ children, onClick, active = false, disabled = false }) {
+  const F = window.DFL?.Focusable || "button";
+  return h(F, { className: "lite-key" + (active ? " active" : ""), onActivate: disabled ? void 0 : onClick, onClick: disabled ? void 0 : onClick, disabled, "aria-pressed": active }, children);
 }
-function Ring({ size, stroke, frac: frac2, label, sub }) {
-  const r = (size - stroke) / 2 - 1, c = 2 * Math.PI * r, off2 = c * (1 - Math.max(0, Math.min(1, frac2)));
-  const big = size >= 170 ? 34 : size >= 120 ? 24 : size >= 100 ? 22 : 15;
+function Card({ title, children }) {
+  return h("section", { className: "lite-card" }, h("h3", null, title), children);
+}
+function Ring({ value, max, label, unit = "" }) {
+  const v = typeof value === "number" ? Math.max(0, Math.min(1, value / max)) : 0;
   return h(
     "div",
-    { className: "ring", style: { width: size, height: size } },
-    h(
-      "svg",
-      { viewBox: `0 0 ${size} ${size}`, width: size, height: size },
-      h("circle", { cx: size / 2, cy: size / 2, r, fill: "none", stroke: "#26262d", strokeWidth: stroke }),
-      h("circle", { cx: size / 2, cy: size / 2, r, fill: "none", stroke: "var(--red)", strokeOpacity: 0.25, strokeWidth: stroke + 5, strokeLinecap: "round", strokeDasharray: c, strokeDashoffset: off2 }),
-      h("circle", { className: "arcg", cx: size / 2, cy: size / 2, r, fill: "none", stroke: "var(--red)", strokeWidth: stroke, strokeLinecap: "round", strokeDasharray: c, strokeDashoffset: off2 })
-    ),
-    h(
-      "div",
-      { className: "n" },
-      h("img", { className: "wolfimg", src: LOGO, width: Math.round(size * 0.34), height: Math.round(size * 0.34) }),
-      h("div", { className: "big", style: { fontSize: big } }, label),
-      sub && size >= 100 ? h("div", { className: "sm", style: { fontSize: size >= 170 ? 9.5 : 8 } }, sub) : null
-    )
-  );
-}
-function Arc({ frac: frac2, label, sub }) {
-  const len = Math.PI * 83, off2 = len * (1 - Math.max(0, Math.min(1, frac2)));
-  return h(
-    "div",
-    { className: "arc" },
-    h(
-      "svg",
-      { viewBox: "0 0 190 104", width: 190, height: 104 },
-      h("path", { d: "M12 98 A83 83 0 0 1 178 98", fill: "none", stroke: "#26262d", strokeWidth: 9, strokeLinecap: "round" }),
-      h("path", { className: "arcg", d: "M12 98 A83 83 0 0 1 178 98", fill: "none", stroke: "var(--red)", strokeWidth: 9, strokeLinecap: "round", strokeDasharray: len, strokeDashoffset: off2, style: { filter: "drop-shadow(0 0 6px var(--arc-glow))" } })
-    ),
-    h(
-      "div",
-      { className: "n" },
-      h("img", { className: "wolfimg", src: LOGO, width: 34, height: 34 }),
-      h("div", { className: "big", style: { fontSize: 28 } }, label),
-      sub ? h("div", { className: "sm", style: { fontSize: 9 } }, sub) : null
-    )
-  );
-}
-var FAN_MAX = 7e3;
-var frac = (v, max) => num(v) === null || !max ? 0 : v / max;
-var off = (v, ideal, offAt) => num(v) === null ? null : Math.max(0, Math.min(1, (v - ideal) / (offAt - ideal)));
-var tone = (t) => t === null || t === void 0 ? null : `hsl(${Math.round(130 - 126 * t)},85%,${Math.round(50 + 4 * Math.sin(Math.PI * t))}%)`;
-function Mini({ frac: f, v, u, k, t }) {
-  const size = 62, stroke = 5, r = (size - stroke) / 2 - 1, c = 2 * Math.PI * r, dash = c * (1 - Math.max(0, Math.min(1, f || 0)));
-  const col = tone(t);
-  return h(
-    "div",
-    { className: "mini" },
-    h(
-      "div",
-      { className: "mring" },
-      h(
-        "svg",
-        { viewBox: `0 0 ${size} ${size}`, width: size, height: size },
-        h("circle", { cx: size / 2, cy: size / 2, r, fill: "none", stroke: "#26262d", strokeWidth: stroke }),
-        h("circle", { className: "mg", cx: size / 2, cy: size / 2, r, fill: "none", stroke: col || "#4a4a55", strokeWidth: stroke, strokeLinecap: "round", strokeDasharray: c, strokeDashoffset: dash })
-      ),
-      h("div", { className: "mn" }, h("b", { style: { fontSize: String(v).length > 4 ? 12 : 14 } }, v), u ? h("i", null, u) : null)
-    ),
-    h("span", null, k)
-  );
-}
-var PHASES = ["MEASURE", "LOCK", "GUARD", "ADAPT"];
-var phaseOf = (p) => ({ measure: "MEASURE", trial: "ADAPT", demote: "ADAPT", locked: "GUARD", fixed: "LOCK" })[p] || null;
-var multText = (refresh, point, eng) => {
-  if (eng && eng.state !== "active") return "OFF";
-  if (!point) return eng && eng.multiplier > 1 ? "\xD7" + eng.multiplier : "OFF";
-  const m = refresh / point;
-  return "\xD7" + (Math.abs(m - Math.round(m)) < 0.01 ? Math.round(m) : m.toFixed(2).replace(/0$/, ""));
-};
-var heroLine = (live) => {
-  const p = live.pilot || {};
-  if (!live.game) return ["Waiting for a game", "GFG Extreme Pro starts when a game draws frames."];
-  if (live.policy && live.policy.state === "conflict") return ["Another tool owns the engine", "See Setup: take over or let it be."];
-  return [{ measure: "Measuring the game", trial: "Trying the next point up", demote: "Stepping down", locked: "Point locked and guarded.", fixed: "Fixed multiplier" }[p.phase] || "Starting", p.reason || ""];
-};
-var gameName = (app) => {
-  try {
-    const o = window.appStore && window.appStore.GetAppOverviewByAppID(app);
-    return o && o.display_name || (app ? "App " + app : "");
-  } catch (e) {
-    return "";
-  }
-};
-var OBJ = { autopilot: ["Autopilot", "adapts \xB7 12 W"], battery: ["Battery", "\xD73 \xB7 low watts"], balanced: ["Balanced", "best point"], quality: ["Quality", "real frames"] };
-var objSub = (k, sub, above) => k === "battery" && above ? "\xD73.75 \xB7 low watts" : sub;
-var svg = (...c) => h("svg", { viewBox: "0 0 24 24", width: 16, height: 16, fill: "none", stroke: "currentColor", strokeWidth: 2, strokeLinecap: "round", strokeLinejoin: "round" }, ...c);
-var ICON = {
-  autopilot: svg(h("path", { d: "M12 2.5l2.2 5.3 5.3 2.2-5.3 2.2L12 17.5l-2.2-5.3L4.5 10l5.3-2.2z", fill: "currentColor", stroke: "none" }), h("path", { d: "M18.5 15.5l.9 2.1 2.1.9-2.1.9-.9 2.1-.9-2.1-2.1-.9 2.1-.9z", fill: "currentColor", stroke: "none" })),
-  battery: svg(h("rect", { x: 2.5, y: 7, width: 17, height: 10, rx: 2.5 }), h("path", { d: "M21.5 10.5v3" }), h("rect", { x: 5, y: 9.5, width: 7, height: 5, rx: 1, fill: "currentColor", stroke: "none" })),
-  balanced: svg(h("path", { d: "M12 4v16M7 20h10M5 7h14" }), h("path", { d: "M5 7l-2.5 6a2.5 2.5 0 0 0 5 0z M19 7l-2.5 6a2.5 2.5 0 0 0 5 0z" })),
-  quality: svg(h("path", { d: "M6 3h12l3 6-9 12L3 9z" }), h("path", { d: "M3 9h18M9.5 3L12 21M14.5 3L12 21" }))
-};
-var coreIcons = {
-  super_resolution: svg(h("path", { d: "M2 5h6v6H2zM2 14h6v6H2zM11 5h4v4h-4zM11 12h4v4h-4zM18 5h3v3h-3zM18 11h3v3h-3zM18 17h3v3h-3z" })),
-  focus: svg(h("path", { d: "M8 3H3v5m13-5h5v5M3 16v5h5m8 0h5v-5" }), h("circle", { cx: 12, cy: 12, r: 3.5 })),
-  blade: svg(h("path", { d: "m2 17 7-11m-3 13L16 4m-5 16L21 5m-4 13 5-7" }))
-};
-function selectedCore(s) {
-  const profile = s.settings.profiles[s.profiles.active] || s.settings.profiles.default;
-  const core = { ...s.settings.engine, ...s.profiles.active === "default" ? {} : profile.core };
-  return {
-    super_resolution: !!core.super_resolution,
-    focus: core.super_resolution ? core.sr_focus !== false : !!profile.filters?.focus,
-    blade: !!core.blade
-  };
-}
-function coreStatus(s, feature, selected) {
-  if (!selected) return "OFF";
-  const srModel = feature === "super_resolution";
-  const live = s.live || {}, engine = live.engine || {};
-  if (!engine.fresh || live.controller) return "ON \xB7 WAIT";
-  if (feature === "blade" && !engine.blade_capable || srModel && (!engine.sr_capable || !engine.sr_single_capable)) return "ON \xB7 SETUP";
-  if (!live.game || engine.steam_ui) return "ON \xB7 WAIT";
-  if (feature === "focus" && engine.post_error) return "ON \xB7 ERROR";
-  if (feature === "blade") {
-    if (!engine.blade_enabled || engine.blade_applied === false) return "ON \xB7 WAIT";
-    if (["allocation_failed", "present_failed"].includes(engine.blade_path_reason)) return "ON \xB7 ERROR";
-    if (["unsupported_geometry", "unsupported_source"].includes(engine.blade_path_reason)) return "ON \xB7 SOURCE";
-  }
-  if (["pq", "scrgb", "hdr10"].includes(engine.transfer)) return "ON \xB7 HDR";
-  if (engine.transfer !== "sdr") return "ON \xB7 WAIT";
-  if (srModel && typeof engine.sr_model_active !== "string") return "ON \xB7 SETUP";
-  if (srModel && engine.sr_path_reason === "unsupported_layer") return "ON \xB7 FALLBACK";
-  if (srModel && engine.sr_path_reason === "allocation_failed") return "ON \xB7 ERROR";
-  if (srModel && engine.sr_path_reason === "waiting_surface") return "ON \xB7 SOURCE";
-  const processing = srModel ? engine.sr_active && engine.sr_model_active === "sep6" : feature === "focus" ? engine.focus_active : engine.blade_enabled && engine.blade_active;
-  return processing ? "ON \xB7 LIVE" : "ON \xB7 WAIT";
-}
-function KedavraCore({ s, set }) {
-  const selected = selectedCore(s);
-  const F = window.DFL?.Focusable;
-  function button(key, title, caption) {
-    const sr = key === "super_resolution";
-    const on = selected[key];
-    const status = coreStatus(s, key, on);
-    const change = () => set(async () => {
-      await rpc.core(s.profiles.active, key, !on);
-      if (sr) {
-        const activate = !selected.super_resolution && !on && s.live?.game ? s.live.app : 0;
-        await restoreSteamResolution?.(activate);
-      }
-    });
-    const props = {
-      key,
-      className: "core-key " + key + (on ? " on" : ""),
-      role: "button",
-      "aria-label": title + ", " + status,
-      "aria-pressed": on,
-      onClick: change
-    };
-    return h(
-      F || "button",
-      F ? { ...props, onActivate: change } : { ...props, type: "button" },
-      h("span", { className: "mico" }, coreIcons[sr ? "super_resolution" : key]),
-      h("span", { className: "core-copy" }, h("b", null, title), h("small", null, caption)),
-      h("span", { className: "core-state" + (status.endsWith("ERROR") ? " failed" : "") }, status)
-    );
-  }
-  return h(Card, { title: "KEDAVRA CORE", cls: "core" }, h(
-    "div",
-    { className: "core-grid" },
-    button("super_resolution", "Super Resolution", "640 \u2192 800p"),
-    button("focus", "FOCUS", "CLARITY"),
-    button("blade", "BLADE", "TEXTURE")
-  ));
-}
-function Dash({ s, set }) {
-  const [layout, next] = useLayout();
-  const live = s.live || {}, eng = live.engine || {}, gov = live.governor || {}, sen = live.sensors || {}, split = live.split || {};
-  const prof = s.settings.profiles[s.profiles.active] || s.settings.profiles.default;
-  const refresh = live.refresh || 90, fps = num((live.live || {}).fps), real = num((live.live || {}).real);
-  const point = (live.pilot || {}).point || 0;
-  const [head, body] = heroLine(live);
-  const ph = phaseOf((live.pilot || {}).phase);
-  const ring = layout === "arc" ? h(Arc, { frac: (fps || 0) / refresh, label: fmt(fps), sub: real !== null ? Math.round(real) + " REAL" : "" }) : h(Ring, { ...{ side: { size: 112, stroke: 7 }, classic: { size: 176, stroke: 9 }, compact: { size: 128, stroke: 7 } }[layout], frac: (fps || 0) / refresh, label: fmt(fps), sub: real !== null ? Math.round(real) + " REAL" : "" });
-  const status = h(
-    "div",
-    { className: "st" },
-    h("h3", null, h("b", null, multText(refresh, point, eng)), point ? ` \xB7 ${point} FPS` : ""),
-    h("p", null, head, h("br"), live.game ? `${gameName(live.app)} \xB7 ${(OBJ[live.objective] || [live.objective])[0]}` : body),
-    h("div", { className: "phase" }, PHASES.map((p) => h("span", { key: p, className: p === ph ? "on" : "" }, p)))
-  );
-  const scope = (s.profiles.active || "").startsWith("app:") ? "game" : "default";
-  const setProf = (changes) => set(() => rpc.setProfile(scope, changes));
-  const above = !!s.settings.engine.above_x3;
-  const cpuGhz = split.cap_khz ? (split.cap_khz / 1e6).toFixed(1) : null;
-  const pace = num((live.live || {}).pace), hdr = !!(eng.transfer && eng.transfer !== "sdr");
-  const short = !!(point && real !== null && real < 0.9 * point);
-  return h(
-    "div",
-    null,
-    h("div", { className: "card hero" + (layout === "side" ? "" : " col") }, h(Focusable, { className: "herotap", onClick: next }, ring), status),
-    h(
-      "div",
-      { className: "minis" },
-      // TDP: 12 W good, 9-10 W ideal (user, 3.0.3); 20 W is way off.
-      h(Mini, { frac: frac(gov.tdp_w, gov.ceiling_w || 15), v: fmt(gov.tdp_w, 1), u: "W", k: "TDP", t: off(gov.tdp_w, 10, 20) }),
-      // APU: the Governor steps down from 90 C, 97 C is critical.
-      h(Mini, { frac: frac(sen.temp_c, 100), v: fmt(sen.temp_c, 0), u: "\xB0C", k: "APU", t: off(sen.temp_c, 70, 95) }),
-      h(Mini, { frac: frac(pace, 1), v: pace === null ? "\u2014" : (100 * pace).toFixed(1), u: "%", k: "PACE", t: off(pace === null ? null : 100 * pace, 99.5, 95) }),
-      h(Mini, { frac: 1, v: hdr ? "HDR" : "SDR", k: "COLOR" }),
-      h(Mini, { frac: frac(sen.cpu_top_core_pct, 100), v: fmt(sen.cpu_top_core_pct, 0), u: "%", k: "CPU TOP", t: off(sen.cpu_top_core_pct, 70, 100) }),
-      // GPU: a busy GPU is the point of a low TDP; it is off only when the game misses its cap too.
-      h(Mini, {
-        frac: frac(sen.gpu_busy_pct, 100),
-        v: fmt(sen.gpu_busy_pct, 0),
-        u: "%",
-        k: "GPU",
-        t: num(sen.gpu_busy_pct) === null ? null : short ? off(sen.gpu_busy_pct, 80, 98) : 0.25 * off(sen.gpu_busy_pct, 90, 100)
-      }),
-      // CPU clock: a cap Power Split kept saves watts; MAX is fine, not ideal.
-      h(Mini, { frac: split.cap_khz && split.max_khz ? split.cap_khz / split.max_khz : 1, v: cpuGhz || "MAX", u: cpuGhz ? "GHz" : "", k: "CPU CLOCK", t: cpuGhz ? 0 : 0.3 }),
-      h(Mini, { frac: frac(sen.fan_rpm, FAN_MAX), v: num(sen.fan_rpm) === null ? "\u2014" : (sen.fan_rpm / 1e3).toFixed(1), u: "k rpm", k: "FAN", t: off(sen.fan_rpm, 3500, 7e3) })
-    ),
-    h(Card, { title: "MODE" }, h("div", { className: "grid2" }, Object.entries(OBJ).map(([k, [name, sub]]) => (
-      // A second tap on the selected mode turns generation off; any mode tap while off turns it back on.
-      h(
-        Focusable,
-        { key: k, onClick: () => setProf(prof.fg !== "off" && prof.objective === k ? { fg: "off" } : { objective: k, fg: "auto" }) },
-        h(
-          "div",
-          { className: "tile mode m-" + k + (prof.fg !== "off" && prof.objective === k ? " on" : "") },
-          h("div", { className: "mico" }, ICON[k]),
-          h(
-            "div",
-            null,
-            h("b", null, name),
-            h("span", null, k === "autopilot" && prof.objective === "autopilot" && live.objective && live.objective !== "autopilot" ? "now " + (OBJ[live.objective] || [live.objective])[0] : objSub(k, sub, above))
-          )
-        )
-      )
-    )))),
-    h(KedavraCore, { s, set })
-  );
-}
-var SWATCH = {
-  off: "linear-gradient(135deg,#2a2a31,#151519)",
-  sharp: "linear-gradient(135deg,#6f7682,#f2f5fa)",
-  vivid: "linear-gradient(135deg,#ff2d55,#ffcc00 55%,#34c759)",
-  hdr: "linear-gradient(135deg,#ff9500,#ffe7b0 50%,#2f7cf6)",
-  cinema: "linear-gradient(135deg,#0f6a6a,#e09a3e)",
-  noir: "linear-gradient(135deg,#050505,#d9d9d9)",
-  retro: "linear-gradient(135deg,#6b3f17,#e6c27a)",
-  smooth: "linear-gradient(135deg,#3a4a66,#9fb4d9)"
-};
-function lookSummary(f, names) {
-  const parts = (f.effects || []).map((e) => names[e] || e);
-  if (f.aa && f.aa !== "none") parts.push(f.aa.toUpperCase());
-  if (f.focus) parts.push("Kedavra Focus");
-  else if (f.sharpen && f.sharpen !== "none") parts.push(f.sharpen.toUpperCase() + " " + Math.round((f.sharpness || 0) * 100) + "%");
-  return parts.length ? parts.join(" + ") : "No effect";
-}
-function Graphics({ s, set, cat }) {
-  const prof = s.settings.profiles[s.profiles.active] || s.settings.profiles.default;
-  const savedFilters = prof.filters || { effects: [], sharpen: "none", sharpness: 0.4, denoise: 0.17, aa: "none" };
-  const f = { ...savedFilters, focus: selectedCore(s).focus };
-  const scope = (s.profiles.active || "").startsWith("app:") ? "game" : "default";
-  const put = (changes) => set(() => rpc.setProfile(scope, { filters: { ...savedFilters, ...changes } }));
-  const presets = cat && cat.presets || [], effects = cat && cat.effects || [];
-  const names = Object.fromEntries(effects.map((e) => [e.key, e.name]));
-  const same = (a, b) => JSON.stringify([...a.effects || []].sort()) === JSON.stringify([...b.effects || []].sort()) && (a.sharpen || "none") === (b.sharpen || "none") && (a.aa || "none") === (b.aa || "none");
-  const active = f.focus ? "custom" : (presets.find((p) => same(f, p.filters)) || {}).id || "custom";
-  const hud = s.settings.hud;
-  const hdr = ((s.live || {}).engine || {}).transfer && s.live.engine.transfer !== "sdr";
-  const chain = f.effects || [];
-  const step = (k, dv) => put({ [k]: Math.max(0, Math.min(1, Math.round(((f[k] || 0) + dv) * 20) / 20)) });
-  const stepper = (k) => h(
-    "div",
-    { className: "step" },
-    h(Focusable, { className: "b", onClick: () => step(k, -0.05) }, "\u2212"),
-    h("span", { className: "val" }, Math.round((f[k] || 0) * 100) + "%"),
-    h(Focusable, { className: "b", onClick: () => step(k, 0.05) }, "+")
-  );
-  return h(
-    "div",
-    null,
-    h(Card, { title: "SETTINGS APPLY TO" }, h(Seg, {
-      value: scope,
-      options: [["game", "This game"], ["default", "All games"]],
-      onChange: (v) => set(() => v === "game" ? rpc.setProfile("game", {}) : rpc.dropGame())
-    })),
-    h(
-      Card,
-      { title: "LOOK" },
-      h("div", { className: "fgrid" }, presets.map((p) => h(
-        Focusable,
-        { key: p.id, className: "ftile" + (active === p.id ? " on" : ""), onClick: () => set(() => rpc.setProfile(scope, { filters: { ...p.filters, focus: !!savedFilters.focus } })) },
-        h("div", { className: "sw", style: { background: SWATCH[p.id] || SWATCH.off } }, p.id === "off" ? h("i", { className: "slash" }) : null),
-        h("div", { className: "fl" }, p.name)
-      ))),
-      h("div", { className: "fmore" }, h("span", null, active === "custom" ? "Custom \xB7 " + lookSummary(f, names) : lookSummary(f, names)))
-    ),
-    h(
-      Card,
-      { title: "SHARPENING" },
-      f.focus ? h("div", { className: "note" }, "Kedavra Focus is on. CAS/DLS available when disabled.") : h(Seg, { value: f.focus ? "none" : f.sharpen, options: [["none", "Off"], ["cas", "CAS"], ["dls", "DLS"]], onChange: (v) => put({ sharpen: v, focus: false }) }),
-      !f.focus && f.sharpen !== "none" ? h("div", { className: "lrow first", style: { marginTop: 6 } }, h("div", { className: "t2" }, h("b", null, "Strength"), h("span", null, "May show grain")), stepper("sharpness")) : null,
-      !f.focus && f.sharpen === "dls" ? h("div", { className: "lrow" }, h("div", { className: "t2" }, h("b", null, "Denoise"), h("span", null, "Keeps DLS off film grain")), stepper("denoise")) : null,
-      h("div", { className: "sec sec2" }, "ANTI-ALIASING"),
-      h(Seg, { value: f.aa, options: [["none", "Off"], ["fxaa", "FXAA"], ["smaa", "SMAA"]], onChange: (v) => put({ aa: v }) })
-    ),
-    h(
-      Card,
-      { title: "EFFECTS \xB7 " + (chain.length ? chain.length + " ON" : "NONE") },
-      h("div", { className: "egrid" }, effects.map((e) => {
-        const on = chain.includes(e.key);
-        return h(
-          Focusable,
-          { key: e.key, className: "echip" + (on ? " on" : ""), onClick: () => put({ effects: on ? chain.filter((x) => x !== e.key) : [...chain, e.key] }) },
-          h("span", { className: "eord" + (on ? " on" : "") }, on ? "\u2713" : "+"),
-          h("span", { className: "en" }, e.name)
-        );
-      })),
-      chain.length ? h(Focusable, { className: "btn", style: { marginTop: 8 }, onClick: () => put({ effects: [] }) }, "Clear effects") : null,
-      h("div", { className: "note" }, "Each effect costs some GPU time, the heavy ones (HDR Look, Clarity, SMAA) the most: with the Governor on, that can mean a little more power or a deeper ratio. " + (hdr ? "This game runs in HDR: colour effects and Kedavra Focus are skipped; legacy sharpening and anti-aliasing still apply." : "HDR games: colour effects and Kedavra Focus are skipped; legacy sharpening and anti-aliasing still apply."))
-    ),
-    h(
-      Card,
-      { title: "HDR" },
-      h(Row, { k: "HDR output", first: true }, h(Tog, { on: s.settings.engine.hdr_output !== false, onChange: (v) => set(() => rpc.setSection("engine", { hdr_output: v })) })),
-      h("div", { className: "sub" }, s.settings.engine.hdr_output !== false ? "On: HDR as set in Steam. Off: the screen and games get SDR." : "Off: the screen and games get SDR. A game started in HDR may need a restart.")
-    ),
-    h(
-      Card,
-      { title: "HUD" },
-      h(Row, { k: "Show HUD in game", first: true }, h(Tog, { on: hud.enabled, onChange: (v) => set(() => rpc.setSection("hud", { enabled: v })) })),
-      h("div", { className: "sec sec2" }, "POSITION"),
-      h(Seg, { value: hud.position, options: [["top-right", "Top right"], ["top-left", "Top left"], ["bottom-left", "Bottom left"], ["bottom-right", "Bottom right"]], onChange: (v) => set(() => rpc.setSection("hud", { position: v })) }),
-      h("div", { className: "sec sec2" }, "DETAIL"),
-      h(Seg, { value: hud.detail, options: [["minimal", "Minimal"], ["standard", "Standard"]], onChange: (v) => set(() => rpc.setSection("hud", { detail: v })) })
-    )
-  );
-}
-function Engine({ s, set }) {
-  const live = s.live || {}, eng = live.engine || {}, p = live.pilot || {}, gov = live.governor || {}, sen = live.sensors || {};
-  const split = live.split || {}, gc = live.gpu_clock || {}, pol = live.policy || {}, cfg = s.settings;
-  const [cap, setCap] = useState(null);
-  const refresh = live.refresh || 90;
-  const stateText = eng.state === "active" ? "Generating \xB7 " + multText(refresh, p.point, eng) : eng.state ? eng.state[0].toUpperCase() + eng.state.slice(1) : "Not running";
-  const splitText = split.cap_khz ? `${(split.cap_khz / 1e6).toFixed(1)} GHz (${Math.round(100 * split.cap_khz / (split.max_khz || split.cap_khz))}%)${split.measured ? " \xB7 proven" : ""}` : split.phase === "off" ? "Full clock" : "Full clock \xB7 " + (split.reason || split.phase || "");
-  const ab = split.pairs ? `${split.gain_pct >= 0 ? "+" : ""}${fmt(split.gain_pct, 1, "%")} GPU clock/W \xB7 ${split.pairs} A/B` : "Not measured yet";
-  return h(
-    "div",
-    null,
-    h(
-      Card,
-      { title: "KEDAVRA" },
-      h(Row, { k: "State", v: stateText, first: true }),
-      h(Row, { k: "Base cap", v: eng.cap_fps ? `${eng.cap_fps} FPS${eng.auto ? ` (Auto, floor ${eng.auto_floor || "\u2014"})` : ""}` : "\u2014" }),
-      h(Row, { k: "GPU per frame", v: num(eng.gpu_us_avg) === null ? "\u2014" : (eng.gpu_us_avg / 1e3).toFixed(1) + " ms" }),
-      typeof eng.sr_model_active === "string" ? h(Row, { k: "SR processing", v: eng.sr_active ? "Active" + (eng.sr_gpu_over_budget ? " \xB7 high load" : "") : (eng.sr_path_reason || "off").replaceAll("_", " ") }) : null,
-      eng.sr_active && num(eng.gpu_sr_us_last) !== null && eng.gpu_sr_us_last >= 0 ? h(Row, { k: "SR GPU", v: (eng.gpu_sr_us_last / 1e3).toFixed(2) + " ms" }) : null,
-      eng.focus_active && num(eng.gpu_focus_chain_us_last) !== null && eng.gpu_focus_chain_us_last >= 0 ? h(Row, { k: "Focus chain GPU", v: (eng.gpu_focus_chain_us_last / 1e3).toFixed(2) + " ms" }) : null,
-      selectedCore(s).blade ? h(Row, { k: "Blade processing", v: eng.blade_active ? eng.blade_phase ? "SR" + (eng.blade_with_focus ? " + Focus" : "") : "Standalone" : (eng.blade_path_reason || "Waiting").replaceAll("_", " ") }) : null,
-      selectedCore(s).blade && num(eng.blade_presented_frames) !== null ? h(Row, { k: "Blade displayed frames", v: String(eng.blade_presented_frames) }) : null,
-      eng.blade_active && num(eng.gpu_blade_us_last) !== null && eng.gpu_blade_us_last >= 0 ? h(Row, { k: "Blade GPU", v: (eng.gpu_blade_us_last / 1e3).toFixed(2) + " ms" }) : null,
-      h(Row, { k: "Color", v: eng.transfer === "pq" ? "HDR10 (PQ)" : eng.transfer === "scrgb" ? "HDR (scRGB)" : "SDR" }),
-      h(Row, { k: "Policy", v: (pol.state || "\u2014")[0].toUpperCase() + (pol.state || "\u2014").slice(1) + (pol.epoch ? " \xB7 rev " + pol.epoch : "") })
-    ),
-    h(
-      Card,
-      { title: "AUTOPILOT" },
-      h(Row, { k: "Point", v: p.point ? `${p.point} FPS \xB7 ${multText(refresh, p.point, eng)}` : "\u2014", first: true }),
-      h(Row, { k: "Phase", v: phaseOf(p.phase) || "\u2014" }),
-      h("div", { className: "sub", style: { padding: "0 2px 6px" } }, p.reason || ""),
-      h("div", { className: "sec sec2" }, "PREFERENCE"),
-      h(Seg, { value: cfg.autopilot.preference, options: [["auto", "Auto"], ["battery", "Battery"], ["smoothness", "Smoothness"]], onChange: (v) => set(() => rpc.setSection("autopilot", { preference: v })) })
-    ),
-    h(
-      Card,
-      { title: "RESOURCE OPTIMIZER" },
-      h(Row, { k: (live.optimizer || {}).state || "Inactive", first: true }, h(Tog, { on: cfg.power.optimizer !== false, onChange: (v) => set(() => rpc.setSection("power", { optimizer: v })) })),
-      h(Row, { k: "Regulated tasks", v: String((live.optimizer || {}).tasks || 0) }),
-      h(Row, { k: "System CPU wait (10 s)", v: fmt((live.optimizer || {}).pressure?.cpu, 1, "%") }),
-      ...((live.optimizer || {}).consumers || []).map((c) => h(
-        "div",
-        { className: "sub", key: c.group, style: { overflowWrap: "anywhere" } },
-        c.unit + " \xB7 " + c.role + " \xB7 " + c.cpu + "% of one CPU" + (c.device && (c.read_mib || c.write_mib) ? " \xB7 " + c.device + " R " + c.read_mib + " / W " + c.write_mib + " MiB/s" : "")
-      )),
-      (live.optimizer || {}).backup && h("div", { className: "sub" }, live.optimizer.backup),
-      h("div", { className: "sub" }, (live.optimizer || {}).result || "")
-    ),
-    h(
-      Card,
-      { title: "POWER (GOVERNOR)" },
-      h(Row, { k: "TDP control", first: true }, h(Tog, { on: cfg.power.enabled, onChange: (v) => set(() => rpc.setSection("power", { enabled: v })) })),
-      h(Row, { k: "TDP now", v: num(gov.tdp_w) === null ? "\u2014" : `${fmt(gov.tdp_w, 1)} W of ${fmt(gov.ceiling_w, 0)} W` }),
-      h(Row, { k: "APU draw", v: fmt(gov.draw_w, 1, " W") }),
-      h(Row, { k: "CPU top core \xB7 GPU busy", v: `${fmt(sen.cpu_top_core_pct, 0, "%")} \xB7 ${fmt(sen.gpu_busy_pct, 0, "%")}` }),
-      h("div", { className: "sec sec2" }, "POWER SPLIT"),
-      h(Row, { k: "CPU \u2192 GPU watts", first: true }, h(Tog, { on: cfg.power.split, onChange: (v) => set(() => rpc.setSection("power", { split: v })) })),
-      h(Row, { k: "CPU clock cap", v: splitText }),
-      h(Row, { k: "A/B result", v: ab }),
-      h("div", { className: "sec sec2" }, "GPU CLOCK \xB7 FAN"),
-      h(Row, { k: "GPU clock ceiling", first: true }, h(Tog, { on: cfg.power.gpu_clock, onChange: (v) => set(() => rpc.setSection("power", { gpu_clock: v })) })),
-      h(Row, { k: "GPU clock", v: gc.limit_mhz ? `${gc.limit_mhz} MHz cap \xB7 now ${fmt(sen.gpu_clock_mhz)} MHz` : `Auto \xB7 ${fmt(sen.gpu_clock_mhz)} MHz` }),
-      h(Row, { k: "Fan", v: `SteamOS \xB7 ${fmt(sen.fan_rpm)} rpm` }),
-      h("div", { className: "sub" }, "Power Split and the GPU ceiling act only on a locked point, when the TDP has settled. Every change restarts measurement.")
-    ),
-    h(
-      Card,
-      { title: "PACE CAPTURE" },
-      h("div", { className: "sub" }, "Records every display flip, then checks pacing (P95, P99, missed)."),
-      h(
-        "div",
-        { className: "btns" },
-        h(Focusable, { className: "btn red", onClick: () => set(async () => setCap(await ((s.capture || {}).active ? rpc.stopCapture() : rpc.startCapture("run")))) }, (s.capture || {}).active ? "Stop capture" : "Start capture"),
-        h(Focusable, { className: "btn", onClick: async () => setCap(await rpc.captures()) }, "Results")
-      ),
-      cap ? h("div", { className: "note" }, typeof cap === "string" ? cap : JSON.stringify(cap).slice(0, 400)) : null
-    )
-  );
-}
-var notify = (title, body) => {
-  try {
-    if (typeof toaster !== "undefined" && toaster) toaster.toast({ title, body, duration: 6e3 });
-  } catch (e) {
-  }
-};
-var resultText = (r, label) => r && (r.message || r.error || (r.path ? "Saved to " + r.path : null) || (r.rebooting ? "Rebooting now" : null)) || label + ": done";
-function Setup({ s, set }) {
-  const [diag, setDiag] = useState(null);
-  const [msg, setMsg] = useState({ where: "", text: "", bad: false });
-  const co = s.coexist || {}, mig = s.migration || {}, cfg = s.settings;
-  const run = (where, label, f, busy) => set(async () => {
-    setMsg({ where, text: busy + "\u2026", bad: false });
-    notify("GFG Extreme Pro", busy + "\u2026");
-    try {
-      const r = await f();
-      const text = r && r.ok === false ? String(r.log || r.error || label + " failed") : resultText(r, label);
-      const bad = !!(r && r.ok === false);
-      setMsg({ where, text, bad });
-      notify(bad ? "GFG Extreme Pro \xB7 " + label + " failed" : "GFG Extreme Pro \xB7 " + label, text.slice(0, 160));
-      return r;
-    } catch (e) {
-      const text = String(e && e.message || e);
-      setMsg({ where, text, bad: true });
-      notify("GFG Extreme Pro \xB7 " + label + " failed", text.slice(0, 160));
-      throw e;
-    }
-  });
-  const note = (where) => msg.where === where && msg.text ? h("div", { className: "note" + (msg.bad ? " bad" : "") }, msg.text) : null;
-  const check = () => run("diag", "Checks", async () => {
-    const d = await rpc.diagnose();
-    setDiag(d);
-    const bad = (d.checks || []).filter((c) => !c.ok).length;
-    return { message: bad ? bad + " check" + (bad > 1 ? "s" : "") + " failed: see the list above" : "All checks passed" };
-  }, "Running checks");
-  const checks = diag && diag.checks || [];
-  return h(
-    "div",
-    null,
-    h(
-      Card,
-      { title: "ENGINE INSTALL" },
-      checks.length ? checks.slice(0, 6).map((c) => h("div", { key: c.key, className: "check" }, h("b", { className: c.ok ? "" : "x" }, c.ok ? "\u2713" : "\u2717"), c.text)) : h("div", { className: "sub" }, diag ? "No checks returned." : "Checking\u2026"),
-      h(
-        "div",
-        { className: "btns" },
-        h(Focusable, { className: "btn", onClick: () => run("install", "Reinstall", rpc.install, "Installing the engine") }, "Reinstall"),
-        h(Focusable, { className: "btn", onClick: () => run("install", "Remove", rpc.uninstall, "Removing the engine") }, "Remove"),
-        h(Focusable, { className: "btn", onClick: () => run("install", "Reboot", rpc.reboot, "Rebooting the Deck") }, "Reboot")
-      ),
-      note("install")
-    ),
-    co.standalone && !co.taken_over ? h(
-      Card,
-      { title: "STANDALONE GSF KEDAVRA FOUND", cls: "warn" },
-      h("div", { className: "sub" }, "Both plugins can drive the engine. GFG backs off instead of fighting."),
-      h("div", { className: "btns" }, h(Focusable, { className: "btn red", onClick: () => run("coexist", "Take over", rpc.takeOver, "Taking over the engine") }, "Take over")),
-      note("coexist")
-    ) : null,
-    h(
-      Card,
-      { title: "GENERATION" },
-      h(Row, { k: "Frame generation in HDR games", first: true }, h(Tog, { on: cfg.engine.hdr, onChange: (v) => set(() => rpc.setSection("engine", { hdr: v })) })),
-      h(Row, { k: "Allow above \xD73" }, h(Tog, { on: !!cfg.engine.above_x3, onChange: (v) => set(() => rpc.setSection("engine", { above_x3: v })) })),
-      h("div", { className: "sub" }, cfg.engine.above_x3 ? "On: \xD73.75 in Battery, on a low battery and as a choice on Dash. More artefacts and latency." : "Off: no mode goes above \xD73. \xD73.75 shows more artefacts and latency.")
-    ),
-    // Boost 2.0 (user, 3.1.1): hidden down here, off by default.
-    h(
-      Card,
-      { title: "EXPERIMENTAL" },
-      h(Row, { k: "Boost 2.0", first: true }, h(Tog, { on: !!cfg.engine.boost, onChange: (v) => set(() => rpc.setSection("engine", { boost: v })) })),
-      cfg.engine.boost ? h(Seg, { value: cfg.engine.boost_mult || 1.5, options: [[1.25, "\xD71.25"], [1.5, "\xD71.5"], [1.75, "\xD71.75"]], onChange: (v) => set(() => rpc.setSection("engine", { boost_mult: v })) }) : null,
-      h("div", { className: "sub" }, "A camera turn of about a second with the right stick gets real frames: the multiplier drops for up to 1.5 s and comes back when the stick rests. Watts are not raised.")
-    ),
-    h(
-      Card,
-      { title: "DIAGNOSTICS" },
-      h(Focusable, { onClick: check }, h(Row, { k: "Run checks", v: "\u203A", first: true })),
-      h(Focusable, { onClick: () => run("diag", "Report", rpc.report, "Saving the report") }, h(Row, { k: "Save report to Desktop", v: "\u203A" })),
-      h(Focusable, { onClick: () => run("diag", "Engine log", async () => ({ message: String(await rpc.logs()).slice(-600) }), "Reading the engine log") }, h(Row, { k: "Engine log", v: "\u203A" })),
-      h(Focusable, { onClick: () => run("diag", "GPU benchmark", async () => {
-        const r = await rpc.bench();
-        return r && r.ok !== false ? { ...r, message: "Benchmark done. " + String(r.log || "").trim().slice(-240) } : r;
-      }, "Running the GPU benchmark") }, h(Row, { k: "GPU benchmark", v: "\u203A" })),
-      note("diag"),
-      h("div", { className: "sec sec2" }, "TELEMETRY"),
-      h(Seg, { value: cfg.telemetry.level, options: [["minimal", "Minimal"], ["standard", "Standard"], ["debug", "Debug"]], onChange: (v) => set(() => rpc.setSection("telemetry", { level: v })) })
-    ),
-    mig && mig.from ? h(Card, { title: "FROM GFG EXTREME PRO 2.X" }, (mig.steps || []).slice(0, 4).map((t, i) => h("div", { key: i, className: "check" }, h("b", null, "\u2713"), String(t)))) : null,
-    h("div", { className: "sub", style: { textAlign: "center", marginTop: 4 } }, `GFG Extreme Pro ${s.version.replace(/-Pro$/, "")}${s.codename ? " " + s.codename : ""}`)
-  );
-}
-function Gate({ g, set, version }) {
-  const [busy, setBusy] = useState(false);
-  const [msg, setMsg] = useState({ text: "", bad: false });
-  const st = g.state;
-  const go = (label, f, doing) => set(async () => {
-    setBusy(true);
-    setMsg({ text: doing + "\u2026", bad: false });
-    notify("GFG Extreme Pro", doing + "\u2026");
-    try {
-      const r = await f();
-      const bad = !!(r && r.ok === false);
-      const text2 = bad ? String(r.log || r.error || label + " failed") : resultText(r, label);
-      setMsg({ text: text2, bad });
-      notify("GFG Extreme Pro \xB7 " + label + (bad ? " failed" : ""), text2.slice(0, 160));
-    } catch (e) {
-      const text2 = String(e && e.message || e);
-      setMsg({ text: text2, bad: true });
-      notify("GFG Extreme Pro \xB7 " + label + " failed", text2.slice(0, 160));
-    }
-    setBusy(false);
-  });
-  const tiles = (a, b) => h(
-    "div",
-    { className: "steps" },
-    h("div", { className: "st " + a }, h("b", null, "1"), "Install"),
-    h("div", { className: "st " + b }, h("b", null, "2"), "Reboot"),
-    h("div", { className: "st" }, h("b", null, "3"), "Play")
-  );
-  const install = h(Focusable, { className: "btn red", onClick: () => !busy && go("Install", rpc.install, "Installing the engine") }, busy ? "Installing\u2026" : st === "failed" ? "Try again" : g.update ? "Update engine" : "Install engine");
-  let head, text, body;
-  if (st === "reboot") {
-    head = "Reboot to start the engine";
-    text = "Installed. Gamescope KEDAVRA starts with the next boot; until then the Deck runs stock Gamescope.";
-    body = [
-      tiles("done", "on"),
-      h(Focusable, { key: "r", className: "btn red", onClick: () => go("Reboot", rpc.reboot, "Rebooting the Deck") }, "Reboot now"),
-      h("div", { key: "s", className: "small" }, "After the reboot open GFG Extreme Pro again: all tabs unlock.")
-    ];
-  } else if (st === "failed") {
-    head = "The engine could not be installed";
-    text = "The panel stays locked so nothing runs half installed.";
-    body = [
-      tiles("on", ""),
-      h(
-        "div",
-        { key: "b", className: "btns", style: { marginTop: 0 } },
-        install,
-        h(Focusable, { className: "btn", onClick: () => go("Report", rpc.report, "Saving the report") }, "Save report")
-      ),
-      h("div", { key: "e", className: "note bad" }, g.error || "Install failed.")
-    ];
-  } else {
-    head = g.update ? "Update the KEDAVRA engine" : "Install the KEDAVRA engine";
-    text = g.update ? "This GFG Extreme Pro carries a newer engine. Install it, then reboot." : "GFG Extreme Pro generates frames inside its own Gamescope. Install it first: nothing in SteamOS is overwritten, and Remove in Setup brings stock Gamescope back.";
-    body = [tiles("on", ""), install, h("div", { key: "s", className: "small" }, "The panel opens after the engine is installed and the Deck has rebooted.")];
-  }
-  return h(
-    "div",
-    { className: "card hero col gate" },
-    h("img", { className: "wolf", src: LOGO }),
-    h("div", { className: "gh" }, head),
-    h("div", { className: "gp" }, text),
-    body,
-    msg.text && st !== "failed" ? h("div", { className: "note" + (msg.bad ? " bad" : "") }, msg.text) : null,
-    h("div", { className: "small" }, "GFG Extreme Pro " + version.replace(/-Pro$/, ""))
+    { className: "lite-ring" },
+    h("svg", { viewBox: "0 0 64 64" }, h("circle", { cx: 32, cy: 32, r: 27, fill: "none", stroke: "#303931", strokeWidth: 5 }), h("circle", { cx: 32, cy: 32, r: 27, fill: "none", stroke: color, strokeWidth: 5, strokeLinecap: "round", strokeDasharray: 169.646, strokeDashoffset: 169.646 * (1 - v), transform: "rotate(-90 32 32)" })),
+    h("span", { className: "lite-ring-value" }, n(value, unit === "W" ? 1 : 0), h("small", null, unit)),
+    h("div", { className: "lite-ring-label" }, label)
   );
 }
 function Content() {
-  const [s, setS] = useState(null);
-  const [cat, setCat] = useState(null);
-  const [tab, setTab] = useState(0);
-  const [, bump] = useState(0);
-  const latest = R.useRef(0);
-  const load = useCallback(async () => {
-    const request = ++latest.current;
+  const [s, setS] = useState(null), [tab, setTab] = useState("Dash"), [error, setError] = useState(""), [busy, setBusy] = useState(false), [diag, setDiag] = useState(null);
+  const lock = useRef(false), seq = useRef(0);
+  async function read() {
+    const id = ++seq.current;
     try {
-      const state = await rpc.state();
-      if (request === latest.current) setS(state);
-    } catch (e) {
-    }
-  }, []);
-  useEffect(() => {
-    load();
-    rpc.catalog().then(setCat).catch(() => {
-    });
-    const t = setInterval(load, 1e3);
-    const f = () => bump((x) => x + 1);
-    errs.subs.add(f);
-    return () => {
-      clearInterval(t);
-      errs.subs.delete(f);
-    };
-  }, []);
-  const set = async (f) => {
-    try {
-      await f();
-    } catch (e) {
-    }
-    load();
-  };
-  const step = (d) => setTab((t) => (t + d + TABS.length) % TABS.length);
-  const GB = window.DFL && window.DFL.GamepadButton || {};
-  const onButtonDown = (e) => {
-    if (s && s.gate && s.gate.state && s.gate.state !== "ready") return;
-    const b = e && e.detail && e.detail.button;
-    if (b === (GB.BUMPER_LEFT ?? 5)) step(-1);
-    else if (b === (GB.BUMPER_RIGHT ?? 6)) step(1);
-  };
-  const gated = !!(s && s.gate && s.gate.state && s.gate.state !== "ready");
-  const body = !s ? h("div", { className: "sub" }, "Loading\u2026") : gated ? h(Gate, { g: s.gate, set, version: s.version }) : h([Dash, Graphics, Engine, Setup][tab], { s, set, cat });
-  return h(
-    Focusable,
-    { className: "gfg" + (s && selectedCore(s).super_resolution ? " ice" : ""), onButtonDown },
-    h("style", null, css),
-    h(
-      "div",
-      { className: "top" },
-      h("div", { className: "brand" }, h("img", { src: LOGO }), "GFG \xB7", h("b", null, "EXTREME")),
-      h("div", { className: "chip" }, h("i"), s && s.device || "Steam Deck")
-    ),
-    gated ? null : h(
-      "div",
-      { className: "tabs" },
-      h(Focusable, { className: "bump", onClick: () => step(-1) }, "L1"),
-      TABS.map((t, i) => h(Focusable, { key: t, className: "tab" + (i === tab ? " on" : ""), onClick: () => setTab(i) }, t)),
-      h(Focusable, { className: "bump", onClick: () => step(1) }, "R1")
-    ),
-    errs.last ? h("div", { className: "err" }, `${errs.last.name}: ${errs.last.message}`) : null,
-    body
-  );
-}
-var Icon = () => h("img", { src: LOGO, width: 20, height: 20 });
-function installSteamResolution() {
-  const apps = window.SteamClient?.Apps;
-  const target = "1024x640";
-  const journal = /* @__PURE__ */ new Map();
-  const inflight = /* @__PURE__ */ new Map();
-  const pendingLaunch = /* @__PURE__ */ new Set();
-  const prepared = /* @__PURE__ */ new Map();
-  let disposed = false;
-  let account = "";
-  let restoring = false;
-  let syncing = false;
-  let rerun = false;
-  let reportVersion = 0;
-  const report = (error) => {
-    reportVersion++;
-    errs.last = { name: "Steam resolution", message: String(error?.message || error) };
-    errs.subs.forEach((g) => g());
-  };
-  const key = () => account ? "gfg.sr2.resolution." + account : "";
-  let epoch = 0;
-  let ledgerReady = false;
-  const save = () => {
-    if (!ledgerReady || !account) throw new Error("Steam account journal unavailable");
-    window.localStorage.setItem(key(), JSON.stringify(Array.from(journal.entries())));
-  };
-  const changeAccount = (user) => {
-    if (disposed) return;
-    const next = String(user?.strSteamID || "");
-    if (next === account && ledgerReady) return;
-    epoch++;
-    journal.clear();
-    prepared.clear();
-    account = next;
-    ledgerReady = false;
-    if (!/^\d+$/.test(next)) return;
-    try {
-      for (const [id, old] of JSON.parse(window.localStorage.getItem(key()) || "[]")) {
-        if (!Number.isInteger(id) || !old || typeof old.resolution !== "string" || typeof old.internal !== "boolean")
-          throw new Error("Invalid Steam resolution journal");
-        journal.set(id, old);
-      }
-      ledgerReady = true;
-    } catch (e) {
-      journal.clear();
-      report(e);
-    }
-  };
-  changeAccount(window.App?.m_CurrentUser);
-  const accountSub = window.SteamClient?.User?.RegisterForCurrentUserChanges?.(changeAccount);
-  const assertOwner = (generation) => {
-    if (!ledgerReady || generation !== epoch) throw new Error("Steam account changed");
-  };
-  const appId = (app) => {
-    if (!/^\d{1,20}$/.test(String(app))) return 0;
-    let id = BigInt(app);
-    if (id > 0xffffffffn) {
-      if (id > 0xffffffffffffffffn || (id & 0xffffffffn) !== 0x02000000n) return 0;
-      id >>= 32n;
-      if (id < 0x80000000n) return 0;
-    }
-    return id > 1n && id !== 769n ? Number(id) : 0;
-  };
-  const deadline = (p, ms = 1e3) => new Promise((resolve, reject) => {
-    const t = setTimeout(() => reject(new Error("Steam API timeout")), ms);
-    Promise.resolve(p).then((x) => {
-      clearTimeout(t);
-      resolve(x);
-    }, (e) => {
-      clearTimeout(t);
-      reject(e);
-    });
-  });
-  const details = (id) => new Promise((resolve, reject) => {
-    let sub2;
-    let settled = false;
-    const finish = (error, value) => {
-      if (settled) return;
-      settled = true;
-      clearTimeout(timer2);
-      sub2?.unregister?.();
-      error ? reject(error) : resolve(value);
-    };
-    const timer2 = setTimeout(() => finish(new Error("Steam app details unavailable")), 1e3);
-    try {
-      sub2 = apps.RegisterForAppDetails(id, (value) => {
-        if (typeof value?.bOverrideInternalResolution === "boolean") finish(null, value.bOverrideInternalResolution);
-      });
-      if (settled) sub2?.unregister?.();
-    } catch (e) {
-      finish(e);
-    }
-  });
-  const read = async (id) => {
-    const [resolution, internal] = await Promise.all([deadline(apps.GetResolutionOverrideForApp(id)), details(id)]);
-    if (typeof resolution !== "string") throw new Error("Steam resolution unavailable");
-    return { resolution, internal };
-  };
-  const wait = async (id, predicate) => {
-    for (let n = 0; n < 4; n++) {
-      const current = await read(id);
-      if (predicate(current)) return current;
-      if (n < 3) await new Promise((resolve) => setTimeout(resolve, 120));
-    }
-    throw new Error("Steam did not confirm the requested game resolution");
-  };
-  const restoreOne = async (id) => {
-    const old = journal.get(id);
-    if (!old) return;
-    const generation = epoch;
-    let now = await read(id);
-    assertOwner(generation);
-    if (!old.restore) {
-      old.restore = {
-        resolution: now.resolution === target ? old.resolution : now.resolution,
-        internal: old.changedInternal !== false && !old.internal ? false : now.internal
-      };
-      try {
-        save();
-      } catch (error) {
-        delete old.restore;
-        throw error;
-      }
-    }
-    if (now.resolution !== target && now.resolution !== old.restore.resolution) {
-      old.restore.resolution = now.resolution;
-      save();
-    }
-    const wanted = old.restore;
-    if (now.resolution !== wanted.resolution) {
-      await apps.SetAppResolutionOverride(id, wanted.resolution);
-      now = await wait(id, (x) => x.resolution === wanted.resolution);
-    }
-    assertOwner(generation);
-    if (now.internal !== wanted.internal) {
-      await apps.ToggleOverrideResolutionForInternalDisplay(id);
-      now = await wait(id, (x) => x.internal === wanted.internal);
-    }
-    assertOwner(generation);
-    if (now.resolution !== wanted.resolution) {
-      await apps.SetAppResolutionOverride(id, wanted.resolution);
-    }
-    await wait(id, (x) => x.resolution === wanted.resolution && x.internal === wanted.internal);
-    assertOwner(generation);
-    journal.delete(id);
-    try {
-      save();
-    } catch (error) {
-      journal.set(id, old);
-      throw error;
-    }
-    prepared.delete(id);
-  };
-  const prepare = (id) => {
-    if (!id || disposed || restoring || !ledgerReady || mutationsInFlight) return Promise.resolve(false);
-    if (inflight.has(id)) return inflight.get(id);
-    const generation = epoch;
-    const task = (async () => {
-      const s = await deadline(rpc.state(), 1500);
-      if (mutationsInFlight || !s?.live?.engine?.fresh || !s.live.engine.sr_single_capable || srFor(id, s?.settings) !== true || srFor(id) !== true) return false;
-      if (!apps?.SetAppResolutionOverride || !apps?.GetResolutionOverrideForApp || !apps?.ToggleOverrideResolutionForInternalDisplay || !apps?.RegisterForAppDetails)
-        throw new Error("Steam game resolution API unavailable");
-      assertOwner(generation);
-      const cancelled = () => disposed || generation !== epoch || mutationsInFlight || srFor(id) !== true;
-      if (cancelled()) return false;
-      if (journal.get(id)?.restore) await restoreOne(id);
-      const currentBefore = await read(id);
-      assertOwner(generation);
-      if (cancelled()) return false;
-      if (!journal.has(id)) {
-        journal.set(id, {
-          resolution: currentBefore.resolution === target ? "Default" : currentBefore.resolution,
-          internal: currentBefore.resolution === target ? false : currentBefore.internal,
-          changedInternal: currentBefore.resolution === target && currentBefore.internal
-        });
-        try {
-          save();
-        } catch (error) {
-          journal.delete(id);
-          throw error;
-        }
-      }
-      if (cancelled()) {
-        await restoreOne(id);
-        return false;
-      }
-      try {
-        let current = currentBefore;
-        if (current.resolution !== target) {
-          await apps.SetAppResolutionOverride(id, target);
-          current = await wait(id, (x) => x.resolution === target);
-        }
-        assertOwner(generation);
-        if (cancelled()) {
-          await restoreOne(id);
-          return false;
-        }
-        if (!current.internal) {
-          journal.get(id).changedInternal = true;
-          save();
-          await apps.ToggleOverrideResolutionForInternalDisplay(id);
-          current = await wait(id, (x) => x.internal);
-        }
-        assertOwner(generation);
-        if (cancelled()) {
-          await restoreOne(id);
-          return false;
-        }
-        if (current.resolution !== target) {
-          await apps.SetAppResolutionOverride(id, target);
-          await wait(id, (x) => x.resolution === target && x.internal);
-        }
-        assertOwner(generation);
-        if (cancelled()) {
-          await restoreOne(id);
-          return false;
-        }
-        prepared.set(id, Date.now());
-        return true;
-      } catch (error) {
-        try {
-          if (generation === epoch) await restoreOne(id);
-        } catch (rollback) {
-          report(rollback);
-        }
-        throw error;
-      }
-    })().catch((error) => {
-      report(error);
-      return false;
-    }).finally(() => inflight.delete(id));
-    inflight.set(id, task);
-    return task;
-  };
-  const original = apps?.RunGame;
-  const wrapped = function(...args) {
-    const id = appId(args[0]);
-    if (!id || disposed) return original.apply(this, args);
-    if (pendingLaunch.has(id)) return;
-    pendingLaunch.add(id);
-    const receiver = this;
-    const ready = (async () => {
-      const s = await deadline(rpc.state(), 1500);
-      if (srFor(id, s?.settings) !== true || srFor(id) !== true) {
-        await restore(true, s?.settings);
-        return;
-      }
-      await prepare(id);
-    })();
-    ready.catch(report).then(() => original.apply(receiver, args)).catch(report).finally(() => pendingLaunch.delete(id));
-  };
-  let hooked = false;
-  if (typeof original === "function") {
-    try {
-      apps.RunGame = wrapped;
-      hooked = apps.RunGame === wrapped;
-    } catch (e) {
-      report(e);
+      const next = await rpc.get_state();
+      if (id === seq.current) setS(next);
+    } catch (e2) {
+      if (id === seq.current) setError(String(e2?.message || e2));
     }
   }
-  const sub = apps?.RegisterForGameActionStart?.((_id, app, action) => {
-    const id = appId(app);
-    if (action !== "LaunchApp" || !id) return;
-    (async () => {
-      const s = await deadline(rpc.state(), 1500);
-      if (!mutationsInFlight && srFor(id, s?.settings) === true && srFor(id) === true) {
-        await rpc.srLaunch(id);
-        if (!pendingLaunch.has(id) && Date.now() - (prepared.get(id) || 0) > 5e3)
-          await prepare(id);
-      } else await restore(true, s?.settings);
-    })().catch(report);
-  });
-  const restore = (disabledOnly = false, settings = launchSettings) => {
-    if (restoring) return restoring;
-    if (disabledOnly && ![...journal.keys(), ...inflight.keys()].some((id) => srFor(id, settings) === false)) return Promise.resolve();
-    restoring = (async () => {
-      await Promise.allSettled(Array.from(inflight.values()));
-      for (const id of journal.keys()) {
-        if (disabledOnly && srFor(id, settings) !== false) continue;
-        try {
-          await restoreOne(id);
-        } catch (e) {
-          report(e);
-        }
-      }
-    })().finally(() => {
-      restoring = false;
-    });
-    return restoring;
-  };
-  const restoreDisabled = async (explicit = false) => {
-    if (disposed || !ledgerReady) return;
-    if (syncing) {
-      if (explicit) {
-        rerun = true;
-        try {
-          const s = await deadline(rpc.state(), 1500);
-          await restore(true, s?.settings);
-        } catch (e) {
-          report(e);
-        }
-      }
-      return;
-    }
-    syncing = true;
-    const reports = reportVersion;
+  useEffect(() => {
+    read();
+    const t = setInterval(() => {
+      if (!lock.current) read();
+    }, 1e3);
+    return () => {
+      clearInterval(t);
+      seq.current++;
+    };
+  }, []);
+  async function act(name, ...args) {
+    if (lock.current) return;
+    lock.current = true;
+    seq.current++;
+    setBusy(true);
+    setError("");
     try {
-      const s = await deadline(rpc.state(), 1500);
-      if (!s?.settings) return;
-      const settings = launchSettings || s.settings;
-      if (journal.size || inflight.size) await restore(true, settings);
-      if (!rerun && reports === reportVersion && errs.last?.name === "Steam resolution") {
-        errs.last = null;
-        errs.subs.forEach((g) => g());
-      }
-    } catch (e) {
-      report(e);
+      const r = await rpc[name](...args);
+      if (r?.ok === false) throw Error(r.error || r.message || "Operation failed");
+      if (name === "diagnose") setDiag(r);
+      await read();
+    } catch (e2) {
+      setError(String(e2?.message || e2));
+      await read();
     } finally {
-      syncing = false;
-      if (rerun && !disposed) {
-        rerun = false;
-        restoreDisabled();
-      }
+      lock.current = false;
+      setBusy(false);
     }
-  };
-  const requestSync = async (activeApp = 0) => {
-    await restoreDisabled(true);
-    if (!activeApp || disposed || !ledgerReady || mutationsInFlight) return;
-    try {
-      const current = await deadline(rpc.state(), 1500);
-      if (current?.live?.game && current.live.app === activeApp && current.live.engine?.fresh && current.live.engine?.sr_single_capable && typeof current.live.engine.sr_model_active === "string" && srFor(activeApp, current.settings) === true && srFor(activeApp) === true)
-        await prepare(activeApp);
-    } catch (e) {
-      report(e);
-    }
-  };
-  restoreSteamResolution = requestSync;
-  const timer = setInterval(restoreDisabled, 2e3);
-  restoreDisabled();
-  return () => {
-    disposed = true;
-    if (restoreSteamResolution === requestSync) restoreSteamResolution = void 0;
-    clearInterval(timer);
-    sub?.unregister?.();
-    accountSub?.unregister?.();
-    if (hooked && apps.RunGame === wrapped) apps.RunGame = original;
-    restore().catch(report);
-  };
+  }
+  const live = s?.live || {}, settings = s?.settings || {}, g = live.governor || {}, e = live.engine || {}, l = live.live || {}, p = live.pilot || {}, sensor = live.sensors || {}, power = live.power || {};
+  const key = s?.profiles?.active || "default", profile = settings.profiles?.[key] || settings.profiles?.default || {}, scope = key === "default" ? "default" : "game";
+  const gate = s?.gate || {}, ready = gate.state === "ready", mode = profile.objective || "autopilot";
+  const section = (k, v) => act("set_section", k, v);
+  const logo = h("span", { className: "lite-logo", style: { maskImage: "url(" + LOGO + ")", WebkitMaskImage: "url(" + LOGO + ")" } });
+  const modeBtn = (k, v) => h(Key, { key: k, active: mode === k, disabled: busy, onClick: () => act("set_profile", scope, { objective: k }) }, v);
+  return h(
+    "div",
+    { className: "gfg-lite" },
+    h("style", null, css),
+    h("header", null, logo, h("strong", null, "GFG EXTREME "), h("b", null, "LITE"), h("small", null, "4.1.0")),
+    error ? h("div", { className: "lite-error", role: "alert" }, error) : null,
+    !s ? h("p", null, "Loading\u2026") : !ready ? h(
+      Card,
+      { title: "GSF KEDAVRA ENGINE" },
+      h("p", null, gate.state === "reboot" ? "Reboot to start the Lite engine." : gate.error || "Install the generation-only engine. Remove the Pro engine first if switching editions."),
+      h(Key, { disabled: busy, onClick: () => act(gate.state === "reboot" ? "reboot" : "engine_install") }, gate.state === "reboot" ? "Reboot" : "Install / Reinstall")
+    ) : h(
+      R.Fragment,
+      null,
+      h("nav", null, ["Dash", "Setup"].map((t) => h(Key, { key: t, active: tab === t, onClick: () => setTab(t) }, t))),
+      tab === "Dash" ? h(
+        R.Fragment,
+        null,
+        h(
+          Card,
+          { title: "LIVE" },
+          h("div", { className: "lite-status" }, live.game ? e.state === "active" ? "Generation active" : p.reason || "Measuring" : "Waiting for a game"),
+          h("div", { className: "lite-rings" }, h(Ring, { value: l.fps, max: live.refresh || 90, label: "FPS" }), h(Ring, { value: l.real, max: live.refresh || 90, label: "NATIVE" }), h(Ring, { value: typeof l.pace === "number" ? 100 * l.pace : null, max: 100, label: "PACE", unit: "%" }), h(Ring, { value: g.tdp_w ?? g.observed_tdp_w, max: g.ceiling_w || 15, label: "TDP", unit: "W" }), h(Ring, { value: sensor.temp_c, max: 100, label: "TEMP", unit: "\xB0C" }), h(Ring, { value: power.percent, max: 100, label: "BATTERY", unit: "%" }))
+        ),
+        h(
+          Card,
+          { title: "FRAME GENERATION" },
+          h("div", { className: "lite-row" }, h(Key, { active: profile.fg !== "off", disabled: busy, onClick: () => act("set_profile", scope, { fg: profile.fg === "off" ? "auto" : "off" }) }, profile.fg === "off" ? "OFF" : "AUTO"), h("span", null, e.state === "active" ? "\xD7" + (live.refresh && e.cap_fps ? n(live.refresh / e.cap_fps, 2) : e.multiplier) : "\u2014")),
+          h("p", null, "Source cap: " + n(e.cap_fps) + " FPS \xB7 " + (live.policy?.state || "waiting"))
+        ),
+        h(
+          Card,
+          { title: "TDP GOVERNOR" },
+          h(Key, { active: !!settings.power?.enabled, disabled: busy, onClick: () => section("power", { enabled: !settings.power?.enabled }) }, settings.power?.enabled ? "Governor ON" : "Governor OFF"),
+          h("div", { className: "lite-modes" }, modeBtn("autopilot", "Autopilot"), modeBtn("battery", "Battery"), modeBtn("balanced", "Balance"), modeBtn("quality", "Quality")),
+          h("p", null, g.message || g.reason || g.phase || "Waiting for a verified operating point")
+        ),
+        h(Card, { title: "PROFILE" }, h("div", { className: "lite-row" }, h(Key, { active: scope === "default", disabled: busy, onClick: () => act("drop_game_profile") }, "All games"), h(Key, { active: scope === "game", disabled: busy || !live.game, onClick: () => act("set_profile", "game", {}) }, "This game")))
+      ) : h(
+        R.Fragment,
+        null,
+        h(
+          Card,
+          { title: "ENGINE" },
+          h("p", null, "GSF Kedavra \xB7 Generation-only"),
+          h(Key, { disabled: busy, onClick: () => act("engine_install") }, "Reinstall"),
+          h(Key, { disabled: busy, onClick: () => act("engine_uninstall") }, "Remove engine"),
+          h(Key, { disabled: busy, onClick: () => act("reboot") }, "Reboot"),
+          h(Key, { disabled: busy, onClick: () => act("diagnose") }, "Diagnostics"),
+          diag ? h("div", null, (diag.checks || []).map((c) => h("p", { key: c.key }, (c.ok ? "OK \xB7 " : "FAIL \xB7 ") + c.text))) : null
+        ),
+        h(Card, { title: "HUD" }, h(Key, { active: !!settings.hud?.enabled, disabled: busy, onClick: () => section("hud", { enabled: !settings.hud?.enabled }) }, settings.hud?.enabled ? "HUD ON" : "HUD OFF"), h("div", { className: "lite-modes" }, ["top-left", "top-right", "bottom-left", "bottom-right"].map((k) => h(Key, { key: k, active: settings.hud?.position === k, disabled: busy, onClick: () => section("hud", { position: k }) }, k.replace("-", " "))))),
+        h(Card, { title: "GENERATION SETTINGS" }, h(Key, { active: !!settings.engine?.above_x3, disabled: busy, onClick: () => section("engine", { above_x3: !settings.engine?.above_x3 }) }, "Allow above \xD73"), live.controller ? h(Key, { disabled: busy, onClick: () => act("take_over") }, "Take over") : null)
+      )
+    ),
+    busy ? h("p", { className: "lite-wait" }, "Applying\u2026") : null
+  );
 }
-var app_default = definePlugin(() => {
-  const disposeSteamResolution = installSteamResolution();
-  return {
-    name: "GFG Extreme Pro",
-    titleView: h("div", { className: window.DFL.staticClasses.Title }, "GFG \xB7 EXTREME"),
-    alwaysRender: true,
-    content: h(Content, null),
-    icon: h(Icon, null),
-    onDismount() {
-      disposeSteamResolution();
-    }
-  };
-});
+var app_default = definePlugin(() => ({ name: "GFG Extreme Lite", titleView: h("div", { className: window.DFL?.staticClasses?.Title }, "GFG \xB7 EXTREME LITE"), alwaysRender: false, content: h(Content), icon: h("div", { style: { width: 24, height: 24, backgroundColor: color, maskImage: "url(" + LOGO + ")", maskSize: "contain", maskRepeat: "no-repeat", WebkitMaskImage: "url(" + LOGO + ")", WebkitMaskSize: "contain", WebkitMaskRepeat: "no-repeat" } }) }));
 export {
   app_default as default
 };
