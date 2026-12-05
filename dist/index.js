@@ -117,13 +117,13 @@ function Content() {
     "div",
     { className: "gfg-lite" },
     h("style", null, css),
-    h("header", null, logo, h("strong", null, "GFG EXTREME "), h("b", null, "LITE"), h("small", null, "4.1.0 L3")),
+    h("header", null, logo, h("strong", null, "GFG EXTREME "), h("b", null, "LITE"), h("small", null, "4.1.0 L4")),
     error ? h("div", { className: "lite-error", role: "alert" }, error) : null,
     !s ? error ? h(Key, { disabled: busy, onClick: read }, "Retry") : h("p", null, "Loading\u2026") : !ready ? h(
       "section",
       { className: "lite-card" },
-      h("p", null, gate.state === "reboot" ? "Reboot to start the Lite engine." : gate.error || "Install the generation-only engine. Remove the Pro engine first if switching editions."),
-      h(Key, { disabled: busy, onClick: () => act(gate.state === "reboot" ? "reboot" : "engine_install") }, gate.state === "reboot" ? "Reboot" : "Install engine")
+      h("p", null, gate.state === "reboot" ? "Reboot to start the Lite engine." : gate.replace ? (gate.error && !gate.error.includes("Remove the Pro engine from Setup") ? gate.error + " \xB7 " : "") + "Replace the previous KEDAVRA engine with Lite. Reboot after installation." : gate.error || "Install the generation-only engine."),
+      h(Key, { disabled: busy, onClick: () => act(gate.state === "reboot" ? "reboot" : "engine_install") }, gate.state === "reboot" ? "Reboot" : gate.replace ? "Replace engine" : "Install engine")
     ) : h(
       "section",
       { className: "lite-card" },
