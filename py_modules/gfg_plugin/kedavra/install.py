@@ -23,7 +23,6 @@ import time
 import zipfile
 from pathlib import Path
 
-from .system_profile import LIMITS, LIMITS_NAME, restore_script, tune_script
 
 UNIT_NAME = "kedavra-gamescope.service"
 LOADER = "ld-linux-x86-64.so.2"
@@ -64,7 +63,6 @@ After=local-fs.target
 [Service]
 Type=oneshot
 ExecStart=/bin/sh {boot}
-ExecStart=-/bin/sh {tune}
 RemainAfterExit=yes
 
 [Install]
@@ -105,12 +103,10 @@ class Installer:
         self.state = self.var / "state"
         self.unit = self.root / "etc/systemd/system" / UNIT_NAME
         self.boot = self.var / "boot.sh"
-        # System profile (3.3.0): installed and removed with the engine, saved values per boot.
-        self.tune = self.var / "profile.sh"
-        self.untune = self.var / "profile-restore.sh"
-        self.profile_orig = self.root / "run/kedavra/profile-orig"
-        self.profile_done = self.root / "run/kedavra/profile-applied"
-        self.limits = self.root / "etc/security/limits.d" / LIMITS_NAME
+        # Lite never changes system-wide tuning. Refuse an edition switch
+        # until Pro has restored its own tuning, instead of inheriting it.
+        self.previous_profile = self.root / "run/kedavra/profile-orig"
+        self.previous_limits = self.root / "etc/security/limits.d/90-kedavra-memlock.conf"
         self.target = self.root / "usr/bin/gamescope"
         self.status_file = self.root / f"run/user/{uid}/kedavra-status.json"
         self.run = run
@@ -253,6 +249,8 @@ class Installer:
             raise RuntimeError("the plugin zip has no runtime/bin/gamescope")
         if not self.target.exists():
             raise RuntimeError(f"{self.target} not found: is this SteamOS Gaming Mode?")
+        if self.previous_profile.exists() or self.previous_limits.exists():
+            raise RuntimeError("Remove the Pro engine from Setup and reboot before installing Lite")
         self.var.mkdir(parents=True, exist_ok=True)
         tmp = self.var / "runtime.new"
         if tmp.exists():
@@ -281,7 +279,7 @@ class Installer:
                 shutil.rmtree(tmp)
             raise
         previous = self.runtime.exists()
-        scripts = (self.boot, self.tune, self.untune, self.unit)
+        scripts = (self.boot, self.unit)
         backup = {p: p.read_bytes() if p.exists() else None for p in scripts}
         if previous:
             self._exchange_runtime(tmp)
@@ -291,10 +289,8 @@ class Installer:
             self.var.chmod(0o755)
             self.state.mkdir(parents=True, exist_ok=True)
             self.boot.write_text(BOOT_SH.format(state=self.state, runtime=self.runtime, loader=LOADER))
-            self.tune.write_text(tune_script(self.state, self.profile_orig, self.profile_done))
-            self.untune.write_text(restore_script(self.profile_orig, self.profile_done))
             self.unit.parent.mkdir(parents=True, exist_ok=True)
-            self.unit.write_text(UNIT.format(boot=self.boot, tune=self.tune))
+            self.unit.write_text(UNIT.format(boot=self.boot))
             for args in (["systemctl", "daemon-reload"], ["systemctl", "enable", UNIT_NAME]):
                 rc, out = self.run(args)
                 if rc:
@@ -315,12 +311,6 @@ class Installer:
             shutil.rmtree(tmp)
         for f in ("disabled", "trial", "healthy", "auto_rollback", "ldd_failed"):
             (self.state / f).unlink(missing_ok=True)
-        try:
-            self.limits.parent.mkdir(parents=True, exist_ok=True)
-            self.limits.write_text(LIMITS)
-        except OSError:
-            pass
-        self.run(["sh", str(self.tune)])
         return {"installed": self.bundled_version(), "needs_reboot": True,
                 "message": "Installed. Reboot the Deck: Gaming Mode will start with Gamescope KEDAVRA."}
 
@@ -333,24 +323,12 @@ class Installer:
             raise OSError(err, os.strerror(err), str(self.runtime))
 
     def uninstall(self):
-        restore_error = ""
-        if self.profile_orig.exists():
-            # An installed script may predate this fix. Always use the current restorer.
-            self.untune.write_text(restore_script(self.profile_orig, self.profile_done))
-            rc, output = self.run(["sh", str(self.untune)])
-            if rc:
-                restore_error = output or "System profile restoration failed; saved settings retained for retry."
-        self.limits.unlink(missing_ok=True)
         self.run(["systemctl", "disable", UNIT_NAME])
         self.unit.unlink(missing_ok=True)
         self.run(["systemctl", "daemon-reload"])
         self.state.mkdir(parents=True, exist_ok=True)
         (self.state / "disabled").touch()
         mounted = self._mounted()
-        if restore_error:
-            return {"ok": False, "needs_reboot": True, "error": restore_error,
-                    "message": "Engine disabled. Some system settings could not be restored; retry Remove or reboot.",
-                    "log": restore_error}
         return {"ok": True, "needs_reboot": mounted,
                 "message": "Removed. Reboot the Deck to return to the stock Gamescope." if mounted
                 else "Removed. The stock Gamescope is active."}
@@ -417,13 +395,6 @@ class Installer:
         if (self.state / "disabled").exists():
             add("disabled", False, "KEDAVRA is disabled until reinstalled")
 
-        if inst:
-            try:
-                done = dict(kv.split("=", 1) for kv in self.profile_done.read_text().split())
-                add("profile", done.get("failed") == "0", f"System profile: {done.get('applied', '?')} kernel settings for games"
-                    + ("" if done.get("failed") == "0" else f", {done.get('failed')} refused"))
-            except (OSError, ValueError):
-                add("profile", False, "System profile not applied in this boot (reinstall and reboot)")
         mounted = self._mounted()
         add("mounted", mounted, "Gamescope KEDAVRA is mounted for this boot" if mounted
             else "The stock Gamescope is active now (reboot after installing)")
@@ -496,44 +467,3 @@ class Installer:
             except OSError:
                 pass
 
-
-def bench(plugin_dir, out_dir, run=_run):
-    b = Path(plugin_dir) / "bench"
-    out = Path(out_dir) / "bench.json"
-    Path(out_dir).mkdir(parents=True, exist_ok=True)
-    try:
-        (b / "kfg_vktest").chmod(0o755)  # Decky unpacks the zip without file modes
-    except OSError:
-        return {"ok": False, "log": "the plugin zip has no bench/kfg_vktest", "json": ""}
-    rc, text = run([str(b / "kfg_vktest"), "--spv", str(b), "--bench", "200", "--json", str(out)], timeout=600)
-    summary = {"ok": rc == 0, "log": text[-3000:], "json": str(out)}
-    for line in text.splitlines():
-        if line.startswith("analysis "):
-            parts = line.split()
-            try:
-                summary["analysis_ms"] = float(parts[1])
-                summary["two_outputs_ms"] = float(parts[4])
-            except (IndexError, ValueError):
-                pass
-        if line.startswith("PASS:"):
-            summary["correct"] = "0 failure" in line
-    try:
-        summary["device"] = json.loads(out.read_text()).get("device")
-    except (OSError, ValueError):
-        pass
-    stack = b / "kfg_stacktest"
-    if stack.exists():
-        metrics_path = Path(out_dir) / "stack-bench.json"
-        metrics_path.unlink(missing_ok=True)
-        try:
-            stack.chmod(0o755)
-            rc, log = run([str(stack), str(b), "--benchmark"], timeout=180)
-            if rc:
-                raise RuntimeError(log.strip()[-300:] or f"exit {rc}")
-            measurement = json.loads(log)
-            total = measurement["stack"]
-            summary["log"] += f"\nSR + Focus + Blade: {total['median_ms']:.3f} ms (p95 {total['p95_ms']:.3f} ms)"
-            metrics_path.write_text(json.dumps(measurement, indent=2))
-        except (OSError, ValueError, KeyError, TypeError, RuntimeError) as err:
-            summary.update(ok=False, error=f"Filter benchmark: {err}")
-    return summary
