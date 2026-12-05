@@ -4,16 +4,18 @@
 
 <img src="docs/img/logo.png" alt="GFG Extreme" width="144">
 
-# GFG EXTREME 4.1.0
+# GFG EXTREME 4.1.0 PRO
 
 
 **MOST POWERFUL DECKY PLUGIN EVER.**
 
+**Pro** is the full edition. Lite is being developed separately as a dedicated frame-generation and TDP Governor edition.
+
 Compositor-Native Frame Generation · Intelligent APU Control · Super Resolution · Kedavra Focus & Blade
 
-[**Download 4.1.0**](https://github.com/wavessevaw/GFG-Extreme/releases/download/v4.1.0/GFG-Extreme-v4_1_0.zip) · [Release notes](https://github.com/wavessevaw/GFG-Extreme/releases/tag/v4.1.0) · [Install](#installation) · [Kedavra](#02--gsf-kedavra) · [Super Resolution](#super-resolution) · [Blade](#kedavra-blade) · [Autopilot](#04--gfg-autopilot) · [Modes](#06--performance-modes) · [HUD](#08--observability)
+[**Download 4.1.0 Pro**](https://github.com/wavessevaw/GFG-Extreme/releases/download/v4.1.0-Pro/GFG-Extreme-v4_1_0-Pro.zip) · [Release notes](https://github.com/wavessevaw/GFG-Extreme/releases/tag/v4.1.0-Pro) · [Install](#installation) · [Kedavra](#02--gsf-kedavra) · [Super Resolution](#super-resolution) · [Blade](#kedavra-blade) · [Autopilot](#04--gfg-autopilot) · [Modes](#06--performance-modes) · [HUD](#08--observability)
 
-[![Release](https://img.shields.io/badge/release-4.1.0-fb0d00?style=flat-square)](https://github.com/wavessevaw/GFG-Extreme/releases/tag/v4.1.0)
+[![Release](https://img.shields.io/badge/release-4.1.0--Pro-fb0d00?style=flat-square)](https://github.com/wavessevaw/GFG-Extreme/releases/tag/v4.1.0-Pro)
 [![Downloads](https://img.shields.io/github/downloads/wavessevaw/GFG-Extreme/total?style=flat-square&color=20242e)](https://github.com/wavessevaw/GFG-Extreme/releases)
 [![Steam Deck](https://img.shields.io/badge/Steam%20Deck-OLED%20%7C%20LCD-20242e?style=flat-square)](#installation)
 [![Decky](https://img.shields.io/badge/Decky%20Loader-plugin-20242e?style=flat-square)](https://github.com/SteamDeckHomebrew/decky-loader)
@@ -43,7 +45,7 @@ Compositor-Native Frame Generation · Intelligent APU Control · Super Resolutio
 
 ### A FUNDAMENTAL SHIFT IN STEAM DECK PERFORMANCE.
 
-GFG Extreme 4.1.0 combines its own frame generation engine, GSF Kedavra, with dedicated Super Resolution, Kedavra Focus, the new Kedavra Blade and GFG Autopilot / Governor.
+GFG Extreme 4.1.0 Pro combines its own frame generation engine, GSF Kedavra, with dedicated Super Resolution, Kedavra Focus, the new Kedavra Blade and GFG Autopilot / Governor.
 
 Game rendering, frame generation, spatial reconstruction, frame presentation and power optimisation form one system. Super Resolution reduces the requested rendering resolution and reconstructs the displayed image; frame generation increases presentation cadence. They solve different problems and can operate independently.
 
@@ -76,7 +78,7 @@ A closed TDP control loop with feedback that verifies every decision it makes.
 
 ## Installation
 
-1. Download **GFG-Extreme-v4_1_0.zip** from the [latest release](https://github.com/wavessevaw/GFG-Extreme/releases/tag/v4.1.0).
+1. Download **GFG-Extreme-v4_1_0-Pro.zip** from the [latest release](https://github.com/wavessevaw/GFG-Extreme/releases/tag/v4.1.0-Pro).
 2. In Decky Loader: **Settings → Developer → Install Plugin from ZIP**, pick the file.
 3. Open GFG Extreme. On first installation choose **Install engine**, then **Reboot now**. When updating from an older version, use **Setup → Engine Install → Reinstall** and reboot. The tabs unlock once the matching Kedavra Gamescope runs.
 4. Start a game and choose a mode on **Dash**. Nothing else to set up: no launch options, no Desktop Mode scripts.
@@ -132,7 +134,7 @@ It captures source frames, estimates motion at multiple resolutions, reconstruct
 
 Since 3.2 (GSF Kedavra 1.4, "Silk") the presentation moves in eighths of a refresh: after a late game frame the picture briefly runs a little faster instead of skipping a frame, and when the next frame is late it slows down smoothly instead of stopping. Same latency, same GPU work.
 
-GFG Extreme 4.1.0 bundles the matching [GSF Kedavra engine](https://github.com/wavessevaw/GSF_Kedavra/tree/9e6d055af05acd89fa4fee1f37231500ce817fcc). At 60 Hz (including 59.94 Hz rounded to 60), automatic FG targets 30 real FPS / ×2 across modes, including Battery and docked sessions. Off is respected; Boost yields to this policy. Active TDP search trials are safely interrupted for Boost.
+GFG Extreme 4.1.0 Pro bundles the matching [GSF Kedavra engine](https://github.com/wavessevaw/GSF_Kedavra/tree/096007f831df8c074d5260cf3c90fbba218bd2e5). At 60 Hz (including 59.94 Hz rounded to 60), automatic FG targets 30 real FPS / ×2 across modes, including Battery and docked sessions. Off is respected; Boost yields to this policy. Active TDP search trials are safely interrupted for Boost.
 
 **Processing pipeline**
 
@@ -611,7 +613,7 @@ The measurement has a 15-second budget and can finish without a fully verified r
 
 <p align="center"><img src="docs/img/card-ring-sizes.png" alt="Tap the ring: Side, Classic, Compact, Arc" width="900"></p>
 
-GFG Extreme 4.1.0 integrates frame generation, spatial reconstruction and performance control through Decky Loader. One zip, installed from Decky, no Desktop Mode scripts.
+GFG Extreme 4.1.0 Pro integrates frame generation, spatial reconstruction and performance control through Decky Loader. One zip, installed from Decky, no Desktop Mode scripts.
 
 Kedavra lives inside Gamescope, so in the stock Gaming Mode no game needs its own launch command for generation.
 
@@ -644,7 +646,7 @@ It needs Gamescope with Kedavra, which the plugin installs itself. Installation 
 
 ### OUR ENGINE. OUR FRAME PIPELINE. OUR ROADMAP.
 
-GFG Extreme 4.1.0 runs on its own graphics engine, GSF Kedavra, combining temporal interpolation and specialised spatial reconstruction.
+GFG Extreme 4.1.0 Pro runs on its own graphics engine, GSF Kedavra, combining temporal interpolation and specialised spatial reconstruction.
 
 Motion estimation, image reconstruction and the scheduling of generated frames are developed in one GFG / GSF code base.
 
@@ -693,7 +695,7 @@ Version 4.1.0 is evaluated by measurable results:
 * Image reconstruction quality (SDR and HDR).
 * Long-session stability.
 
-The 4.1.0 package passed 318 automated backend tests, sandbox scenarios, frontend build and smoke tests, software Vulkan tests, upgrade validation and checksum verification. These establish software validation, not universal hardware performance. Running SR, Focus and Blade together can add substantial GPU cost and limit TDP savings. Compare configurations at the same real FPS, refresh rate, graphics settings and scene, using measured power and final frame pacing. Historical Focus and camera comparisons above remain labelled as software measurements. [Release CI](https://github.com/wavessevaw/GFG-Extreme/actions/runs/47500654197) · [Engine source](https://github.com/wavessevaw/GSF_Kedavra/tree/9e6d055af05acd89fa4fee1f37231500ce817fcc).
+The 4.1.0 package passed 318 automated backend tests, sandbox scenarios, frontend build and smoke tests, software Vulkan tests, upgrade validation and checksum verification. These establish software validation, not universal hardware performance. Running SR, Focus and Blade together can add substantial GPU cost and limit TDP savings. Compare configurations at the same real FPS, refresh rate, graphics settings and scene, using measured power and final frame pacing. Historical Focus and camera comparisons above remain labelled as software measurements. [Release CI](https://github.com/wavessevaw/GFG-Extreme/actions/runs/47505872745) · [Engine source](https://github.com/wavessevaw/GSF_Kedavra/tree/096007f831df8c074d5260cf3c90fbba218bd2e5).
 
 ---
 
@@ -705,7 +707,7 @@ The 4.1.0 package passed 318 automated backend tests, sandbox scenarios, fronten
 * Platform: Steam Deck / SteamOS
 * License: GPL-3.0-or-later, respecting the licences of the components used
 
-This README describes the architecture and capabilities of GFG Extreme 4.1.0.
+This README describes the architecture and capabilities of GFG Extreme 4.1.0 Pro.
 
 ---
 
@@ -713,6 +715,6 @@ This README describes the architecture and capabilities of GFG Extreme 4.1.0.
 
 <img src="docs/img/logo.png" alt="GFG Extreme" width="56">
 
-<sub>GFG EXTREME 4.1.0 · POWERED BY GSF KEDAVRA · Made for Steam Deck · GPL-3.0-or-later</sub>
+<sub>GFG EXTREME 4.1.0 PRO · POWERED BY GSF KEDAVRA · Made for Steam Deck · GPL-3.0-or-later</sub>
 
 </div>
