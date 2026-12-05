@@ -75,3 +75,5 @@ jobs:
           name: GFG-Extreme-4.1.1-resolution.1-Decky
           path: out/
           if-no-files-found: error
+
+# Revalidate the authorized alternate-launch path at the new branch head.
