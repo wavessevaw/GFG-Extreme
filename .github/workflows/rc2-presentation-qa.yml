@@ -1,0 +1,18 @@
+name: RC.2 presentation and power stress
+on:
+  push:
+    branches: [test/4.1.0-rc.2-presentation-qa]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  display-power:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 -m sandbox.presentation_qa
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: RC2-presentation-governor-evidence
+          path: evidence
