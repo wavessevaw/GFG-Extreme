@@ -136,18 +136,16 @@ const coreIcons = {
 function selectedCore(s) {
   const profile = s.settings.profiles[s.profiles.active] || s.settings.profiles.default;
   const core = {...s.settings.engine, ...profile.core};
-  return {super_resolution: !!core.super_resolution, sr_light: !!core.sr_light, focus: core.super_resolution ? core.sr_focus !== false : !!profile.filters?.focus,
+  return {super_resolution: !!core.super_resolution, focus: core.super_resolution ? core.sr_focus !== false : !!profile.filters?.focus,
     blade: !!core.blade};
 }
 function coreStatus(s, feature, selected) {
   if (!selected) return "OFF";
-  const srModel = feature === "sr_light" || feature === "super_resolution";
-  const light = feature === "sr_light";
+  const srModel = feature === "super_resolution";
   const live = s.live || {}, engine = live.engine || {};
   if (!engine.fresh || live.controller) return "ON · WAIT";
   if (feature === "blade" && !engine.blade_capable ||
-      srModel && !engine.sr_capable || light && !engine.sr_dual_capable) return "ON · SETUP";
-  if (srModel && engine.sr_dual_capable && engine.sr_light !== light) return "ON · WAIT";
+      srModel && (!engine.sr_capable || !engine.sr_single_capable)) return "ON · SETUP";
   if (!live.game || engine.steam_ui) return "ON · WAIT";
   if (feature === "focus" && engine.post_error) return "ON · ERROR";
   if (["pq", "scrgb", "hdr10"].includes(engine.transfer)) return "ON · HDR";
@@ -156,7 +154,7 @@ function coreStatus(s, feature, selected) {
   if (srModel && engine.sr_path_reason === "unsupported_layer") return "ON · FALLBACK";
   if (srModel && engine.sr_path_reason === "allocation_failed") return "ON · ERROR";
   if (srModel && engine.sr_path_reason === "waiting_surface") return "ON · SOURCE";
-  const processing = srModel ? engine.sr_active && engine.sr_model_active === (light ? "light" : "ultra") :
+  const processing = srModel ? engine.sr_active && engine.sr_model_active === "sep6" :
     feature === "focus" ? engine.focus_active : engine.blade_enabled && engine.blade_active;
   return processing ? "ON · LIVE" : "ON · WAIT";
 }
@@ -164,14 +162,13 @@ function KedavraCore({s, set}) {
   const selected = selectedCore(s);
   const F = window.DFL?.Focusable;
   function button(key, title, caption) {
-    const sr = key === "super_resolution" || key === "sr_light";
-    const on = sr ? selected.super_resolution && selected.sr_light === (key === "sr_light") : selected[key];
+    const sr = key === "super_resolution";
+    const on = selected[key];
     const status = coreStatus(s, key, on);
     const change = () => set(async () => {
-      await rpc.core(s.profiles.active, key === "super_resolution" ? "sr_ultra" : key, !on);
+      await rpc.core(s.profiles.active, key, !on);
       if (sr) {
         // Explicit OFF -> ON may prepare the current game's Steam property.
-        // Light <-> Ultra must never change Steam Properties or relaunch.
         const activate = !selected.super_resolution && !on && s.live?.game ? s.live.app : 0;
         await restoreSteamResolution?.(activate);
       }
@@ -183,8 +180,8 @@ function KedavraCore({s, set}) {
       h("span", {className:"core-copy"}, h("b", null, title), h("small", null, caption)),
       h("span", {className:"core-state" + (status.endsWith("ERROR") ? " failed" : "")}, status));
   }
-  return h(Card, {title:"KEDAVRA CORE", cls:"core"}, h("div", {className:"note sr-heading"}, "Super Resolution · 640 → 800p"), h("div", {className:"core-grid"},
-    button("sr_light","LIGHT","PERFORMANCE"), button("super_resolution","ULTRA","DETAIL"), button("focus","FOCUS","CLARITY"), button("blade","BLADE","TEXTURE")));
+  return h(Card, {title:"KEDAVRA CORE", cls:"core"}, h("div", {className:"core-grid"},
+    button("super_resolution","Super Resolution","640 → 800p"), button("focus","FOCUS","CLARITY"), button("blade","BLADE","TEXTURE")));
 }
 // ---------------------------------------------------------------- tabs
 function Dash({ s, set }) {
@@ -307,7 +304,7 @@ function Engine({ s, set }) {
     h(Card, { title: "KEDAVRA" }, h(Row, { k: "State", v: stateText, first: true }),
       h(Row, { k: "Base cap", v: eng.cap_fps ? `${eng.cap_fps} FPS${eng.auto ? ` (Auto, floor ${eng.auto_floor || "—"})` : ""}` : "—" }),
       h(Row, { k: "GPU per frame", v: num(eng.gpu_us_avg) === null ? "—" : (eng.gpu_us_avg / 1000).toFixed(1) + " ms" }),
-      typeof eng.sr_model_active === "string" ? h(Row, { k: "SR processing", v: eng.sr_active ? eng.sr_model_active.toUpperCase() + (eng.sr_gpu_over_budget ? " · high load" : "") : (eng.sr_path_reason || "off").replaceAll("_"," ") }) : null,
+      typeof eng.sr_model_active === "string" ? h(Row, { k: "SR processing", v: eng.sr_active ? "Active" + (eng.sr_gpu_over_budget ? " · high load" : "") : (eng.sr_path_reason || "off").replaceAll("_"," ") }) : null,
       eng.sr_active && num(eng.gpu_sr_us_last) !== null && eng.gpu_sr_us_last >= 0 ? h(Row, { k: "SR GPU", v: (eng.gpu_sr_us_last/1000).toFixed(2)+" ms" }) : null,
       eng.focus_active && num(eng.gpu_focus_chain_us_last) !== null && eng.gpu_focus_chain_us_last >= 0 ? h(Row, { k: "Focus chain GPU", v: (eng.gpu_focus_chain_us_last/1000).toFixed(2)+" ms" }) : null,
       eng.blade_active && num(eng.gpu_blade_us_last) !== null && eng.gpu_blade_us_last >= 0 ? h(Row, { k: "Blade GPU", v: (eng.gpu_blade_us_last/1000).toFixed(2)+" ms" }) : null,
@@ -761,7 +758,7 @@ function installSteamResolution() {
     try {
       const current = await deadline(rpc.state(), 1500);
       if (current?.live?.game && current.live.app === activeApp &&
-          current.live.engine?.fresh && current.live.engine?.sr_dual_capable &&
+          current.live.engine?.fresh && current.live.engine?.sr_single_capable &&
           typeof current.live.engine.sr_model_active === "string" &&
           srFor(activeApp,current.settings) === true && srFor(activeApp) === true)
         await prepare(activeApp);
