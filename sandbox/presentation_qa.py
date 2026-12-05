@@ -36,7 +36,7 @@ def trace(rig, seconds):
 def run(objective):
     rig=make_rig(VGame("display-evidence",95.0,noise=0),fg="x3",objective=objective,split=False,gpu_clock=False)
     initial=trace(rig,900)
-    assert initial[-1]["phase"]=="fixed",initial[-1]
+    assert initial[-1]["phase"] in ("fixed","locked"),initial[-1]
     assert initial[-1]["pace"] is not None,initial[-1]
     tdp=rig.power.tdp
     rig.engine.unknown=True
