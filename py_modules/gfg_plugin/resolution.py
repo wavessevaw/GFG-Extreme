@@ -69,7 +69,11 @@ class ResolutionController:
             return
         actual = (st.get("sr_width"), st.get("sr_height"))
         if st.get("sr_selected") and actual == (1024, 640):
-            self.message = "640p confirmed; Native SR active"
+            if "sr_model_active" in st:
+                mode = st.get("sr_model_active")
+                self.message = f"640p confirmed; {mode.title()} active" if mode in ("light", "ultra") and st.get("sr_active") else "640p confirmed; waiting for selected model"
+            else:
+                self.message = "640p confirmed; Native SR active"
         elif st.get("sr_selected"):
             self.message = "Reconstructing existing surface; Steam 640p not confirmed"
         else:
