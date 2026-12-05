@@ -3,7 +3,7 @@ import { css } from "./theme.js";
 import { LOGO } from "./logo.js";
 const R=window.SP_REACT,{useState,useEffect,useRef}=R;
 const h=(t,p,...c)=>R.createElement(t,p,...c);
-const rpc=Object.fromEntries(["get_state","set_mode","set_hud","engine_install","reboot"].map(n=>[n,callable(n)]));
+const rpc=Object.fromEntries(["get_state","set_mode","engine_install","reboot"].map(n=>[n,callable(n)]));
 const n=(x,d=0)=>typeof x==="number"&&Number.isFinite(x)?x.toFixed(d):"—";
 const color="#52d64a";
 function Key({children,onClick,active=false,disabled=false}) {
@@ -28,7 +28,7 @@ function Content(){
   catch(e){setError(String(e?.message||e));await read()}
   finally{lock.current=false;setBusy(false)}
  }
- const live=s?.live||{},g=live.governor||{},e=live.engine||{},l=live.live||{},hud=s?.hud===true;
+ const live=s?.live||{},g=live.governor||{},e=live.engine||{},l=live.live||{},sensor=live.sensors||{},power=live.power||{};
  const gate=s?.gate||{},ready=gate.state==="ready",mode=s?.mode;
  const logo=h("span",{className:"lite-logo",style:{maskImage:"url("+LOGO+")",WebkitMaskImage:"url("+LOGO+")"}});
  const running=mode!=="off"&&live.game&&e.state==="active"&&live.policy?.state==="confirmed"&&live.mode===mode;
@@ -41,9 +41,8 @@ function Content(){
      h(Key,{disabled:busy,onClick:()=>act(gate.state==="reboot"?"reboot":"engine_install")},gate.state==="reboot"?"Reboot":"Install engine")):
    h("section",{className:"lite-card"},
      h("div",{className:"lite-status"},status),
-     h("div",{className:"lite-rings"},h(Ring,{value:l.fps,max:live.refresh||90,label:"FPS"}),h(Ring,{value:g.tdp_w??g.observed_tdp_w,max:g.ceiling_w||15,label:"TDP",unit:"W"})),
+     h("div",{className:"lite-rings"},h(Ring,{value:l.fps,max:live.refresh||90,label:"FPS"}),h(Ring,{value:l.real,max:live.refresh||90,label:"NATIVE"}),h(Ring,{value:typeof l.pace==="number"?100*l.pace:null,max:100,label:"PACE",unit:"%"}),h(Ring,{value:g.tdp_w??g.observed_tdp_w,max:g.ceiling_w||15,label:"TDP",unit:"W"}),h(Ring,{value:sensor.temp_c,max:100,label:"TEMP",unit:"°C"}),h(Ring,{value:power.percent,max:100,label:"BATTERY",unit:"%"})),
      h("div",{className:"lite-modes"},MODES.map(([k,label])=>h(Key,{key:k,active:mode===k,disabled:busy,onClick:()=>act("set_mode",mode===k?"off":k)},label))),
-     h(Key,{active:hud,disabled:busy,onClick:()=>act("set_hud",!hud)},hud?"HUD ON":"HUD OFF"),
      h("p",{className:"lite-hint"},running&&e.cap_fps?("×"+n((live.refresh||90)/e.cap_fps,2)+" · "+e.cap_fps+" FPS source"):"Tap active mode to turn off")),
   busy?h("p",{className:"lite-wait"},"Applying…"):null);
 }

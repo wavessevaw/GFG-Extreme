@@ -13,9 +13,7 @@ def normalize(raw):
         p = p if isinstance(p, dict) else {}
         power = raw.get("power")
         mode = "off" if p.get("fg") == "off" or (isinstance(power, dict) and power.get("enabled") is False) else p.get("objective", "autopilot")
-    legacy_hud = raw.get("hud")
-    hud = legacy_hud if isinstance(legacy_hud, bool) else bool(legacy_hud.get("enabled", True)) if isinstance(legacy_hud, dict) else True
-    return {"mode": mode if mode in MODES or mode == "off" else "autopilot", "hud": hud}
+    return {"mode": mode if mode in MODES or mode == "off" else "autopilot"}
 
 class Settings:
     def __init__(self, path, owner=None):
@@ -29,16 +27,8 @@ class Settings:
     def set_mode(self, mode):
         if mode not in MODES and mode != "off":
             raise ValueError("Invalid generation mode")
-        candidate = {**self.data, "mode": mode}
+        candidate = {"mode": mode}
         write_json_atomic(self.path, candidate, self.owner)
         self.data = candidate
         self.rev += 1
         return mode
-
-    def set_hud(self, enabled):
-        if not isinstance(enabled, bool):
-            raise ValueError("Invalid HUD state")
-        candidate = {**self.data, "hud": enabled}
-        write_json_atomic(self.path, candidate, self.owner)
-        self.data = candidate
-        return enabled

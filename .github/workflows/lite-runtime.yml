@@ -1,12 +1,12 @@
 name: Lite generation-only native runtime
 on:
   push:
-    branches: [release/4.1.0-lite]
+    branches: [test/4.1.0-lite-dash]
     paths: ['.github/workflows/lite-runtime.yml']
 permissions:
   contents: read
 env:
-  ENGINE_SHA: 3a31fbb95fd6087dad0424ce3b862bbb0dd30072
+  ENGINE_SHA: d39036a3ac9e132478011d470ae8f4bb2687ecc4
 jobs:
   runtime:
     runs-on: ubuntu-24.04
