@@ -295,6 +295,10 @@ class Service:
         # A camera-turn boost (3.1.1) and the 2 s after it are not the point's readings: the pilot
         # and the Governor keep what they had.
         boosting = bool(game and not response60 and self.boost is not None and self.boost.busy(now) and self.last_req is not None)
+        # A camera turn suspends normal analysis, but not a pending power rollback.
+        # Abort a periodic search before consuming boost-contaminated telemetry.
+        if boosting and gov.search_probe:
+            gov._finish_search(now, False)
         req = self.last_req if boosting else self.pilot.tick({
             "fg": effective_fg, "base_fps": profile["base_fps"], "objective": objective,
             "refresh": refresh, "game": game, "app": self.app, "engine": st,
