@@ -7,6 +7,7 @@ tiny file reads.
 """
 from __future__ import annotations
 
+import math
 import time
 from collections import deque
 from pathlib import Path
@@ -25,7 +26,8 @@ def _num(path: Path) -> Optional[float]:
     if text is None:
         return None
     try:
-        return float(text.split()[0])
+        value = float(text.split()[0])
+        return value if math.isfinite(value) else None
     except (ValueError, IndexError):
         return None
 
@@ -57,7 +59,7 @@ class HostSensors:
     # ------------------------------------------------------------------ public
     def sample(self, force: bool = False) -> Dict[str, Any]:
         now = self.clock()
-        if not force and now - self._last_at < self.MIN_INTERVAL and self._last:
+        if not force and 0 <= now - self._last_at < self.MIN_INTERVAL and self._last:
             return self._last
         self._last_at = now
         temp = self._temperature()
@@ -159,6 +161,8 @@ class HostSensors:
                 values = [int(v) for v in parts[1:9]]
             except ValueError:
                 continue
+            if len(values) < 4 or any(v < 0 for v in values):
+                continue
             idle = values[3] + (values[4] if len(values) > 4 else 0)
             busy_total = sum(values)
             if parts[0] == "cpu":
@@ -174,7 +178,8 @@ class HostSensors:
 
         def pct(now_pair: Tuple[int, int], old_pair: Tuple[int, int]) -> Optional[float]:
             dt = now_pair[1] - old_pair[1]
-            return round(100.0 * (now_pair[0] - old_pair[0]) / dt, 1) if dt > 0 else None
+            busy = now_pair[0] - old_pair[0]
+            return round(100.0 * busy / dt, 1) if dt > 0 and 0 <= busy <= dt else None
 
         out["cpu_total_pct"] = pct(total, (previous[0], previous[1]))
         tops = [p for name, pair in cores.items() if name in previous[2] for p in [pct(pair, previous[2][name])] if p is not None]

@@ -63,6 +63,23 @@ class LifecycleTest(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(events.count('stop'), 1)
                 self.assertTrue(all(t.done() for t in p.tasks))
 
+    async def test_installer_and_health_cannot_overlap(self):
+        p = Plugin()
+        entered, release = threading.Event(), threading.Event()
+        order = []
+        def install():
+            entered.set()
+            if not release.wait(5): raise RuntimeError("timeout")
+            order.append("install")
+        first = asyncio.create_task(p._installer_worker(install))
+        self.assertTrue(await asyncio.to_thread(entered.wait, 5))
+        second = asyncio.create_task(p._installer_worker(lambda: order.append("health")))
+        await asyncio.sleep(.01)
+        self.assertFalse(second.done())
+        release.set()
+        await asyncio.gather(first, second)
+        self.assertEqual(order, ["install", "health"])
+
     async def test_cancelled_unload_caller_does_not_cancel_shutdown(self):
         p = Plugin(); p.telemetry = Mock(); p.lock = asyncio.Lock(); p.stopping = False; p.tasks = []; p.log = Mock()
         entered, release = threading.Event(), threading.Event()

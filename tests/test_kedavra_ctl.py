@@ -58,6 +58,16 @@ class ControlTest(unittest.TestCase):
         self.assertEqual(s["engine"], "running")
         self.assertEqual(s["multiplier"], 3)
 
+    def test_invalid_or_future_status_cannot_be_fresh(self):
+        p = self.ctl.runtime / "kedavra-status.json"
+        for value in ([], 5, "invalid", None):
+            p.write_text(json.dumps(value))
+            os.utime(p, (self.now, self.now))
+            self.assertFalse(self.ctl.status()["fresh"])
+        p.write_text(json.dumps({"state": "active"}))
+        os.utime(p, (self.now+100, self.now+100))
+        self.assertFalse(self.ctl.status()["fresh"])
+
     def test_gamescopectl_does_not_inherit_decky_libraries(self):
         os.environ["LD_LIBRARY_PATH"] = "/tmp/_MEI1234"
         try:
@@ -85,7 +95,9 @@ class ControlTest(unittest.TestCase):
             self.ctl.set_base_fps(10)
 
     def test_base_fps_refused_by_old_engine(self):
-        (self.ctl.runtime / "kedavra-status.json").write_text(json.dumps({"engine": "kedavra-gamescope", "auto": False}))
+        path = self.ctl.runtime / "kedavra-status.json"
+        path.write_text(json.dumps({"engine": "kedavra-gamescope", "auto": False}))
+        os.utime(path, (self.now, self.now))
         with self.assertRaises(RuntimeError):
             self.ctl.set_base_fps(30)
 

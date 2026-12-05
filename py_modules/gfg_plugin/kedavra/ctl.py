@@ -72,15 +72,22 @@ class Control:
         path = self.runtime / "kedavra-status.json"
         out = {"engine": "absent", "fresh": False, "capture": self._capture_info()}
         try:
-            raw = path.read_text()
+            # Engine replaces its JSON atomically. Read contents and metadata
+            # from the same inode so a stale record cannot inherit a fresh mtime.
+            with path.open("r", encoding="utf-8") as handle:
+                raw = handle.read(1024 * 1024 + 1)
+                age = self.clock() - os.fstat(handle.fileno()).st_mtime
+            if len(raw) > 1024 * 1024:
+                raise ValueError("oversized engine status")
             st = json.loads(raw)
-            age = self.clock() - path.stat().st_mtime
-        except (OSError, ValueError):
+            if not isinstance(st, dict):
+                raise ValueError("invalid engine status object")
+        except (OSError, ValueError, UnicodeError):
             out["message"] = "Gamescope KEDAVRA is not running: no engine status (stock Gamescope, or the engine is not installed)."
             return out
         out.update(st)
         out["age_s"] = round(age, 1)
-        out["fresh"] = age <= STATUS_STALE_S
+        out["fresh"] = -1.0 <= age <= STATUS_STALE_S
         out["engine"] = "running" if out["fresh"] else "stale"
         if not out["fresh"]:
             out["message"] = "Engine status is stale: Gamescope KEDAVRA does not respond."

@@ -37,3 +37,9 @@ Pending review, not claimed fixed:
 - Rejected GPU trials restore the exact previous manual limit or original automatic mode, including steps based on observed frequency rather than a fixed 100 MHz delta.
 - Pending restoration prevents new clock experiments; stale draw/FPS history is cleared when eligibility is lost. Malformed SplitMemory pair data cannot interrupt the service.
 - Frequency thresholds and step policy unchanged. Added two fake-session-bus regressions; hardware verification remains required.
+
+## RC.2 lifecycle and sensor review
+- Installer, uninstaller, diagnostic read and periodic boot confirmation now share a separate async lock; service tick lock is not extended to periodic health work. Cancellation drains active workers as before.
+- Status read uses fstat of the opened descriptor; non-object, oversized or far-future files cannot masquerade as fresh engine data.
+- Nonfinite numeric sensors, truncated CPU rows and impossible CPU utilization deltas are rejected. No change to power thresholds or sensor polling periods.
+- New tests cover installer serialization, invalid/future status and malformed sensor data. Hardware validation and combined release package still pending.

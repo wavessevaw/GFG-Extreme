@@ -30,3 +30,17 @@ class HostSensorsTest(unittest.TestCase):
             self.assertEqual(s.sample()["temp_c"], 70.0)
             t[0] = 3.0 + HostSensors.DISCOVER_S
             self.assertIsNone(s.sample()["temp_c"])  # rediscovered: no amdgpu or k10temp hwmon left
+
+    def test_nonfinite_and_truncated_sensor_values(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            h = root / "hwmon/hwmon0"
+            h.mkdir(parents=True)
+            (h/"name").write_text("amdgpu")
+            (h/"temp1_input").write_text("nan")
+            (root/"stat").write_text("cpu 1 2\ncpu0 1 2\n")
+            s = HostSensors(hwmon_root=root/"hwmon", drm_root=root/"drm",
+                            power_supply_root=root/"ps", proc_stat=root/"stat")
+            v = s.sample()
+            self.assertIsNone(v["temp_c"])
+            self.assertIsNone(v["cpu_total_pct"])

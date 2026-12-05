@@ -86,6 +86,7 @@ class Plugin:
             from .resource_optimizer import Optimizer
             self.service.optimizer = Optimizer(self.owner[0])
         self.lock = asyncio.Lock()
+        self._installer_lock = asyncio.Lock()
         self._gate_at, self._gate_cache = -1e9, {}
         self._host_at, self._host_cache = -1e9, {}
         self.state: Dict[str, Any] = {}
@@ -142,12 +143,20 @@ class Plugin:
                 decky.logger.warning(f"tick: {error}")
             await asyncio.sleep(max(0.2, 1.0 - (time.monotonic() - started)))
 
+    async def _installer_worker(self, fn, *args, **kwargs):
+        # Installation and boot confirmation mutate the same mount/rollback
+        # records. Serialize them separately from the realtime control tick.
+        if not hasattr(self, "_installer_lock"):
+            self._installer_lock = asyncio.Lock()
+        async with self._installer_lock:
+            return await self._worker(fn, *args, **kwargs)
+
     async def _health(self) -> None:
         # A boot that mounted KEDAVRA is confirmed only once its Gamescope writes status; an
         # unconfirmed boot is rolled back on the next boot.
         while not self.stopping:
             try:
-                await self._worker(self.inst.mark_healthy)
+                await self._installer_worker(self.inst.mark_healthy)
             except Exception as error:
                 decky.logger.warning(f"health: {error}")
             await asyncio.sleep(5)
@@ -292,7 +301,7 @@ class Plugin:
             if self.stopping:
                 return {"ok": False, "error": "Plugin is stopping"}
             try:
-                result = await self._worker(self.inst.install)
+                result = await self._installer_worker(self.inst.install)
             except Exception as err:
                 decky.logger.exception("KEDAVRA engine installation failed")
                 result = {"ok": False, "error": f"{type(err).__name__}: {err}"}
@@ -315,7 +324,7 @@ class Plugin:
             if self.stopping:
                 return {"ok": False, "error": "Plugin is stopping"}
             try:
-                result = await self._worker(self.inst.uninstall)
+                result = await self._installer_worker(self.inst.uninstall)
             finally:
                 self._gate_cache = {}
                 self._host_cache = {}
@@ -327,9 +336,12 @@ class Plugin:
         return await self._worker(self.inst.reboot)
 
     async def diagnose(self) -> Dict[str, Any]:
-        d = await self._worker(self.inst.diagnose)
-        d["bundled"] = self.inst.bundled_version()
-        d["installed"] = self.inst.installed_version()
+        def inspect():
+            d = self.inst.diagnose()
+            d["bundled"] = self.inst.bundled_version()
+            d["installed"] = self.inst.installed_version()
+            return d
+        d = await self._installer_worker(inspect)
         d["legacy"] = await self._worker(self.legacy.pending)
         return d
 
