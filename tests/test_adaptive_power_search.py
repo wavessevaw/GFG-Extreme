@@ -15,6 +15,7 @@ class AdaptivePowerSearchTest(unittest.TestCase):
         self.g.search_probe = True
         self.g.ceiling = 15.0
         self.g._write = Mock(return_value=True)
+        self.good = {"ok": True, "real": 30, "p5": 30, "pace": 1.0, "search_coverage": True}
 
     def test_isolated_pace_dip_does_not_restore(self):
         self.assertFalse(self.g._search_guard(self.clock(), {"real": 30, "pace": .90}))
@@ -60,11 +61,11 @@ class AdaptivePowerSearchTest(unittest.TestCase):
         self.g.probe_from = None
         self.g.stable = True
         self.g._limits = Mock(return_value={"low": 4.0})
-        self.g._maybe_search(self.clock(), 9.0)
+        self.g._maybe_search(self.clock(), 9.0, self.good)
         self.g._write.assert_not_called()
         self.clock.t += 8
         self.g._write.side_effect = lambda watts, why: setattr(self.g, "tdp", watts) or True
-        self.g._maybe_search(self.clock(), 9.0)
+        self.g._maybe_search(self.clock(), 9.0, self.good)
         self.g._write.assert_called_once_with(8.0, "adaptive-search")
         self.assertTrue(self.g.search_probe)
         self.assertEqual(self.g.probe_from, 9.0)
@@ -83,7 +84,7 @@ class AdaptivePowerSearchTest(unittest.TestCase):
         self.g.search_at[30] = self.clock()-1
         for mode in ("balanced", "quality"):
             self.g.objective = mode
-            self.g._maybe_search(self.clock(), 5.0)
+            self.g._maybe_search(self.clock(), 5.0, self.good)
         self.g._write.assert_not_called()
 
     def test_thermal_cancel_never_restores_power(self):
@@ -191,6 +192,20 @@ class AdaptivePowerSearchTest(unittest.TestCase):
         self.g.stable = True
         self.g._limits = Mock(return_value={"low": 4.0})
         self.g.search_at[30] = self.clock()
-        self.g._maybe_search(self.clock(), 9.0)
+        self.g._maybe_search(self.clock(), 9.0, self.good)
         self.assertFalse(self.g.search_probe)
         self.assertEqual(self.g.search_at[30], self.clock()+8)
+
+    def test_sparse_telemetry_never_authorizes_new_probe(self):
+        self.g.search_probe = False
+        self.g.probe_from = None
+        self.g.stable = True
+        self.g._limits = Mock(return_value={"low": 4.0})
+        self.g.search_at[30] = self.clock()
+        self.g._maybe_search(self.clock(), 9.0, {**self.good, "search_coverage": False})
+        self.g._write.assert_not_called()
+
+    def test_sparse_telemetry_does_not_accept_lower_point(self):
+        self.g._decide(self.clock(), {**self.good, "search_coverage": False}, 60)
+        self.g._write.assert_called_once_with(10.0, "search-rollback", force=True)
+        self.assertFalse(self.g.search_probe)
