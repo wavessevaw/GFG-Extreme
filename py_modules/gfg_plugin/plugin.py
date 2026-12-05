@@ -237,7 +237,7 @@ class Plugin:
     async def _write_blade(self, enabled: bool) -> None:
         status = await self._worker(self.ctl.status)
         if not (status.get("fresh") and status.get("blade_capable")):
-            raise RuntimeError("Kedavra Blade requires the test Gamescope runtime. Install it in Setup and reboot.")
+            raise RuntimeError("Kedavra Blade requires a compatible Gamescope runtime. Install it in Setup and reboot.")
         await self._worker(self.ctl.set_var, "kfg_blade", int(enabled))
 
     async def set_core(self, key: str, technology: str, enabled: bool) -> Dict[str, Any]:
@@ -248,6 +248,15 @@ class Plugin:
             if current != key:
                 raise ValueError("Game profile changed. Open Dash and try again.")
             await self._worker(self.settings.set_core, key, technology, enabled)
+            if technology == "blade":
+                # Dispatch the selected value immediately under the same lock
+                # as the service tick. Keep the saved preference on failure;
+                # the regular service reconciliation retries it.
+                try:
+                    await self._write_blade(enabled)
+                except (RuntimeError, OSError, subprocess.SubprocessError) as err:
+                    self.log.record("blade", "command", ok=False, error=str(err))
+                    raise RuntimeError(f"Blade preference saved; command not acknowledged: {err}") from err
             # Settings are committed first. Disarm a launch that was prepared
             # before OFF, even when the next service tick has not run yet.
             resolution = self.service.resolution
