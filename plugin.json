@@ -1,5 +1,5 @@
 {
-  "name": "GFG Extreme Pro",
+  "name": "GFG Extreme Lite",
   "author": "Eugenio Segala",
   "flags": [
     "root"
@@ -15,6 +15,6 @@
       "steam-deck",
       "gfg-extreme"
     ],
-    "description": "GFG Extreme Pro 4.1.0: native frame generation, TDP Governor, Autopilot, Super Resolution, Focus and Blade for Steam Deck."
+    "description": "GFG Extreme Lite 4.1.0: compositor-native frame generation and TDP Governor."
   }
 }
