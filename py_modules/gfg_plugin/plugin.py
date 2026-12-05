@@ -248,7 +248,17 @@ class Plugin:
             if current != key:
                 raise ValueError("Game profile changed. Open Dash and try again.")
             await self._worker(self.settings.set_core, key, technology, enabled)
-        return {"requested": enabled}
+            # Settings are committed first. Disarm a launch that was prepared
+            # before OFF, even when the next service tick has not run yet.
+            resolution = self.service.resolution
+            if resolution.app and not resolution.enabled(resolution.app):
+                try:
+                    await self._worker(resolution.stop)
+                except (RuntimeError, OSError):
+                    # The service retries disarming; never undo the saved OFF.
+                    pass
+            settings = self.settings.data
+        return {"requested": enabled, "settings": settings}
 
     async def get_catalog(self) -> Dict[str, Any]:
         return filters.catalog()
