@@ -35,8 +35,8 @@ const definePlugin = (fn) => {
 var css = `
 .gfg-lite{--green:#52d64a;--bg:#0b100c;--panel:#161e17;--text:#eef5ed;--muted:#a3b2a1;font-family:"Motiva Sans",system-ui,sans-serif;background:var(--bg);color:var(--text);padding:10px;font-size:12px;min-height:100%}.gfg-lite *{box-sizing:border-box}
 .gfg-lite header{display:flex;align-items:center;gap:6px;font-size:12px;letter-spacing:1px;margin:6px 0 15px}.gfg-lite header b{color:var(--green)}.gfg-lite header small{margin-left:auto;color:var(--muted);letter-spacing:0}.lite-logo{display:inline-block;width:25px;height:25px;background:var(--green);mask-size:contain;mask-repeat:no-repeat;mask-position:center;-webkit-mask-size:contain;-webkit-mask-repeat:no-repeat;-webkit-mask-position:center}
-.gfg-lite nav,.lite-row,.lite-modes{display:flex;gap:6px;align-items:center}.gfg-lite nav{margin-bottom:10px}.lite-card{background:var(--panel);border:1px solid #29382c;border-radius:12px;padding:12px;margin:0 0 10px}.lite-card h3{margin:0 0 10px;font-size:10px;letter-spacing:1.6px;color:var(--muted)}.lite-card p{color:var(--muted);line-height:1.4;margin:8px 0 0}
-.lite-key{display:flex;justify-content:center;align-items:center;text-align:center;padding:9px 10px;min-height:34px;background:#232c23;color:var(--text);border:1px solid #38493a;border-radius:8px;font:inherit;cursor:pointer;flex:1}.lite-key.active{border-color:var(--green);background:#243d22;color:var(--green);font-weight:700}.lite-key:focus-visible{outline:2px solid var(--green)}.lite-key[disabled]{opacity:.5}.lite-card>.lite-key{margin-bottom:5px}.lite-modes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));margin-top:7px}.lite-status{font-weight:700;margin-bottom:10px}
+.lite-card{background:var(--panel);border:1px solid #29382c;border-radius:12px;padding:12px;margin:0 0 10px}.lite-card p{color:var(--muted);line-height:1.4;margin:8px 0 0}
+.lite-key{display:flex;justify-content:center;align-items:center;text-align:center;padding:9px 10px;min-height:34px;background:#232c23;color:var(--text);border:1px solid #38493a;border-radius:8px;font:inherit;cursor:pointer;flex:1}.lite-key.active{border-color:var(--green);background:#243d22;color:var(--green);font-weight:700}.lite-key:focus-visible{outline:2px solid var(--green)}.lite-key[disabled]{opacity:.5}.lite-modes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin-top:16px}.lite-status{font-weight:700;margin-bottom:10px}
 .lite-rings{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px 4px}.lite-ring{position:relative;text-align:center}.lite-ring svg{width:64px;height:64px;display:block;margin:auto}.lite-ring-value{position:absolute;top:15px;left:0;right:0;font-size:17px;font-weight:800;font-variant-numeric:tabular-nums}.lite-ring-value small{display:block;color:var(--muted);font-size:9px}.lite-ring-label{font-size:9px;letter-spacing:.6px;color:var(--muted);margin-top:3px}.lite-error{color:#ffb5a0;background:#41251e;padding:10px;border-radius:8px;margin-bottom:8px}.lite-wait{color:var(--green);text-align:center}
 `;
 
@@ -47,18 +47,15 @@ var LOGO = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAIAAAACACAYAAADDPmHLAA
 var R = window.SP_REACT;
 var { useState, useEffect, useRef } = R;
 var h = (t, p, ...c) => R.createElement(t, p, ...c);
-var rpc = Object.fromEntries(["get_state", "set_profile", "drop_game_profile", "set_section", "engine_install", "engine_uninstall", "reboot", "diagnose", "take_over"].map((n2) => [n2, callable(n2)]));
+var rpc = Object.fromEntries(["get_state", "set_mode", "engine_install", "reboot"].map((n2) => [n2, callable(n2)]));
 var n = (x, d = 0) => typeof x === "number" && Number.isFinite(x) ? x.toFixed(d) : "\u2014";
 var color = "#52d64a";
 function Key({ children, onClick, active = false, disabled = false }) {
   const F = window.DFL?.Focusable || "button";
   return h(F, { className: "lite-key" + (active ? " active" : ""), onActivate: disabled ? void 0 : onClick, onClick: disabled ? void 0 : onClick, disabled, "aria-pressed": active }, children);
 }
-function Card({ title, children }) {
-  return h("section", { className: "lite-card" }, h("h3", null, title), children);
-}
 function Ring({ value, max, label, unit = "" }) {
-  const v = typeof value === "number" ? Math.max(0, Math.min(1, value / max)) : 0;
+  const v = typeof value === "number" && Number.isFinite(value) ? Math.max(0, Math.min(1, value / max)) : 0;
   return h(
     "div",
     { className: "lite-ring" },
@@ -67,8 +64,9 @@ function Ring({ value, max, label, unit = "" }) {
     h("div", { className: "lite-ring-label" }, label)
   );
 }
+var MODES = [["quality", "Quality"], ["balanced", "Balance"], ["battery", "Battery"], ["autopilot", "Autopilot"]];
 function Content() {
-  const [s, setS] = useState(null), [tab, setTab] = useState("Dash"), [error, setError] = useState(""), [busy, setBusy] = useState(false), [diag, setDiag] = useState(null);
+  const [s, setS] = useState(null), [error, setError] = useState(""), [busy, setBusy] = useState(false);
   const lock = useRef(false), seq = useRef(0);
   async function read() {
     const id = ++seq.current;
@@ -97,8 +95,7 @@ function Content() {
     setError("");
     try {
       const r = await rpc[name](...args);
-      if (r?.ok === false) throw Error(r.error || r.message || "Operation failed");
-      if (name === "diagnose") setDiag(r);
+      if (r?.ok === false) throw Error(r.error || "Operation failed");
       await read();
     } catch (e2) {
       setError(String(e2?.message || e2));
@@ -108,12 +105,11 @@ function Content() {
       setBusy(false);
     }
   }
-  const live = s?.live || {}, settings = s?.settings || {}, g = live.governor || {}, e = live.engine || {}, l = live.live || {}, p = live.pilot || {}, sensor = live.sensors || {}, power = live.power || {};
-  const key = s?.profiles?.active || "default", profile = settings.profiles?.[key] || settings.profiles?.default || {}, scope = key === "default" ? "default" : "game";
-  const gate = s?.gate || {}, ready = gate.state === "ready", mode = profile.objective || "autopilot";
-  const section = (k, v) => act("set_section", k, v);
+  const live = s?.live || {}, g = live.governor || {}, e = live.engine || {}, l = live.live || {}, sensor = live.sensors || {}, power = live.power || {};
+  const gate = s?.gate || {}, ready = gate.state === "ready", mode = s?.mode;
   const logo = h("span", { className: "lite-logo", style: { maskImage: "url(" + LOGO + ")", WebkitMaskImage: "url(" + LOGO + ")" } });
-  const modeBtn = (k, v) => h(Key, { key: k, active: mode === k, disabled: busy, onClick: () => act("set_profile", scope, { objective: k }) }, v);
+  const running = mode !== "off" && live.game && e.state === "active" && live.policy?.state === "confirmed" && live.mode === mode;
+  const status = mode === "off" ? e.state === "active" || g.owned ? "Stopping\u2026" : "Off" : running ? "Generation active" : live.controller || (!live.game ? "Waiting for a game" : "Measuring / applying");
   return h(
     "div",
     { className: "gfg-lite" },
@@ -121,53 +117,17 @@ function Content() {
     h("header", null, logo, h("strong", null, "GFG EXTREME "), h("b", null, "LITE"), h("small", null, "4.1.0")),
     error ? h("div", { className: "lite-error", role: "alert" }, error) : null,
     !s ? h("p", null, "Loading\u2026") : !ready ? h(
-      Card,
-      { title: "GSF KEDAVRA ENGINE" },
+      "section",
+      { className: "lite-card" },
       h("p", null, gate.state === "reboot" ? "Reboot to start the Lite engine." : gate.error || "Install the generation-only engine. Remove the Pro engine first if switching editions."),
-      h(Key, { disabled: busy, onClick: () => act(gate.state === "reboot" ? "reboot" : "engine_install") }, gate.state === "reboot" ? "Reboot" : "Install / Reinstall")
+      h(Key, { disabled: busy, onClick: () => act(gate.state === "reboot" ? "reboot" : "engine_install") }, gate.state === "reboot" ? "Reboot" : "Install engine")
     ) : h(
-      R.Fragment,
-      null,
-      h("nav", null, ["Dash", "Setup"].map((t) => h(Key, { key: t, active: tab === t, onClick: () => setTab(t) }, t))),
-      tab === "Dash" ? h(
-        R.Fragment,
-        null,
-        h(
-          Card,
-          { title: "LIVE" },
-          h("div", { className: "lite-status" }, live.game ? e.state === "active" ? "Generation active" : p.reason || "Measuring" : "Waiting for a game"),
-          h("div", { className: "lite-rings" }, h(Ring, { value: l.fps, max: live.refresh || 90, label: "FPS" }), h(Ring, { value: l.real, max: live.refresh || 90, label: "NATIVE" }), h(Ring, { value: typeof l.pace === "number" ? 100 * l.pace : null, max: 100, label: "PACE", unit: "%" }), h(Ring, { value: g.tdp_w ?? g.observed_tdp_w, max: g.ceiling_w || 15, label: "TDP", unit: "W" }), h(Ring, { value: sensor.temp_c, max: 100, label: "TEMP", unit: "\xB0C" }), h(Ring, { value: power.percent, max: 100, label: "BATTERY", unit: "%" }))
-        ),
-        h(
-          Card,
-          { title: "FRAME GENERATION" },
-          h("div", { className: "lite-row" }, h(Key, { active: profile.fg !== "off", disabled: busy, onClick: () => act("set_profile", scope, { fg: profile.fg === "off" ? "auto" : "off" }) }, profile.fg === "off" ? "OFF" : "AUTO"), h("span", null, e.state === "active" ? "\xD7" + (live.refresh && e.cap_fps ? n(live.refresh / e.cap_fps, 2) : e.multiplier) : "\u2014")),
-          h("p", null, "Source cap: " + n(e.cap_fps) + " FPS \xB7 " + (live.policy?.state || "waiting"))
-        ),
-        h(
-          Card,
-          { title: "TDP GOVERNOR" },
-          h(Key, { active: !!settings.power?.enabled, disabled: busy, onClick: () => section("power", { enabled: !settings.power?.enabled }) }, settings.power?.enabled ? "Governor ON" : "Governor OFF"),
-          h("div", { className: "lite-modes" }, modeBtn("autopilot", "Autopilot"), modeBtn("battery", "Battery"), modeBtn("balanced", "Balance"), modeBtn("quality", "Quality")),
-          h("p", null, g.message || g.reason || g.phase || "Waiting for a verified operating point")
-        ),
-        h(Card, { title: "PROFILE" }, h("div", { className: "lite-row" }, h(Key, { active: scope === "default", disabled: busy, onClick: () => act("drop_game_profile") }, "All games"), h(Key, { active: scope === "game", disabled: busy || !live.game, onClick: () => act("set_profile", "game", {}) }, "This game")))
-      ) : h(
-        R.Fragment,
-        null,
-        h(
-          Card,
-          { title: "ENGINE" },
-          h("p", null, "GSF Kedavra \xB7 Generation-only"),
-          h(Key, { disabled: busy, onClick: () => act("engine_install") }, "Reinstall"),
-          h(Key, { disabled: busy, onClick: () => act("engine_uninstall") }, "Remove engine"),
-          h(Key, { disabled: busy, onClick: () => act("reboot") }, "Reboot"),
-          h(Key, { disabled: busy, onClick: () => act("diagnose") }, "Diagnostics"),
-          diag ? h("div", null, (diag.checks || []).map((c) => h("p", { key: c.key }, (c.ok ? "OK \xB7 " : "FAIL \xB7 ") + c.text))) : null
-        ),
-        h(Card, { title: "HUD" }, h(Key, { active: !!settings.hud?.enabled, disabled: busy, onClick: () => section("hud", { enabled: !settings.hud?.enabled }) }, settings.hud?.enabled ? "HUD ON" : "HUD OFF"), h("div", { className: "lite-modes" }, ["top-left", "top-right", "bottom-left", "bottom-right"].map((k) => h(Key, { key: k, active: settings.hud?.position === k, disabled: busy, onClick: () => section("hud", { position: k }) }, k.replace("-", " "))))),
-        h(Card, { title: "GENERATION SETTINGS" }, h(Key, { active: !!settings.engine?.above_x3, disabled: busy, onClick: () => section("engine", { above_x3: !settings.engine?.above_x3 }) }, "Allow above \xD73"), live.controller ? h(Key, { disabled: busy, onClick: () => act("take_over") }, "Take over") : null)
-      )
+      "section",
+      { className: "lite-card" },
+      h("div", { className: "lite-status" }, status),
+      h("div", { className: "lite-rings" }, h(Ring, { value: l.fps, max: live.refresh || 90, label: "FPS" }), h(Ring, { value: l.real, max: live.refresh || 90, label: "NATIVE" }), h(Ring, { value: typeof l.pace === "number" ? 100 * l.pace : null, max: 100, label: "PACE", unit: "%" }), h(Ring, { value: g.tdp_w ?? g.observed_tdp_w, max: g.ceiling_w || 15, label: "TDP", unit: "W" }), h(Ring, { value: sensor.temp_c, max: 100, label: "TEMP", unit: "\xB0C" }), h(Ring, { value: power.percent, max: 100, label: "BATTERY", unit: "%" })),
+      h("div", { className: "lite-modes" }, MODES.map(([k, label]) => h(Key, { key: k, active: mode === k, disabled: busy, onClick: () => act("set_mode", mode === k ? "off" : k) }, label))),
+      h("p", { className: "lite-hint" }, running && e.cap_fps ? "\xD7" + n((live.refresh || 90) / e.cap_fps, 2) + " \xB7 " + e.cap_fps + " FPS source" : "Tap active mode to turn off")
     ),
     busy ? h("p", { className: "lite-wait" }, "Applying\u2026") : null
   );
