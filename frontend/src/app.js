@@ -34,11 +34,11 @@ function Content(){
  const running=mode!=="off"&&live.game&&e.state==="active"&&live.policy?.state==="confirmed"&&live.mode===mode;
  const status=mode==="off"?(e.state==="active"||g.owned?"Stopping…":"Off"):running?"Generation active":live.controller||(!live.game?"Waiting for a game":"Measuring / applying");
  return h("div",{className:"gfg-lite"},h("style",null,css),
-  h("header",null,logo,h("strong",null,"GFG EXTREME "),h("b",null,"LITE"),h("small",null,"4.1.0 L3")),
+  h("header",null,logo,h("strong",null,"GFG EXTREME "),h("b",null,"LITE"),h("small",null,"4.1.0 L4")),
   error?h("div",{className:"lite-error",role:"alert"},error):null,
   !s?(error?h(Key,{disabled:busy,onClick:read},"Retry"):h("p",null,"Loading…")):!ready?h("section",{className:"lite-card"},
-     h("p",null,gate.state==="reboot"?"Reboot to start the Lite engine.":gate.error||"Install the generation-only engine. Remove the Pro engine first if switching editions."),
-     h(Key,{disabled:busy,onClick:()=>act(gate.state==="reboot"?"reboot":"engine_install")},gate.state==="reboot"?"Reboot":"Install engine")):
+     h("p",null,gate.state==="reboot"?"Reboot to start the Lite engine.":gate.replace?((gate.error&&!gate.error.includes("Remove the Pro engine from Setup")?gate.error+" · ":"")+"Replace the previous KEDAVRA engine with Lite. Reboot after installation."):gate.error||"Install the generation-only engine."),
+     h(Key,{disabled:busy,onClick:()=>act(gate.state==="reboot"?"reboot":"engine_install")},gate.state==="reboot"?"Reboot":gate.replace?"Replace engine":"Install engine")):
    h("section",{className:"lite-card"},
      h("div",{className:"lite-status"},status),
      h("div",{className:"lite-rings"},h(Ring,{value:l.fps,max:live.refresh||90,label:"FPS"}),h(Ring,{value:g.tdp_w??g.observed_tdp_w,max:g.ceiling_w||15,label:"TDP",unit:"W"})),

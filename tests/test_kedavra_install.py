@@ -177,6 +177,58 @@ class InstallerTest(unittest.TestCase):
         self.inst.install()
         self.assertEqual(self.inst.installed_version(), "candidate")
 
+    def _previous_pro(self):
+        (self.inst.bundle / "VERSION").write_text("kedavra-4.1.0-Pro")
+        self.inst.install()
+        self.inst.previous_limits.parent.mkdir(parents=True, exist_ok=True)
+        self.inst.previous_limits.write_text(kedavra_install.LEGACY_LIMITS)
+        self.inst.previous_limits.chmod(0o640)
+        self.inst.previous_profile.parent.mkdir(parents=True, exist_ok=True)
+        self.inst.previous_profile.write_text("/proc/sys/vm/swappiness\\t60\\n")
+        self.sys.mounted = True
+        (self.inst.bundle / "VERSION").write_text("kedavra-4.1.0-Lite.2")
+
+    def test_replace_mounted_pro_in_one_install(self):
+        self._previous_pro()
+        self.sys.calls.clear()
+        result = self.inst.install()
+        self.assertTrue(result["replaced_previous"])
+        self.assertTrue(result["needs_reboot"])
+        self.assertEqual(self.inst.installed_version(), "kedavra-4.1.0-Lite.2")
+        self.assertFalse(self.inst.previous_limits.exists())
+        self.assertTrue(self.inst.previous_profile.exists())
+        self.assertNotIn("profile.sh", self.inst.unit.read_text())
+        self.assertFalse(any(c[0] in ("umount", "mount") for c in self.sys.calls))
+        self.assertTrue(self.sys.enabled)
+
+    def test_replace_pro_preflight_failure_keeps_previous(self):
+        self._previous_pro()
+        self.sys.version_rc = 1
+        with self.assertRaises(RuntimeError):
+            self.inst.install()
+        self.assertEqual(self.inst.installed_version(), "kedavra-4.1.0-Pro")
+        self.assertEqual(self.inst.previous_limits.read_text(), kedavra_install.LEGACY_LIMITS)
+        self.assertTrue(self.sys.enabled)
+
+    def test_replace_pro_activation_failure_restores_limits_and_runtime(self):
+        self._previous_pro()
+        original_unit = self.inst.unit.read_bytes()
+        self.inst.run = lambda args, **kw: (1, "denied") if args[:2]==["systemctl","enable"] else self.sys(args, **kw)
+        with self.assertRaisesRegex(RuntimeError, "systemctl enable"):
+            self.inst.install()
+        self.assertEqual(self.inst.installed_version(), "kedavra-4.1.0-Pro")
+        self.assertEqual(self.inst.unit.read_bytes(), original_unit)
+        self.assertEqual(self.inst.previous_limits.read_text(), kedavra_install.LEGACY_LIMITS)
+        self.assertEqual(self.inst.previous_limits.stat().st_mode & 0o777, 0o640)
+
+    def test_custom_memlock_not_deleted(self):
+        self._previous_pro()
+        self.inst.previous_limits.write_text("custom configuration")
+        with self.assertRaisesRegex(RuntimeError, "custom contents"):
+            self.inst.install()
+        self.assertEqual(self.inst.previous_limits.read_text(), "custom configuration")
+        self.assertEqual(self.inst.installed_version(), "kedavra-4.1.0-Pro")
+
     def test_uninstall(self):
         self.inst.install()
         self.sys.mounted = True

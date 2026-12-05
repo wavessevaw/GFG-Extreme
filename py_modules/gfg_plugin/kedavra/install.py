@@ -27,6 +27,7 @@ UNIT_NAME = "kedavra-gamescope.service"
 LOADER = "ld-linux-x86-64.so.2"
 SYS_NICE_BIT = 23
 DISPLAY_SCRIPTS = b"/usr/share/gamescope/scripts"
+LEGACY_LIMITS = "# KEDAVRA system profile (GFG Extreme): removed with the engine\n* hard memlock 2147484\n* soft memlock 2147484\n"
 
 BOOT_SH = """#!/bin/sh
 # KEDAVRA boot step (written by the Decky plugin). Bind-mounts the patched Gamescope
@@ -102,8 +103,8 @@ class Installer:
         self.state = self.var / "state"
         self.unit = self.root / "etc/systemd/system" / UNIT_NAME
         self.boot = self.var / "boot.sh"
-        # Lite never changes system-wide tuning. Refuse an edition switch
-        # until Pro has restored its own tuning, instead of inheriting it.
+        # Lite does not tune the OS. Remove the previous managed persistent
+        # configuration on install; the old per-boot settings expire at reboot.
         self.previous_profile = self.root / "run/kedavra/profile-orig"
         self.previous_limits = self.root / "etc/security/limits.d/90-kedavra-memlock.conf"
         self.target = self.root / "usr/bin/gamescope"
@@ -248,11 +249,18 @@ class Installer:
             raise RuntimeError("the plugin zip has no runtime/bin/gamescope")
         if not self.target.exists():
             raise RuntimeError(f"{self.target} not found: is this SteamOS Gaming Mode?")
-        if (self.previous_profile.exists() or self.previous_limits.exists()
-                or (self.installed_version() is not None
-                    and not self.installed_version().startswith("kedavra-4.1.0-Lite")
-                    and self._mounted())):
-            raise RuntimeError("Remove the Pro engine from Setup and reboot before installing Lite")
+        # A previous KEDAVRA edition may still be mounted. Do not unmount it live.
+        # Its per-boot /proc and /sys tuning disappears at reboot. Replace its
+        # persistent boot unit and managed memlock file in the same transaction.
+        installed = self.installed_version()
+        switching = bool(installed and not installed.startswith("kedavra-4.1.0-Lite"))
+        managed_limits = False
+        if self.previous_limits.is_symlink():
+            raise RuntimeError("Unexpected symlink at the previous KEDAVRA memlock file")
+        if self.previous_limits.exists():
+            if self.previous_limits.read_text() != LEGACY_LIMITS:
+                raise RuntimeError("Previous KEDAVRA memlock file has custom contents; refusing to overwrite it")
+            managed_limits = True
         self.var.mkdir(parents=True, exist_ok=True)
         tmp = self.var / "runtime.new"
         if tmp.exists():
@@ -282,7 +290,9 @@ class Installer:
             raise
         previous = self.runtime.exists()
         scripts = (self.boot, self.unit)
-        backup = {p: p.read_bytes() if p.exists() else None for p in scripts}
+        if managed_limits:
+            scripts += (self.previous_limits,)
+        backup = {p: (p.read_bytes(), stat.S_IMODE(p.stat().st_mode)) if p.exists() else None for p in scripts}
         if previous:
             self._exchange_runtime(tmp)
         else:
@@ -293,6 +303,8 @@ class Installer:
             self.boot.write_text(BOOT_SH.format(state=self.state, runtime=self.runtime, loader=LOADER))
             self.unit.parent.mkdir(parents=True, exist_ok=True)
             self.unit.write_text(UNIT.format(boot=self.boot))
+            if managed_limits:
+                self.previous_limits.unlink()
             for args in (["systemctl", "daemon-reload"], ["systemctl", "enable", UNIT_NAME]):
                 rc, out = self.run(args)
                 if rc:
@@ -306,14 +318,15 @@ class Installer:
                 if content is None:
                     path.unlink(missing_ok=True)
                 else:
-                    path.write_bytes(content)
+                    path.write_bytes(content[0])
+                    path.chmod(content[1])
             self.run(["systemctl", "daemon-reload"])
             raise
         if tmp.exists():
             shutil.rmtree(tmp)
         for f in ("disabled", "trial", "healthy", "auto_rollback", "ldd_failed"):
             (self.state / f).unlink(missing_ok=True)
-        return {"installed": self.bundled_version(), "needs_reboot": True,
+        return {"installed": self.bundled_version(), "needs_reboot": True, "replaced_previous": switching or managed_limits or self.previous_profile.exists(),
                 "message": "Installed. Reboot the Deck: Gaming Mode will start with Gamescope KEDAVRA."}
 
     def _exchange_runtime(self, other):

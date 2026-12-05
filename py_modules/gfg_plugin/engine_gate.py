@@ -34,12 +34,13 @@ def read_record(path: Path) -> Dict[str, Any]:
 def gate(installed: Optional[str], bundled: Optional[str], mounted: bool, boot: str,
          record: Dict[str, Any]) -> Dict[str, Any]:
     """The panel's state from what is on disk and what this boot runs."""
+    replacement = bool(installed and bundled and installed != bundled and not installed.startswith("kedavra-4.1.0-Lite"))
     if record.get("error") and record.get("version") == bundled:
-        return {"state": "failed", "error": str(record["error"])[:600]}
+        return {"state": "failed", "error": str(record["error"])[:600], "replace": replacement}
     if not installed:
         return {"state": "install", "update": False}
     if bundled and bundled != "unknown" and installed != bundled:
-        return {"state": "install", "update": True, "installed": installed, "bundled": bundled}
+        return {"state": "install", "update": True, "installed": installed, "bundled": bundled, "replace": replacement}
     if record.get("boot_id") and record.get("boot_id") == boot:
         return {"state": "reboot"}
     if not mounted:

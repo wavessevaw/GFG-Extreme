@@ -23,6 +23,12 @@ class EngineGateTest(unittest.TestCase):
         g = gate("k-1", "k-2", True, "b2", {"boot_id": "b1", "version": "k-1"})
         self.assertEqual((g["state"], g["update"]), ("install", True))
 
+    def test_switch_from_pro_and_retry(self):
+        old, new = "kedavra-4.1.0-Pro", "kedavra-4.1.0-Lite.2"
+        self.assertTrue(gate(old, new, True, "b1", {})["replace"])
+        self.assertTrue(gate(old, new, True, "b1", {"version": new, "error": "old refusal"})["replace"])
+        self.assertEqual(gate(new, new, True, "b1", {"version": new, "boot_id": "b1"})["state"], "reboot")
+
     def test_a_failed_install_keeps_the_panel_locked(self):
         g = gate(None, "k-1", False, "b1", {"error": "libfoo.so not found", "version": "k-1"})
         self.assertEqual(g["state"], "failed")
