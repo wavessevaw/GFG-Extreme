@@ -15,11 +15,12 @@ int main(int argc, char **argv)
     enum { W = 1280, H = 800, WARMUP = 4, SAMPLES = 21 };
     static uint8_t input[W * H * 4], output[W * H * 4];
     if (argc != 3 || (strcmp(argv[2], "--benchmark") && strcmp(argv[2], "0") &&
-                      strcmp(argv[2], "1") && strcmp(argv[2], "3"))) {
-        fprintf(stderr, "Usage: %s <bench directory> <0|1|3|--benchmark>\n", argv[0]);
+                      strcmp(argv[2], "1") && strcmp(argv[2], "3") && strcmp(argv[2], "--cycle"))) {
+        fprintf(stderr, "Usage: %s <bench directory> <0|1|3|--benchmark|--cycle>\n", argv[0]);
         return 2;
     }
     const int benchmark = !strcmp(argv[2], "--benchmark");
+    const int cycle = !strcmp(argv[2], "--cycle");
     kfg_vk vk;
     sr4_test_env env = {0};
     if (kfg_vk_init(&vk, argv[1], 0)) return 1;
@@ -33,7 +34,7 @@ int main(int argc, char **argv)
     p->slots[0] = kfg_ref(KFG_ROLE_COLOR, 0, 0);
     p->params.dst_size[0] = p->params.src_size[0] = W;
     p->params.dst_size[1] = p->params.src_size[1] = H;
-    p->params.flags = benchmark ? 3 : atoi(argv[2]);
+    p->params.flags = benchmark ? 3 : cycle ? 0 : atoi(argv[2]);
     p->params.level = 7;
     p->groups[0] = W / 8;
     p->groups[1] = H / 8;
@@ -54,6 +55,11 @@ int main(int argc, char **argv)
             if (count != sizeof input) {
                 status = count != 0 || ferror(stdin);
                 break;
+            }
+            // Alternate bypass and dispatch on a resident Vulkan device.
+            if (cycle && !(frame & 1u)) {
+                if (fwrite(input, 1, sizeof input, stdout) != sizeof input) return 1;
+                continue;
             }
             if (kfg_vk_upload_rgba8(&vk, &env.src[0], input)) return 1;
         }
