@@ -1,0 +1,50 @@
+name: Export validated Dual.3 test ZIP
+on:
+  push:
+    branches: [test/4.1.1-dual.3]
+    paths: ['.github/workflows/export-dual3.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  package:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 8760bee5ad73f252977097080e69a555d2c19f64
+      - uses: actions/checkout@v4
+        with:
+          repository: wavessevaw/GSF_Kedavra
+          ref: d78456f535b75e99be9e2f9d79ee2910af5de228
+          path: engine
+      - uses: actions/download-artifact@v4
+        with:
+          name: dual-sr-runtime
+          run-id: 47497575805
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: GFG-Extreme-4.1.1-dual.2-Decky
+          run-id: 47494788007
+          github-token: ${{ github.token }}
+          path: previous
+      - name: Confirm validated stages and package identical candidate
+        run: |
+          set -euxo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/47498038676/jobs" | jq -e '.jobs[0].steps | any(.name=="Backend, sandbox and live-switch UI regressions" and .conclusion=="success") and any(.name=="Verify native runtime and preserve both algorithms" and .conclusion=="success") and any(.name=="Package Decky and validate installation" and .conclusion=="success")'
+          sudo apt-get update -qq
+          sudo apt-get install -y build-essential libvulkan-dev libegl1 libgles2 libgbm1 libpulse0 libpipewire-0.3-0
+          tar -xzf engine-input.tar.gz
+          (cd previous && sha256sum -c SHA256SUMS.txt)
+          bash tools/audit41/build_bench.sh engine bench
+          bash scripts/build_release.sh 4.1.1-dual.3 "$PWD/runtime" "$PWD/out" "$PWD/bench"
+          (cd out && sha256sum -c SHA256SUMS.txt)
+          python3 tools/audit41/validate_zip.py out/*.zip previous/*.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: GFG-Extreme-4.1.1-dual.3-Decky
+          path: out/
