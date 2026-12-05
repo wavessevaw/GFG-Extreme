@@ -22,15 +22,15 @@ Compositor-Native Frame Generation · Intelligent APU Control · Super Resolutio
 [![License](https://img.shields.io/badge/license-GPL--3.0-20242e?style=flat-square)](LICENSE.md)
 [![Telegram](https://img.shields.io/badge/Telegram-gfg__extreme-26a5e4?style=flat-square&logo=telegram&logoColor=white)](https://t.me/gfg_extreme)
 
-<img src="docs/img/card-overview.png" alt="GFG Extreme 3.0.8: Dash, Graphics, Engine and Setup tabs" width="900">
+<img src="docs/img/card-overview.png" alt="GFG Extreme interface: Dash, Graphics, Engine and Setup tabs (earlier version)" width="900">
 
-<sub>Real GFG Extreme 3.0.0 interface rendered in a browser with illustrative sample data. Not measured game performance.</sub>
+<sub>Illustrative interface from an earlier version, with sample data. In 4.1.0, Kedavra Core is on Dash. Not measured game performance.</sub>
 
 
 <table>
 <tr>
-<td width="33%" align="center"><b>GSF KEDAVRA</b><br><sub>Own frame generation inside Gamescope. Auto, ×2, ×3, ×3.75, Custom. SDR and HDR.</sub></td>
-<td width="33%" align="center"><b>AUTOPILOT</b><br><sub>Measure, lock, guard, adapt. The lowest TDP that holds the frame rate.</sub></td>
+<td width="33%" align="center"><b>GSF KEDAVRA</b><br><sub>Own frame generation inside Gamescope. Automatic operating-point selection; up to ×3.75 when unlocked. SDR and HDR.</sub></td>
+<td width="33%" align="center"><b>AUTOPILOT</b><br><sub>Measure, lock, guard, adapt. Searches for the lowest TDP that maintains FPS and PACE.</sub></td>
 <td width="33%" align="center"><b>ONE ZIP</b><br><sub>Installed from Decky. Installs its own Gamescope, rolls back by itself.</sub></td>
 </tr>
 </table>
@@ -132,7 +132,7 @@ It captures source frames, estimates motion at multiple resolutions, reconstruct
 
 Since 3.2 (GSF Kedavra 1.4, "Silk") the presentation moves in eighths of a refresh: after a late game frame the picture briefly runs a little faster instead of skipping a frame, and when the next frame is late it slows down smoothly instead of stopping. Same latency, same GPU work.
 
-GFG Extreme 4.1.0 bundles the matching [GSF Kedavra engine](https://github.com/wavessevaw/GSF_Kedavra/tree/a945affff0a95327eb5278ac25521213b745dc08). At 60 Hz (including 59.94 Hz rounded to 60), automatic FG targets 30 real FPS / ×2 across modes, including Battery and docked sessions. Off is respected; Boost yields to this policy.
+GFG Extreme 4.1.0 bundles the matching [GSF Kedavra engine](https://github.com/wavessevaw/GSF_Kedavra/tree/a945affff0a95327eb5278ac25521213b745dc08). At 60 Hz (including 59.94 Hz rounded to 60), automatic FG targets 30 real FPS / ×2 across modes, including Battery and docked sessions. Off is respected; Boost yields to this policy. Active TDP search trials are safely interrupted for Boost.
 
 **Processing pipeline**
 
@@ -188,7 +188,7 @@ The comparison uses software Vulkan, not Steam Deck hardware.
 | Processing | GPU Compute Shaders |
 | Motion Estimation | Multi-resolution, bidirectional, with temporal seeding |
 | Frame Reconstruction | Motion-compensated interpolation |
-| Super Resolution | Optional PG.3, 1024×640 → 1280×800, SDR; one compute dispatch; independent of FG |
+| Super Resolution | Optional learned reconstruction, 1024×640 → 1280×800, SDR; one compute dispatch; independent of FG |
 | Generation control | Dash: automatic point by mode / Off; engine supports fixed and fractional multipliers |
 | Automatic Mode | Base FPS chosen from the game's measured frame rate |
 | Source FPS Control | Kedavra base FPS cap inside Gamescope (Steam's limiter is not used) |
@@ -490,7 +490,7 @@ Enable **Dash → Kedavra Core → Blade**. Blade can operate with or without FG
 
 **Fixed-resolution spatial reconstruction, integrated into Gamescope.**
 
-Super Resolution reconstructs an eligible SDR frame at 1024×640 to 1280×800. It is intentionally specialised for the Steam Deck's 5:4 scaling geometry. The fixed ratio allows precomputed separable coefficients and an aligned tiled compute pipeline. At 1024×640 the game has 36% fewer output pixels to render than at native 1280×800; actual performance and power savings depend on the workload.
+Super Resolution reconstructs an eligible SDR frame at 1024×640 to 1280×800. It is intentionally specialised for the Steam Deck's 5:4 scaling geometry. The fixed ratio allows learned phase-dependent coefficients and an aligned tiled compute pipeline. At 1024×640 the game has 36% fewer output pixels to render than at native 1280×800; actual performance and power savings depend on the workload.
 
 ```
               GAME FRAME · 1024×640
@@ -501,28 +501,30 @@ Super Resolution reconstructs an eligible SDR frame at 1024×640 to 1280×800. I
              │  SUPER RESOLUTION   │
              │                     │
              │  01  Geometry +     │
-             │      adaptive seed  │
+             │      local context  │
              │           ↓         │
-             │  02  Source-guided  │
+             │  02  Phase-aware    │
              │      reconstruction │
              │           ↓         │
-             │  03  Fine structure │
+             │  03  Bounded texture│
              │      refinement     │
              └──────────┬──────────┘
                         │
               OUTPUT · 1280×800
                         │
+              Optional Focus / Blade
+                        │
                 Composite + HUD
 ```
 
-Each stage operates on the result of the preceding stage. The first builds the base geometry and injects a bounded, deterministic, content-dependent perturbation. The second uses local direction and the original source to reorganise the candidate detail and refine edges. The third analyses the resulting 800p pixel neighbourhood to refine thin structures, with a source-consistency constraint.
+The algorithm uses exact 5:4 pixel geometry, a local luminance neighbourhood and structural orientation. Learned coefficients predict luminance for the output pixel's phase; bounded adaptive refinement adjusts texture detail. Colour reconstruction follows the local gradient. SR executes in a single tiled GPU dispatch; Focus and Blade remain separate stages.
 
 | Component | Implementation |
 |---|---|
 | Input / output | 1024×640 → 1280×800 |
 | Scale | 1.25× per axis |
-| Architecture | Single-frame learned spatial generator (PG.3) |
-| Initial perturbation | Adaptive, up to 3.5% of the normalised signal range |
+| Architecture | Single-frame phase-aware learned spatial reconstruction |
+| Detail refinement | Phase-dependent coefficients and bounded adaptive luminance correction |
 | GPU execution | One tiled compute dispatch; 16×16 source → 20×20 output |
 | Intermediate storage | Workgroup shared memory; no intermediate global images |
 | Output | One 800p image for the normal compositor |
@@ -568,7 +570,7 @@ GFG Extreme's unified telemetry covers original rendering, generation, frame pre
 | KMS Flip Events | Recorded presentation events |
 | GPU per frame | Internal GPU timing of selected generation and post/SR work; not total game/display time |
 | Analysis / post time | Separate timing counters; post includes active SR work |
-| SR status / dimensions | Actual input/output, cascade state and GPU-limit fallback in Kedavra Core |
+| Kedavra Core status | Confirmed SR, Focus and Blade processing, waiting, HDR and GPU-limit states |
 | APU Power Draw | Actual APU power use |
 | TDP Limit | Power budget in force |
 | APU Temperature | Temperature and thermal headroom |
@@ -652,7 +654,7 @@ That keeps the generator's direction independent and lets it be tuned directly f
 | GPU Processing | Vulkan Compute |
 | Motion Estimation | Multi-resolution |
 | Frame Reconstruction | Motion-compensated interpolation |
-| Super Resolution | PG.3 spatial generator, fixed 1024×640 → 1280×800 |
+| Super Resolution | Learned spatial reconstruction, fixed 1024×640 → 1280×800 |
 | Resolution Management | Steam per-app override + account-scoped restore journal |
 | Image Processing | Vulkan filters / Kedavra Focus / Kedavra Blade |
 | In-game Benchmark | HUD touch input + native frame timing + accepted power point |
