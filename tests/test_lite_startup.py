@@ -50,8 +50,9 @@ class LiteStartupTest(unittest.IsolatedAsyncioTestCase):
 
     async def test_cached_gate_poll_does_not_dispatch_worker(self):
         from unittest.mock import AsyncMock
-        from gfg_plugin.plugin import Plugin
         import time
+        with patch.dict(sys.modules, {"decky": types.SimpleNamespace(logger=logging.getLogger("lite-cache-test"))}):
+            Plugin=importlib.import_module("gfg_plugin.plugin").Plugin
         p=Plugin()
         p._gate_cache={"state":"ready"}
         p._gate_at=time.monotonic()
