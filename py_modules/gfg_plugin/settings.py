@@ -24,7 +24,7 @@ HUD_POSITIONS = ("top-left", "top-right", "bottom-left", "bottom-right")
 HUD_DETAILS = ("minimal", "standard")
 BASE_FPS_RANGE = (20, 90)
 DEFAULT_PROFILE = "default"
-CORE_FIELDS = ("super_resolution", "sr_focus", "blade", "sr_light")
+CORE_FIELDS = ("super_resolution", "sr_focus", "blade")
 
 
 def default_profile() -> Dict[str, Any]:
@@ -39,7 +39,7 @@ def defaults() -> Dict[str, Any]:
         "hud": {"enabled": True, "position": "top-right", "detail": "standard"},
         "autopilot": {"preference": "auto"},
         "power": {"optimizer": True, "enabled": True, "split": True, "gpu_clock": True},
-        "engine": {"blade": False, "sr_light": False, "super_resolution": False, "sr_focus": True, "hdr": True, "hdr_output": True, "above_x3": False, "boost": False, "boost_mult": 1.5},
+        "engine": {"blade": False, "super_resolution": False, "sr_focus": True, "hdr": True, "hdr_output": True, "above_x3": False, "boost": False, "boost_mult": 1.5},
         "telemetry": {"level": "standard"},
         "migrated_from": None,
     }
@@ -97,7 +97,7 @@ def normalize(raw: Any) -> Dict[str, Any]:
                     "gpu_clock": bool(power.get("gpu_clock", True))}
     eng = raw.get("engine") if isinstance(raw.get("engine"), dict) else {}
     out["sr_profiles"] = copy.deepcopy(raw["sr_profiles"]) if isinstance(raw.get("sr_profiles"), dict) else {}
-    out["engine"] = {"blade": eng.get("blade") is True, "sr_light": eng.get("sr_light") is True, "super_resolution": eng.get("super_resolution") is True, "sr_focus": eng.get("sr_focus") is not False, "hdr": bool(eng.get("hdr", True)), "hdr_output": bool(eng.get("hdr_output", True)),
+    out["engine"] = {"blade": eng.get("blade") is True, "super_resolution": eng.get("super_resolution") is True, "sr_focus": eng.get("sr_focus") is not False, "hdr": bool(eng.get("hdr", True)), "hdr_output": bool(eng.get("hdr_output", True)),
                      # Above x3 (user, 3.1.1): x3.75 plays badly, so it is unlocked only here.
                      "above_x3": bool(eng.get("above_x3", False)),
                      # Boost (user, 3.1.1): a camera turn of ~1 s gets x1.25-x1.75 until the stick rests.
@@ -146,7 +146,7 @@ class Settings:
         return {key: profile.get("core", {}).get(key, self.data["engine"][key]) for key in CORE_FIELDS}
 
     def set_core(self, key, technology, enabled):
-        if type(enabled) is not bool or technology not in ("super_resolution", "sr_light", "sr_ultra", "focus", "blade"):
+        if type(enabled) is not bool or technology not in ("super_resolution", "focus", "blade"):
             raise ValueError("Invalid technology selection")
         profiles = self.data["profiles"]
         if key not in profiles:
@@ -155,18 +155,10 @@ class Settings:
         selected = self.data["engine"] if key == DEFAULT_PROFILE else self.core_for(key[4:])
         if technology == "focus" and not selected["super_resolution"]:
             return self.update_profile(key, {"filters": {**profile["filters"], "focus": enabled}})
-        if technology in ("sr_light", "sr_ultra"):
-            light = technology == "sr_light"
-            if not enabled and (not selected["super_resolution"] or selected["sr_light"] != light):
-                return copy.deepcopy(selected)  # stale/off click cannot disable the other model
-            changes = {"super_resolution": enabled, "sr_light": light}
-            if enabled and not selected["super_resolution"]:
-                changes["sr_focus"] = True
-        else:
-            field = "sr_focus" if technology == "focus" else technology
-            changes = {field: enabled}
-            if field == "super_resolution" and enabled and not selected[field]:
-                changes["sr_focus"] = True
+        field = "sr_focus" if technology == "focus" else technology
+        changes = {field: enabled}
+        if field == "super_resolution" and enabled and not selected[field]:
+            changes["sr_focus"] = True
         if key == DEFAULT_PROFILE:
             return self.set_section("engine", changes)
         return self.update_profile(key, {"core": {**profile.get("core", {}), **changes}})
