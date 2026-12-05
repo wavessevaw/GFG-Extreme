@@ -357,7 +357,7 @@ Governor контролирует TDP. Power Split и потолок часто�
 
 Доступен в **Engine → Resource Optimizer**. GFG измеряет системное давление CPU и активность допустимых служб, отображает CPU и дисковый ввод-вывод. Может временно снизить вес CPU проверенных процессов Baloo/Syncthing, ограничить продолжительную индексацию Baloo и отложить поддерживаемые плановые копии Borg/restic. Изменения условны и обратимы; неподдерживаемые службы не затрагиваются. Массовое завершение процессов не используется.
 
-[Resource Manager — technical notes](https://github.com/wavessevaw/GFG-Extreme/blob/v4.1.0/RESOURCE_OPTIMIZER.md)
+[Resource Manager — technical notes](https://github.com/wavessevaw/GFG-Extreme/blob/v4.1.0-Pro/RESOURCE_OPTIMIZER.md)
 
 ---
 
