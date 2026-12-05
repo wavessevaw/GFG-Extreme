@@ -138,6 +138,11 @@ def healthy(window: List[Dict[str, Any]], cap: int, temp_ok: bool, hold: float =
         return {**out, "ok": False, "reason": "ring-miss"}
     if not temp_ok:
         return {**out, "ok": False, "reason": "thermal"}
+    required = [s for s in window if s.get("pace_required")]
+    if required and sum(s.get("pace") is not None for s in required) < max(1, COVERAGE * len(required)):
+        # Incomplete display evidence is not a failed power point, either.
+        # Keep the existing level; native-FPS/thermal guards still apply.
+        return {**out, "ok": None, "reason": "incomplete-pace"}
     return {**out, "ok": True, "reason": "holds"}
 
 
@@ -661,6 +666,8 @@ class PowerGovernor:
                 self._write(target, f"window-failed:{verdict['reason']}" + (":severe" if severe else ""))
             return
         if verdict["ok"] is not True:
+            self.healthy_since = None
+            self.same_windows = 0
             return
         if self.probe_from is not None and verdict.get("real", self.cap) < DOWN_RATIO * self.cap:
             # Our own step down made the dip: a dip is tolerated, not bought with a step. Back

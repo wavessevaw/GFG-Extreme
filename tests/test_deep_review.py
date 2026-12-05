@@ -79,3 +79,38 @@ class DeepReviewTest(unittest.TestCase):
             self.assertTrue(after["sr"])
             cfg.set_core("default","blade",True)
             self.assertTrue(b.context(st,p,{},90,False)["blade"])
+
+    def test_missing_pace_is_not_a_healthy_fg_window(self):
+        from gfg_plugin.governor import healthy
+        samples = [dict(real=40, pace=None, pace_required=True)]*8
+        self.assertIsNone(healthy(samples,40,True)["ok"])
+        self.assertTrue(healthy([dict(real=40,pace=None)]*8,40,True)["ok"])
+        self.assertFalse(healthy([dict(real=20,pace=None,pace_required=True)]*8,40,True)["ok"])
+        self.assertTrue(healthy([dict(real=40,pace=1.,pace_required=True)]*8,40,True)["ok"])
+
+    def test_inconclusive_trial_cannot_hold_ceiling_indefinitely(self):
+        from gfg_plugin.pilot import PointPilot, TRIAL_TIMEOUT_S
+        from helpers import Clock
+        clock = Clock()
+        p = PointPilot(clock=clock)
+        p.trial_from, p.trial_cap = 30, 35
+        p._go("trial","test",30)
+        clock.t += TRIAL_TIMEOUT_S + 1
+        result = p._trial(dict(at_ceiling=False),[30,35,40])
+        self.assertEqual(p.phase,"locked")
+        self.assertEqual(result["base_fps"],30)
+        self.assertFalse(result["hold_ceiling"])
+
+    def test_pilot_cannot_accept_trial_with_unknown_pace(self):
+        from gfg_plugin.pilot import PointPilot
+        from helpers import Clock
+        clock = Clock()
+        p = PointPilot(clock=clock)
+        p.trial_from, p.trial_cap = 30,35
+        p._go("trial","test",30)
+        for _ in range(10):
+            clock.t += 1
+            result = p._trial(dict(game=True,confirmed=True,real=35,pace=None,
+                                   pace_required=True,at_ceiling=True),[30,35,40])
+        self.assertEqual(p.phase,"trial")
+        self.assertEqual(p.promotions,0)

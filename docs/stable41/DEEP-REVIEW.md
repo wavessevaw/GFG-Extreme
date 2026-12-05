@@ -20,3 +20,9 @@ Pending review, not claimed fixed:
 - Accepted benchmark context includes SR, Blade and FG selection; legacy records without these fields are not silently reused.
 - Profile and accepted benchmark saved in one atomic settings transaction. New regression tests cover data ownership, display evidence and context.
 - Governor thresholds, TDP policy and shader algorithms unchanged. Actual device behavior remains unverified.
+
+## Governor and Pilot evidence review
+- Incomplete PACE on an actively generated display no longer proves a healthy point. Native FPS shortfall and thermal guards remain effective; no-data is not a power failure.
+- An inconclusive promotion trial returns to its prior point after a 30 s safety timeout. Ordinary 6 s trials, TDP steps, FPS/PACE thresholds and mode preferences are unchanged.
+- Incomplete Governor verdicts reset the continuous health proof. Three additional tests cover missing PACE, generation-off and trial timeout.
+- Floor expiry versus stable lock is a policy choice with prior regressions in Unified; deferred rather than silently changing the original power behavior.

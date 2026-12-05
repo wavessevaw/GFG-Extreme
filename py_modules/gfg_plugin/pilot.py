@@ -40,6 +40,7 @@ MEASURE_MIN_S = 8.0
 MEASURE_MAX_S = 45.0
 GUARD_S = 5.0
 TRIAL_S = 6.0
+TRIAL_TIMEOUT_S = 30.0  # bound an inconclusive trial, not the normal measurement window
 PROMOTE_WAIT_S = 120.0
 PROMOTE_WAIT_MAX_S = 960.0
 # Headroom: the GPU (or the CPU) clearly not at its limit at the locked point means the game
@@ -242,6 +243,7 @@ class PointPilot:
             self.window, self.window_start = [], now
             return None
         self.window.append({"real": float(ctx["real"]), "pace": ctx.get("pace"),
+                            "pace_required": bool(ctx.get("pace_required")),
                             "ceiling": bool(ctx.get("at_ceiling", True)),
                             "gpu": ctx.get("gpu_busy"), "cpu": ctx.get("cpu_top")})
         if now - self.window_start < length:
@@ -252,6 +254,10 @@ class PointPilot:
         real = statistics.fmean(reals)
         pace = statistics.fmean(paces) if paces else None
         self.window, self.window_start = [], now
+        required = [s for s in self.window_done if s["pace_required"]]
+        if required and sum(s["pace"] is not None for s in required) < max(1, .75 * len(required)):
+            self.clean_since = None
+            return None
         auto = ctx.get("objective") == "autopilot"
         hold = AUTOPILOT_HOLD_RATIO if auto else HOLD_RATIO
         # Autopilot judges the median: a short sharp drop does not move the point.
@@ -465,6 +471,12 @@ class PointPilot:
         return self._request(1, 0, steps[0], True)
 
     def _trial(self, ctx: Dict[str, Any], steps: List[int]) -> Dict[str, Any]:
+        if self.clock() - self.since >= TRIAL_TIMEOUT_S:
+            # Missing confirmation or a power cap that cannot be reached must
+            # never leave the player at the measurement ceiling indefinitely.
+            self.promote_wait = min(PROMOTE_WAIT_MAX_S, self.promote_wait * 2)
+            self._go("locked", "point trial inconclusive: restored previous point", self.trial_from)
+            return self._request(1, self.point, 0, False)
         if not ctx.get("at_ceiling", True):
             # Waiting for the Governor to bring the TDP to the ceiling.
             self.window, self.window_start = [], self.clock()
