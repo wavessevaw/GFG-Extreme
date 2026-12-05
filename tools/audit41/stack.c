@@ -16,15 +16,17 @@ int main(int argc, char **argv)
     static uint8_t input[W * H * 4], output[X * Y * 4];
     kfg_vk vk;
     sr4_test_env env = {0};
-    bool bench = false, reference = true, use_focus = true, use_blade = true;
+    bool bench = false, reference = true, use_focus = true, use_blade = true, cycle = false;
     for (int i = 2; i < argc; ++i) {
         if (!strcmp(argv[i], "--benchmark")) bench = true;
         else if (!strcmp(argv[i], "--audit-reference")) reference = true;
         else if (!strcmp(argv[i], "--light")) reference = false;
+        else if (!strcmp(argv[i], "--cycle")) cycle = true;
         else if (!strcmp(argv[i], "--no-focus")) use_focus = false;
         else if (!strcmp(argv[i], "--no-blade")) use_blade = false;
         else return 2;
     }
+    if (cycle && bench) return 2;
     if (argc < 2 || kfg_vk_init(&vk, argv[1], 0)) return 1;
     VkFormat fmt = kfg_vk_format(KFG_FORMAT_RGBA8);
     for (unsigned i = 0; i < 3; ++i)
@@ -77,6 +79,16 @@ int main(int argc, char **argv)
             }
         } else if ((bytes = fread(input, 1, sizeof(input), stdin)) != sizeof(input)) {
             break;
+        }
+        if (cycle) {
+            // Same device and resident images: Ultra -> Light -> OFF -> Light -> Ultra.
+            // OFF issues no GPU reconstruction commands and emits no 800p replay frame.
+            unsigned phase=frame%5;
+            if(phase==2) { fprintf(stderr,"OFF: no SR dispatch\n"); continue; }
+            bool ultra=phase==0 || phase==4;
+            sr->shader=ultra?KFG_SHADER_SR_MERGE:KFG_SHADER_SEP6;
+            sr->groups[0]=X/(ultra?20:10);
+            fprintf(stderr,"%s: ",ultra?"ULTRA":"LIGHT");
         }
         if (kfg_vk_upload_rgba8(&vk, &env.src[0], input)) return 1;
         kfg_vk_begin(&vk);
