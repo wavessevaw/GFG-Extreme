@@ -191,6 +191,7 @@ class PowerGovernor:
         self.held_at_tdp = False                # a window held since the last TDP write
         self.dips = False                       # the last held window dipped under the p5 line
         self.search_probe = False
+        self.search_restore_pending = False
         self.probe_bad = 0
         self.search_at: Dict[int, float] = {}
         self.search_failures: Dict[int, int] = {}
@@ -334,11 +335,11 @@ class PowerGovernor:
             self.model.record_floor_failure(self.key, f"cap{cap}", tdp, count=n)
         self._note("governor-floor", cap=cap, tdp=tdp, repeats=n, backoff_s=backoff)
 
-    def _write(self, watts: float, why: str) -> bool:
+    def _write(self, watts: float, why: str, *, force: bool = False) -> bool:
         lim = self._limits()
         ceiling = self._top()
         target = round(max(lim["low"] or MIN_TDP_W, min(ceiling, watts)), 1)
-        if self.tdp is not None and abs(target - self.tdp) < 0.05:
+        if not force and self.tdp is not None and abs(target - self.tdp) < 0.05:
             return False
         result = self._wrote(self.actuator.set_tdp_w(target))
         if not result.get("success"):
@@ -350,7 +351,8 @@ class PowerGovernor:
                 self._note("governor-write-failed", watts=target, error=result.get("error"))
             return False
         self._note("governor-tdp", watts=target, was=self.tdp, why=why)
-        self.tdp = target
+        observed = (result.get("state") or {}).get("observed_tdp_w")
+        self.tdp = float(observed) if isinstance(observed, (int, float)) and math.isfinite(observed) and observed > 0 else target
         self.held_at_tdp = False
         self.changed_at = self.clock()
         self.window = []
@@ -462,7 +464,12 @@ class PowerGovernor:
                 self._first_level(self.cap)
         if self.external_at is None and self.owned and self._verified().get("external_change"):
             if self.search_probe:
+                previous = self.probe_from
                 self._cancel_search(now, "external-change")
+                # If SteamOS reclaims the control, resume the verified point,
+                # never the abandoned experimental limit.
+                if previous is not None:
+                    self.tdp = previous
             self.owned = False
             self.external_at = now
         if self.external_at is not None and not self.paused:
@@ -632,6 +639,7 @@ class PowerGovernor:
         """Thermal and ownership safety take precedence; never restore over either."""
         self.search_at[self.cap] = now + search_backoff(self.objective, 1)
         self.search_probe = False
+        self.search_restore_pending = False
         self.probe_from = None
         self.probe_bad = 0
         self.window, self.window_start = [], now
@@ -642,10 +650,11 @@ class PowerGovernor:
     def _finish_search(self, now: float, success: bool) -> bool:
         if not self.search_probe or self.probe_from is None:
             return True
-        if not success:
+        if not success or self.search_restore_pending:
+            self.search_restore_pending = True
             target = min(self.probe_from, self._top())
-            if self.tdp is not None and abs(target - self.tdp) >= 0.05:
-                if not self._write(target, "search-rollback"):
+            if self.search_restore_pending:
+                if not self._write(target, "search-rollback", force=True):
                     if not self.owned and self.external_at is not None:
                         self._cancel_search(now, "external-change")
                     return False
@@ -674,6 +683,7 @@ class PowerGovernor:
                 self.model.record(f"{self.key}|stable", str(self.cap), self.tdp)
             self._note("governor-search-accepted", cap=self.cap, tdp_w=self.tdp)
         self.search_probe = False
+        self.search_restore_pending = False
         self.probe_from = None
         self.probe_bad = 0
         return True
@@ -682,6 +692,9 @@ class PowerGovernor:
         """Fast rollback only for a periodic experiment, never normal acquisition."""
         if not self.search_probe or self.probe_from is None:
             return False
+        if self.search_restore_pending:
+            self._finish_search(now, False)
+            return True
         if self._probing(sample):
             self._finish_search(now, False)
             return True
@@ -716,6 +729,7 @@ class PowerGovernor:
         previous = self.tdp
         if self._write(previous - STEP_DOWN_W, "adaptive-search"):
             self.search_probe = True
+            self.search_restore_pending = False
             self.probe_from = previous
             self.probe_bad = 0
             self.recent.clear()
@@ -907,6 +921,7 @@ class PowerGovernor:
             "warm": self.warm,
             "floor_fail_w": self.floor_fail.get(self.cap),
             "probing": self.probe_from is not None,
+            "search_restore_pending": self.search_restore_pending,
             "dips": self.dips,
             "stable": self.stable and not self.search_probe,
             "hold": self.hold,
