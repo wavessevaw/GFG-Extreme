@@ -36,6 +36,8 @@ with tempfile.TemporaryDirectory() as work:
     if paths.VERSION.startswith("4.1.1-dual."):
         expected.add("sep6")
         assert b"kfg_sr_light" in binary and b"sr_dual_capable" in binary
+        if paths.VERSION == "4.1.1-dual.3":
+            assert all(key in binary for key in (b"sr_model_active", b"sr_light_frames", b"sr_ultra_frames", b"sr_gpu_over_budget", b"gpu_sr_us_last", b"gpu_focus_chain_us_last", b"gpu_blade_us_last"))
     assert {p.stem.removeprefix("kfg_") for p in shaders} == expected
     assert all(p.read_bytes() in binary for p in shaders)
     assert (plugin/"bench/kfg_stacktest").is_file()
