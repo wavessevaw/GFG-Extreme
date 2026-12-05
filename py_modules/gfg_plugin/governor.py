@@ -184,6 +184,7 @@ class PowerGovernor:
         self.lowest_ok: Optional[float] = None
         self.held_at_tdp = False                # a window held since the last TDP write
         self.dips = False                       # the last held window dipped under the p5 line
+        self.probe_bad = 0
         self.probe_from: Optional[float] = None  # the level a step down came from (until it holds)
         self.hold = False
         self.window: List[Dict[str, Any]] = []
@@ -344,6 +345,8 @@ class PowerGovernor:
         self.tdp = target
         self.held_at_tdp = False
         self.changed_at = self.clock()
+        self.probe_bad = 0
+        self.recent.clear()
         self.window = []
         return True
 
@@ -495,6 +498,8 @@ class PowerGovernor:
             return self.status()
         real = sample.get("real")
         self.recent.append(None if real is None else float(real))
+        if self._search_guard(now, sample):
+            return self.status()
         if self._fast_guard(now, sample):
             return self.status()
         if self._probing(sample):
@@ -605,6 +610,38 @@ class PowerGovernor:
     def _probing(sample: Dict[str, Any]) -> bool:
         """Power Split or the GPU clock ceiling is trying a step: the TDP stays where it is."""
         return bool(sample.get("experiment") or sample.get("probe_active"))
+
+    def _search_guard(self, now: float, sample: Dict[str, Any]) -> bool:
+        """Rollback only our own power experiment; ordinary dips use the existing guard."""
+        if (self.objective not in SEARCH_BACKOFF or self.probe_from is None
+                or self.tdp is None or self.cap <= 0 or self._probing(sample)):
+            self.probe_bad = 0
+            return False
+        real, pace = sample.get("real"), sample.get("pace")
+        valid_real = isinstance(real, (int, float)) and math.isfinite(real)
+        valid_pace = isinstance(pace, (int, float)) and math.isfinite(pace)
+        bad = ((valid_real and real < SHORT_RATIO.get(self.objective, FAST_SHORT_RATIO) * self.cap)
+               or (valid_pace and pace < PACE_RATIO.get(self.objective, PACE_MIN))
+               or (sample.get("over_budget") or 0) >= 1
+               or (sample.get("ring_miss") or 0) > 0)
+        self.probe_bad = self.probe_bad + 1 if bad else 0
+        # The service supplies one-second samples. Two consecutive bad samples
+        # reject a trial; a single severe native/pace collapse rejects immediately.
+        severe = ((valid_real and real < SEVERE_RATIO * self.cap)
+                  or (valid_pace and pace < SEVERE_RATIO))
+        if not severe and self.probe_bad < 2:
+            return False
+        failed, target = self.tdp, self.probe_from
+        if not self._write(target, "search-rollback"):
+            return False
+        self._failed(self.cap, failed)
+        self.probe_from = None
+        self.fast = False
+        self.fast_at = now
+        self.healthy_since = None
+        self.window_start = now
+        self._unlock("search-rollback")
+        return True
 
     def _fast_guard(self, now: float, sample: Dict[str, Any]) -> bool:
         """Up fast: the last 3 s short of the cap at a binding limit get watts back at once."""
