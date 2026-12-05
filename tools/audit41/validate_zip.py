@@ -33,13 +33,16 @@ with tempfile.TemporaryDirectory() as work:
     shaders=list((plugin/"bench").glob("*.spv"))
     expected = {"copy", "reduce", "me", "stats", "select", "warp", "post", "smaa_edge",
                 "smaa_weight", "smaa_blend", "sr_inverse", "sr_merge"}
+    if paths.VERSION.startswith("4.1.1-dual."):
+        expected.add("sep6")
+        assert b"kfg_sr_light" in binary and b"sr_dual_capable" in binary
     assert {p.stem.removeprefix("kfg_") for p in shaders} == expected
     assert all(p.read_bytes() in binary for p in shaders)
     assert (plugin/"bench/kfg_stacktest").is_file()
     assert (plugin/"runtime/VERSION").read_text().strip() == "kedavra-" + paths.VERSION
     assert b"kfg_blade" in binary and b"blade_capable" in binary
     fields=dict(blade_capable=True,blade_enabled=True,blade_frames=17)
-    if paths.VERSION == "4.1.0-audit.2" or paths.VERSION.startswith("4.1.0-rc."):
+    if paths.VERSION == "4.1.0-audit.2" or paths.VERSION.startswith(("4.1.0-rc.", "4.1.1-dual.")):
         assert all(key in binary for key in (b"blade_active", b"focus_active", b"sr_active"))
         fields["blade_active"] = True
         assert b"set_core" in (plugin/"dist/index.js").read_bytes()
