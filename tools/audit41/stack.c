@@ -16,17 +16,17 @@ int main(int argc, char **argv)
     static uint8_t input[W * H * 4], output[X * Y * 4];
     kfg_vk vk;
     sr4_test_env env = {0};
-    bool bench = false, reference = false, use_focus = true, use_blade = true, cycle = false;
+    bool bench = false, reference = false, use_focus = true, use_blade = true, blade_cycle = false;
     for (int i = 2; i < argc; ++i) {
         if (!strcmp(argv[i], "--benchmark")) bench = true;
         else if (!strcmp(argv[i], "--audit-reference")) return 2;
         else if (!strcmp(argv[i], "--light")) reference = false;
-        else if (!strcmp(argv[i], "--cycle")) return 2;
+        else if (!strcmp(argv[i], "--blade-cycle")) blade_cycle = true;
         else if (!strcmp(argv[i], "--no-focus")) use_focus = false;
         else if (!strcmp(argv[i], "--no-blade")) use_blade = false;
         else return 2;
     }
-    if (cycle && bench) return 2;
+    if (blade_cycle && (bench || !use_blade)) return 2;
     if (argc < 2 || kfg_vk_init(&vk, argv[1], 0)) return 1;
     VkFormat fmt = kfg_vk_format(KFG_FORMAT_RGBA8);
     for (unsigned i = 0; i < 3; ++i)
@@ -66,6 +66,8 @@ int main(int argc, char **argv)
         blade->params.level = 7; blade->params.flags = 1 | (use_focus ? 2 : 0);
     }
     names[plan.n] = "stack";
+    kfg_plan bypass=plan;
+    if (blade_cycle) { --bypass.n; bypass.pass[bypass.n-1].dst=final; }
     enum { WARMUP = 3, SAMPLES = 20 };
     double timings[4][SAMPLES];
     size_t bytes = 0;
@@ -80,21 +82,12 @@ int main(int argc, char **argv)
         } else if ((bytes = fread(input, 1, sizeof(input), stdin)) != sizeof(input)) {
             break;
         }
-        if (cycle) {
-            // Same device and resident images: Ultra -> Light -> OFF -> Light -> Ultra.
-            // OFF issues no GPU reconstruction commands and emits no 800p replay frame.
-            unsigned phase=frame%5;
-            if(phase==2) { fprintf(stderr,"OFF: no SR dispatch\n"); continue; }
-            bool ultra=phase==0 || phase==4;
-            sr->shader=ultra?KFG_SHADER_SR_MERGE:KFG_SHADER_SEP6;
-            sr->groups[0]=X/(ultra?20:10);
-            fprintf(stderr,"%s: ",ultra?"ULTRA":"LIGHT");
-        }
+        const kfg_plan *active = blade_cycle && !(frame&1u) ? &bypass : &plan;
         if (kfg_vk_upload_rgba8(&vk, &env.src[0], input)) return 1;
         kfg_vk_begin(&vk);
-        if (kfg_vk_record(&vk, &plan, sr4_resolve, &env) || kfg_vk_submit_wait(&vk)) return 1;
+        if (kfg_vk_record(&vk, active, sr4_resolve, &env) || kfg_vk_submit_wait(&vk)) return 1;
         uint64_t ticks[6];
-        if (vk.query_used != 2u * plan.n || vkGetQueryPoolResults(vk.device, vk.queries, 0, vk.query_used, sizeof(ticks),
+        if (vk.query_used != 2u * active->n || vkGetQueryPoolResults(vk.device, vk.queries, 0, vk.query_used, sizeof(ticks),
             ticks, sizeof(*ticks), VK_QUERY_RESULT_64_BIT | VK_QUERY_RESULT_WAIT_BIT) != VK_SUCCESS) return 1;
         double ms_per_tick = vk.timestamp_period_ns / 1e6;
         double total = (ticks[vk.query_used - 1] - ticks[0]) * ms_per_tick;
