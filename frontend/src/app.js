@@ -12,19 +12,22 @@ const h = (t, p, ...c) => R.createElement(t, p, ...c);
 let launchSettings;
 let restoreSteamResolution;
 let stateVersion = 0;
+let mutationsInFlight = 0;
 const srFor = (id, settings = launchSettings) =>
   settings?.profiles?.["app:" + id]?.core?.super_resolution ?? settings?.engine?.super_resolution;
 const errs = { last: null, subs: new Set() };
 const call = (name) => { const f = callable(name); return async (...a) => {
   const mutation = ["set_core","set_profile","drop_game_profile","set_section"].includes(name);
   const request = name === "get_state" || mutation ? ++stateVersion : 0;
+  if (mutation) mutationsInFlight++;
   try { const r = await f(...a);
     // Invalidate all requests started before a committed mutation. The next
     // authoritative state read must not be overwritten by a pre-OFF snapshot.
     if (mutation) { ++stateVersion; launchSettings = r?.settings; }
     if (request === stateVersion && name === "get_state" && r?.settings) launchSettings = r.settings;
     if (errs.last && errs.last.name === name) { errs.last = null; errs.subs.forEach((g) => g()); } return r; }
-  catch (e) { errs.last = { name, message: String((e && e.message) || e) }; errs.subs.forEach((g) => g()); throw e; } }; };
+  catch (e) { errs.last = { name, message: String((e && e.message) || e) }; errs.subs.forEach((g) => g()); throw e; }
+  finally { if (mutation) mutationsInFlight--; } }; };
 const rpc = {
   core: call("set_core"), state: call("get_state"), catalog: call("get_catalog"), setProfile: call("set_profile"), dropGame: call("drop_game_profile"),
   srLaunch: call("sr_launch"), setSection: call("set_section"), install: call("engine_install"), uninstall: call("engine_uninstall"), reboot: call("reboot"),
@@ -577,18 +580,18 @@ function installSteamResolution() {
     }
     const wanted = old.restore;
     if (now.resolution !== wanted.resolution) {
-      await deadline(apps.SetAppResolutionOverride(id, wanted.resolution));
+      await apps.SetAppResolutionOverride(id, wanted.resolution);
       now = await wait(id, x => x.resolution === wanted.resolution);
     }
     assertOwner(generation);
     if (now.internal !== wanted.internal) {
-      await deadline(apps.ToggleOverrideResolutionForInternalDisplay(id));
+      await apps.ToggleOverrideResolutionForInternalDisplay(id);
       now = await wait(id, x => x.internal === wanted.internal);
     }
     assertOwner(generation);
     // Steam may change the resolution property when toggling the internal override.
     if (now.resolution !== wanted.resolution) {
-      await deadline(apps.SetAppResolutionOverride(id, wanted.resolution));
+      await apps.SetAppResolutionOverride(id, wanted.resolution);
     }
     await wait(id, x => x.resolution === wanted.resolution && x.internal === wanted.internal);
     assertOwner(generation);
@@ -596,18 +599,18 @@ function installSteamResolution() {
     try { save(); } catch (error) { journal.set(id, old); throw error; }
     prepared.delete(id);
   };
-  const prepare = (id, snapshot) => {
-    if (!id || disposed || restoring || !ledgerReady) return Promise.resolve(false);
+  const prepare = id => {
+    if (!id || disposed || restoring || !ledgerReady || mutationsInFlight) return Promise.resolve(false);
     if (inflight.has(id)) return inflight.get(id);
     const generation = epoch;
     const task = (async () => {
       // Never use a cached positive preference to authorize a native write.
       const s = await deadline(rpc.state(), 1500);
-      if (srFor(id, s?.settings) !== true || srFor(id) !== true) return false;
+      if (mutationsInFlight || srFor(id, s?.settings) !== true || srFor(id) !== true) return false;
       if (!apps?.SetAppResolutionOverride || !apps?.GetResolutionOverrideForApp || !apps?.ToggleOverrideResolutionForInternalDisplay || !apps?.RegisterForAppDetails)
         throw new Error("Steam game resolution API unavailable");
       assertOwner(generation);
-      const cancelled = () => disposed || generation !== epoch || srFor(id) !== true;
+      const cancelled = () => disposed || generation !== epoch || mutationsInFlight || srFor(id) !== true;
       if (cancelled()) return false;
       if (journal.get(id)?.restore) await restoreOne(id);
       const currentBefore = await read(id);
@@ -672,7 +675,7 @@ function installSteamResolution() {
         await restore(true, s?.settings);
         return;
       }
-      await prepare(id, s);
+      await prepare(id);
     })();
     ready.catch(report).then(() => original.apply(receiver, args)).catch(report).finally(() => pendingLaunch.delete(id));
   };
@@ -688,7 +691,7 @@ function installSteamResolution() {
     // have changed the property. Backend still validates the effective SR.
     (async () => {
       const s = await deadline(rpc.state(), 1500);
-      if (srFor(id, s?.settings) === true && srFor(id) === true) await rpc.srLaunch(id);
+      if (!mutationsInFlight && srFor(id, s?.settings) === true && srFor(id) === true) await rpc.srLaunch(id);
       else await restore(true, s?.settings);
     })().catch(report);
   });
