@@ -38,6 +38,10 @@ class ResolutionController:
     def tick(self, game, st):
         target = self.app if self.pending_until > self.clock() else game
         if not self.enabled(target):
+            # A backend/Decky restart may leave a compositor request alive.
+            # Do not rely solely on the controller's in-memory app field.
+            if not self.app and st.get("fresh") and st.get("sr_capable") and st.get("sr_managed_app"):
+                self.ctl.set_var("kfg_sr", "0")
             self.stop()
             return
         if not st.get("fresh") or not st.get("sr_capable"):
