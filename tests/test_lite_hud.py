@@ -1,25 +1,42 @@
 import tempfile
 import unittest
 from pathlib import Path
-from gfg_plugin.lite_hud import Hud, HEADER, W, H, metric, render
+from gfg_plugin.lite_hud import Hud, HEADER, items_for
+from gfg_plugin.kedavra.hud_render import render, scale_for, _logo, _atlas
+
+def snapshot():
+    return {"game":True,"refresh":90,"engine":{"fresh":True,"lite_capable":True,"state":"active","output_height":800},"live":{"fps":90,"real":30},"governor":{"tdp_w":8.5}}
 
 class LiteHudTest(unittest.TestCase):
-    def test_only_two_metrics_and_cache(self):
-        f,t=metric(90,90),metric(8.5,15,1)
-        self.assertEqual((f,t),(("90",64),("8.5",36)))
-        b=render(f,t)
-        self.assertEqual(len(b),W*H*4)
-        self.assertIs(b,render(f,t))
+    def test_original_assets_and_two_rings(self):
+        items=items_for(snapshot())
+        self.assertEqual([x["label"] for x in items],["FPS · 30 REAL","TDP W"])
+        self.assertEqual([x["size"] for x in items],[54,48])
+        self.assertEqual([x["text"] for x in items],["90","8.5"])
+        for height in (800,1200,1600):
+            s=scale_for(height)
+            self.assertIsNotNone(_logo(s))
+            self.assertIn(f"fps@{s}",_atlas())
+            w,h,b=render(items,s)
+            self.assertEqual(len(b),w*h*4)
+            self.assertEqual(b[3],0)
+            self.assertIn(255,b[3::4])
+            self.assertEqual((w,h,b),render(items,s))
+        snap=snapshot()
+        snap["governor"]={}
+        self.assertEqual(items_for(snap)[1]["text"],"—")
 
     def test_publish_rate_and_hide(self):
         with tempfile.TemporaryDirectory() as tmp:
             now=[0.0]
             path=Path(tmp)/"hud.raw"
             h=Hud(path,lambda:now[0])
-            snap={"game":True,"refresh":90,"engine":{"fresh":True,"lite_capable":True},"live":{"fps":90},"governor":{"tdp_w":8.5}}
+            snap=snapshot()
             h.tick(True,snap)
             b=path.read_bytes()
-            self.assertEqual(HEADER.unpack(b[:32])[:6],(0x4847464b,1,W,H,1,12))
+            magic,version,w,ht,corner,margin,seq,_=HEADER.unpack(b[:32])
+            self.assertEqual((magic,version,corner,margin),(0x4847464b,1,1,11))
+            self.assertEqual(len(b),32+w*ht*4)
             snap["live"]["fps"]=60
             now[0]=0.5
             h.tick(True,snap)
@@ -27,5 +44,9 @@ class LiteHudTest(unittest.TestCase):
             now[0]=1.1
             h.tick(True,snap)
             self.assertNotEqual(path.read_bytes(),b)
+            updated=path.read_bytes()
+            now[0]=2.2
+            h.tick(True,snap)
+            self.assertEqual(path.read_bytes(),updated)
             h.tick(False,snap)
             self.assertFalse(path.exists())
