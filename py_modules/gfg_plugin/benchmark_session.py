@@ -23,8 +23,8 @@ class BenchmarkSession:
         app = int(st.get('app_id') or 0)
         core = self.s.settings.core_for(app)
         return dict(app=app, refresh=refresh, dock=dock,
-                    sr=core['super_resolution'], sr_light=bool(core['super_resolution'] and core['sr_light']),
-                    sr_model_ready=(bool(st.get('sr_dual_capable')) and st.get('sr_active') is True and st.get('sr_model_active') == ('light' if core['sr_light'] else 'ultra') if core['super_resolution'] else not st.get('sr_active')), blade=core['blade'], fg=profile.get('fg', 'auto'),
+                    sr=core['super_resolution'], sr_light=bool(core['super_resolution']),
+                    sr_model_ready=(bool(st.get('sr_single_capable')) and st.get('sr_active') is True and st.get('sr_model_active') == 'sep6' if core['super_resolution'] else not st.get('sr_active')), blade=core['blade'], fg=profile.get('fg', 'auto'),
                     ac=power.get('external_power'), mode=profile['objective'],
                     post=filters.to_post(profile['filters']), hdr=st.get('transfer'),
                     response60=refresh == 60 and profile.get('fg', 'auto') in ('auto', 'x2'))
