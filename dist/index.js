@@ -33,11 +33,86 @@ const definePlugin = (fn) => {
 
 // frontend/src/theme.js
 var css = `
-.gfg-lite{--green:#52d64a;--bg:#0b100c;--panel:#161e17;--text:#eef5ed;--muted:#a3b2a1;font-family:"Motiva Sans",system-ui,sans-serif;background:var(--bg);color:var(--text);padding:10px;font-size:12px;min-height:100%}.gfg-lite *{box-sizing:border-box}
-.gfg-lite header{display:flex;align-items:center;gap:6px;font-size:12px;letter-spacing:1px;margin:6px 0 15px}.gfg-lite header b{color:var(--green)}.gfg-lite header small{margin-left:auto;color:var(--muted);letter-spacing:0}.lite-logo{display:inline-block;width:25px;height:25px;object-fit:contain;flex-shrink:0}
-.lite-card{background:var(--panel);border:1px solid #29382c;border-radius:12px;padding:12px;margin:0 0 10px}.lite-card p{color:var(--muted);line-height:1.4;margin:8px 0 0}
-.lite-key{display:flex;justify-content:center;align-items:center;text-align:center;padding:9px 10px;min-height:34px;background:#232c23;color:var(--text);border:1px solid #38493a;border-radius:8px;font:inherit;cursor:pointer;flex:1}.lite-key.active{border-color:var(--green);background:#243d22;color:var(--green);font-weight:700}.lite-key:focus-visible{outline:2px solid var(--green)}.lite-key[disabled]{opacity:.5}.lite-modes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin-top:16px}.lite-status{font-weight:700;margin-bottom:10px}
-.lite-rings{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 4px}.lite-ring{position:relative;text-align:center}.lite-ring svg{width:64px;height:64px;display:block;margin:auto}.lite-ring-value{position:absolute;top:15px;left:0;right:0;font-size:17px;font-weight:800;font-variant-numeric:tabular-nums}.lite-ring-value small{display:block;color:var(--muted);font-size:9px}.lite-ring-label{font-size:9px;letter-spacing:.6px;color:var(--muted);margin-top:3px}.lite-error{color:#ffb5a0;background:#41251e;padding:10px;border-radius:8px;margin-bottom:8px}.lite-wait{color:var(--green);text-align:center}
+.gfg{--bg:#0a0a0c;--s1:#141417;--s2:#1c1c21;--s3:#26262d;--line:#2e2e36;--tx:#f5f5f7;--tx2:#a1a1ab;--tx3:#6b6b76;--accent-rgb:82,214,74;--red:rgb(var(--accent-rgb));--redbg:rgba(var(--accent-rgb),0.13);--ok:#3ecf6e;--warn:#e3c04a;
+ font-family:"Motiva Sans","Inter","Segoe UI",system-ui,sans-serif;color:var(--tx);box-sizing:border-box;-webkit-font-smoothing:antialiased;
+ padding:10px 10px 18px;min-height:100%;background:linear-gradient(180deg,rgb(12,18,13) 0%,var(--bg) 22%,var(--bg) 100%)}
+.gfg{--arc-glow:rgba(var(--accent-rgb),0.75)}
+.gfg *{box-sizing:border-box}
+.gfg .top{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 10px;margin:4px 2px 12px;line-height:1.2}
+.gfg .brand{display:flex;align-items:center;font-weight:800;letter-spacing:.14em;font-size:12px;white-space:nowrap}
+.gfg .brand img{width:20px;height:20px;margin-right:6px;filter:drop-shadow(0 0 6px rgba(var(--accent-rgb),0.6))}
+.gfg .brand b{color:var(--red);text-shadow:0 0 12px rgba(var(--accent-rgb),0.65);margin-left:5px}
+.gfg .chip{display:inline-flex;align-items:center;gap:5px;font-size:9.5px;font-weight:600;color:var(--tx2);background:var(--s2);border:1px solid var(--line);border-radius:999px;padding:3px 8px;white-space:nowrap;margin-left:auto}
+.gfg .chip i{width:5px;height:5px;border-radius:50%;background:var(--red);box-shadow:0 0 8px var(--red)}
+.gfg .card{background:linear-gradient(160deg,rgb(24,22,26) 0%,var(--s1) 55%,#121214 100%);border:1px solid var(--line);border-radius:16px;padding:12px;margin-bottom:10px;box-shadow:inset 0 1px 0 rgba(255,255,255,.035)}
+.gfg .sec{font-size:10.5px;font-weight:800;letter-spacing:.14em;color:var(--tx3);margin:0 0 9px}
+.gfg .hero{display:flex;gap:12px;align-items:center;background:radial-gradient(120% 110% at 22% 20%,rgba(var(--accent-rgb),0.16) 0%,rgb(18,26,20) 38%,var(--s1) 72%)}
+.gfg .hero.col{flex-direction:column;text-align:center}
+.gfg .herotap{flex:none;border-radius:50%}
+.gfg .ring{position:relative;flex:none}.gfg .ring svg{position:absolute;inset:0;transform:rotate(-90deg);overflow:visible}
+.gfg .ring .arcg{filter:drop-shadow(0 0 6px rgba(var(--accent-rgb),0.75));transition:stroke-dashoffset .6s}
+.gfg .ring .n,.gfg .arc .n{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center}
+.gfg .arc{position:relative;width:190px;height:104px}.gfg .arc svg{overflow:visible}.gfg .arc .n{top:auto;justify-content:flex-end}
+.gfg .wolfimg{display:block;filter:drop-shadow(0 0 6px rgba(var(--accent-rgb),0.6))}
+.gfg .big{font-weight:800;line-height:1;font-variant-numeric:tabular-nums}
+.gfg .sm{font-weight:700;letter-spacing:.14em;color:var(--tx2);margin-top:2px}
+.gfg .st h3{margin:0 0 3px;font-size:19px;font-weight:800}.gfg .st h3 b{color:var(--red)}
+.gfg .st p{margin:0;font-size:11.5px;color:var(--tx2);line-height:1.35}
+.gfg .phase{display:flex;flex-wrap:wrap;gap:4px;margin-top:8px}.gfg .hero.col .phase{justify-content:center}
+.gfg .phase span{font-size:8px;font-weight:800;letter-spacing:.06em;padding:3px 5px;border-radius:6px;background:var(--s3);color:var(--tx3)}
+.gfg .phase span.on{background:linear-gradient(135deg,rgb(82,214,74),rgb(25,126,37));color:#fff;box-shadow:0 0 10px rgba(var(--accent-rgb),0.55)}
+.gfg .minis{display:grid;grid-template-columns:repeat(4,1fr);gap:8px 4px;background:linear-gradient(160deg,rgb(24,22,26) 0%,var(--s1) 55%,#121214 100%);border:1px solid var(--line);border-radius:16px;padding:10px 4px 8px;margin-bottom:10px}
+.gfg .mini{display:flex;flex-direction:column;align-items:center}
+.gfg .mring{position:relative;width:62px;height:62px}.gfg .mring svg{position:absolute;inset:0;transform:rotate(-90deg);overflow:visible}
+.gfg .mring .mg{transition:stroke-dashoffset .6s,stroke .6s}
+.gfg .mn{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1}
+.gfg .mn b{font-weight:800;font-variant-numeric:tabular-nums;line-height:1}.gfg .mn i{font-style:normal;line-height:1;font-size:8px;font-weight:700;color:var(--tx3);margin-top:2px;letter-spacing:.04em}
+.gfg .mini>span{font-size:8.5px;font-weight:800;letter-spacing:.08em;color:var(--tx3);margin-top:4px}
+.gfg .tile.mode{display:flex;align-items:center;gap:8px;position:relative;overflow:hidden;padding:7px 8px;line-height:1.2}
+.gfg .tile.mode>div:last-child{min-width:0}
+.gfg .tile.mode b{font-size:12.5px;line-height:1.2}.gfg .tile.mode span{display:block;font-size:10px;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.gfg .mico{width:26px;height:26px;flex:none;border-radius:8px;display:flex;align-items:center;justify-content:center;color:var(--tx2);
+ background:linear-gradient(160deg,#33333b,#1c1c21);box-shadow:inset 0 1px 0 rgba(255,255,255,.06),0 0 0 1px var(--line)}
+.gfg .tile.mode{background:linear-gradient(160deg,#222228 0%,var(--s2) 60%,#18181c 100%)}
+.gfg .tile.mode.on .mico{color:#fff;background:linear-gradient(160deg,rgb(82,214,74),rgb(25,126,37));box-shadow:0 0 12px rgba(var(--accent-rgb),0.5)}
+.gfg .grid2{display:grid;grid-template-columns:1fr 1fr;gap:7px}
+.gfg .tile{background:var(--s2);border:1px solid var(--line);border-radius:12px;padding:9px 10px;height:100%}
+.gfg .tile b{display:block;font-size:13px}.gfg .tile span{font-size:10.5px;color:var(--tx2)}
+.gfg .tile.on{border-color:var(--red);background:linear-gradient(160deg,rgba(var(--accent-rgb),0.22),rgba(var(--accent-rgb),0.06));box-shadow:0 0 16px rgba(var(--accent-rgb),0.25);color:var(--tx)}
+.gfg .lrow{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 2px;border-top:1px solid var(--line);font-size:12.5px}
+.gfg .lrow.first{border-top:0}
+.gfg .lrow .v{color:var(--tx);font-weight:700;font-size:11.5px;text-align:right}
+.gfg .tog{width:34px;height:20px;border-radius:999px;background:var(--s3);position:relative;flex:none}
+.gfg .tog::after{content:"";position:absolute;top:3px;left:3px;width:14px;height:14px;border-radius:50%;background:var(--tx3)}
+.gfg .tog.on{background:linear-gradient(180deg,rgb(82,214,74),rgb(30,140,41));box-shadow:0 0 10px rgba(var(--accent-rgb),0.55)}.gfg .tog.on::after{left:17px;background:#fff}
+.gfg .note{font-size:10.5px;color:var(--tx2);background:var(--s2);border-radius:10px;padding:8px 9px;line-height:1.4;margin-top:8px}
+.gfg .note.bad{color:#ffb4a8;background:#2a1010}
+.gfg .btns{display:flex;gap:6px;margin-top:9px}.gfg .btns>div{flex:1}
+.gfg .btn{text-align:center;font-size:11.5px;font-weight:800;padding:9px 0;border-radius:10px;background:var(--s3)}
+.gfg .btn.red{background:linear-gradient(180deg,rgb(82,214,74),rgb(32,150,44));box-shadow:0 0 14px rgba(var(--accent-rgb),0.45)}
+.gfg .sub{font-size:10.5px;color:var(--tx3);line-height:1.4}
+.gfg .err{font-size:11px;color:#ffb4a8;background:#2a1010;border:1px solid #5a1a10;border-radius:10px;padding:7px 9px;margin-bottom:8px}
+.gfg .row{display:block}
+.gfg .gate{text-align:center;padding:18px 12px 16px}
+.gfg .gate .wolf{display:block;width:60px;height:60px;margin:2px auto 10px;filter:drop-shadow(0 0 16px rgba(var(--accent-rgb),0.7))}
+.gfg .gate .gh{font-size:14px;font-weight:800;margin:0 0 6px;line-height:1.25}
+.gfg .gate .gp{font-size:10.5px;color:var(--tx2);line-height:1.45;margin:0 0 12px}
+.gfg .steps{display:flex;gap:5px;margin:0 0 12px}
+.gfg .steps .st{flex:1;min-width:0;border-radius:10px;padding:7px 2px;background:var(--s2);border:1px solid var(--line);font-size:9.5px;font-weight:700;color:var(--tx3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.gfg .steps .st b{display:block;font-size:12.5px;margin-bottom:1px}
+.gfg .steps .st.on{color:var(--tx);border-color:rgba(var(--accent-rgb),0.6);background:linear-gradient(180deg,rgba(var(--accent-rgb),0.22),rgba(var(--accent-rgb),0.06));box-shadow:0 0 14px rgba(var(--accent-rgb),0.25)}
+.gfg .steps .st.done{color:var(--ok)}
+.gfg .gate>.steps,.gfg .gate>.btn,.gfg .gate>.btns,.gfg .gate>.note{align-self:stretch;width:100%}
+.gfg .gate .btn{white-space:nowrap}
+.gfg .gate .small{font-size:9.5px;color:var(--tx3);margin-top:9px;line-height:1.4}
+.gfg .gate .note{text-align:left}
+.gfg .gpfocus,.gfg :focus-visible{outline:none}
+.gfg .btn.gpfocus,.gfg .btn:focus-visible,.gfg .gpfocus>.tile,.gfg :focus-visible>.tile{background:linear-gradient(180deg,#fff 0%,#dcdce2 100%)!important;color:#0a0a0c!important;border-color:#fff!important;box-shadow:0 0 16px rgba(255,255,255,.35)!important}
+.gfg .gpfocus>.tile span,.gfg :focus-visible>.tile span{color:#3a3a44!important}
+.gfg .btn.red.gpfocus,.gfg .btn.red:focus-visible,.gfg .gpfocus>.tile.on,.gfg :focus-visible>.tile.on{background:linear-gradient(180deg,#52d64a,#20962c)!important;color:#fff!important;box-shadow:0 0 0 2px #fff,0 0 18px rgba(var(--accent-rgb),0.6)!important}
+.gfg .gpfocus>.tile.on span,.gfg :focus-visible>.tile.on span{color:#d9ffd8!important}
+.gfg .tog.gpfocus,.gfg .tog:focus-visible,.gfg .herotap.gpfocus,.gfg .herotap:focus-visible{box-shadow:0 0 0 2px #fff,0 0 14px rgba(255,255,255,.4)!important}
+.gfg [aria-disabled=true]{opacity:.6;pointer-events:none}
 `;
 
 // frontend/src/logo.js
@@ -47,24 +122,215 @@ var LOGO = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAIAAAACACAYAAADDPmHLAA
 var R = window.SP_REACT;
 var { useState, useEffect, useRef } = R;
 var h = (t, p, ...c) => R.createElement(t, p, ...c);
-var rpc = Object.fromEntries(["get_state", "set_mode", "set_hud", "engine_install", "reboot"].map((n2) => [n2, callable(n2)]));
-var n = (x, d = 0) => typeof x === "number" && Number.isFinite(x) ? x.toFixed(d) : "\u2014";
-var color = "#52d64a";
-function Key({ children, onClick, active = false, disabled = false }) {
-  const F = window.DFL?.Focusable || "button";
-  return h(F, { className: "lite-key" + (active ? " active" : ""), onActivate: disabled ? void 0 : onClick, onClick: disabled ? void 0 : onClick, disabled, "aria-pressed": active }, children);
+var rpc = Object.fromEntries(["get_state", "set_mode", "set_hud", "engine_install", "reboot"].map((n) => [n, callable(n)]));
+var num = (v) => typeof v === "number" && isFinite(v) ? v : null;
+var fmt = (v, d = 0, unit = "") => num(v) === null ? "\u2014" : v.toFixed(d) + unit;
+var Focusable = ({ onClick, className, children, style, label, active, disabled }) => {
+  const F = window.DFL && window.DFL.Focusable;
+  const action = disabled ? void 0 : onClick;
+  const props = { className, style, onClick: action, ...onClick ? { role: "button", tabIndex: 0, "aria-label": label, "aria-pressed": active, "aria-disabled": !!disabled } : {} };
+  if (F) return h(F, { ...props, onActivate: action }, children);
+  return h("div", { ...props, onKeyDown: (e) => {
+    if (action && (e.key === "Enter" || e.key === " ")) {
+      e.preventDefault();
+      action();
+    }
+  } }, children);
+};
+var Tog = ({ on, onChange, disabled }) => h(Focusable, { className: "tog" + (on ? " on" : ""), label: "HUD", active: on, disabled, onClick: () => onChange(!on) });
+var Row = ({ k, v, first, children }) => h("div", { className: "lrow" + (first ? " first" : "") }, k, children || h("span", { className: "v" }, v));
+var Card = ({ title, children, cls }) => h("div", { className: "card" + (cls ? " " + cls : "") }, title ? h("div", { className: "sec" }, title) : null, children);
+var LAYOUTS = ["side", "classic", "compact", "arc"];
+var LAYOUT_KEY = "gfg3.ring";
+function useLayout() {
+  const [v, setV] = useState(() => {
+    try {
+      const s = window.localStorage.getItem(LAYOUT_KEY);
+      if (LAYOUTS.includes(s)) return s;
+    } catch (e) {
+    }
+    return "side";
+  });
+  const next = () => setV((cur) => {
+    const n = LAYOUTS[(LAYOUTS.indexOf(cur) + 1) % LAYOUTS.length];
+    try {
+      window.localStorage.setItem(LAYOUT_KEY, n);
+    } catch (e) {
+    }
+    return n;
+  });
+  return [v, next];
 }
-function Ring({ value, max, label, unit = "" }) {
-  const v = typeof value === "number" && Number.isFinite(value) ? Math.max(0, Math.min(1, value / max)) : 0;
+function Ring({ size, stroke, frac: frac2, label, sub }) {
+  const r = (size - stroke) / 2 - 1, c = 2 * Math.PI * r, off2 = c * (1 - Math.max(0, Math.min(1, frac2)));
+  const big = size >= 170 ? 34 : size >= 120 ? 24 : size >= 100 ? 22 : 15;
   return h(
     "div",
-    { className: "lite-ring" },
-    h("svg", { viewBox: "0 0 64 64" }, h("circle", { cx: 32, cy: 32, r: 27, fill: "none", stroke: "#303931", strokeWidth: 5 }), h("circle", { cx: 32, cy: 32, r: 27, fill: "none", stroke: color, strokeWidth: 5, strokeLinecap: "round", strokeDasharray: 169.646, strokeDashoffset: 169.646 * (1 - v), transform: "rotate(-90 32 32)" })),
-    h("span", { className: "lite-ring-value" }, n(value, unit === "W" ? 1 : 0), h("small", null, unit)),
-    h("div", { className: "lite-ring-label" }, label)
+    { className: "ring", style: { width: size, height: size } },
+    h(
+      "svg",
+      { viewBox: `0 0 ${size} ${size}`, width: size, height: size },
+      h("circle", { cx: size / 2, cy: size / 2, r, fill: "none", stroke: "#26262d", strokeWidth: stroke }),
+      h("circle", { cx: size / 2, cy: size / 2, r, fill: "none", stroke: "var(--red)", strokeOpacity: 0.25, strokeWidth: stroke + 5, strokeLinecap: "round", strokeDasharray: c, strokeDashoffset: off2 }),
+      h("circle", { className: "arcg", cx: size / 2, cy: size / 2, r, fill: "none", stroke: "var(--red)", strokeWidth: stroke, strokeLinecap: "round", strokeDasharray: c, strokeDashoffset: off2 })
+    ),
+    h(
+      "div",
+      { className: "n" },
+      h("img", { className: "wolfimg", src: LOGO, width: Math.round(size * 0.34), height: Math.round(size * 0.34) }),
+      h("div", { className: "big", style: { fontSize: big } }, label),
+      sub && size >= 100 ? h("div", { className: "sm", style: { fontSize: size >= 170 ? 9.5 : 8 } }, sub) : null
+    )
   );
 }
-var MODES = [["quality", "Quality"], ["balanced", "Balance"], ["battery", "Battery"], ["autopilot", "Autopilot"]];
+function Arc({ frac: frac2, label, sub }) {
+  const len = Math.PI * 83, off2 = len * (1 - Math.max(0, Math.min(1, frac2)));
+  return h(
+    "div",
+    { className: "arc" },
+    h(
+      "svg",
+      { viewBox: "0 0 190 104", width: 190, height: 104 },
+      h("path", { d: "M12 98 A83 83 0 0 1 178 98", fill: "none", stroke: "#26262d", strokeWidth: 9, strokeLinecap: "round" }),
+      h("path", { className: "arcg", d: "M12 98 A83 83 0 0 1 178 98", fill: "none", stroke: "var(--red)", strokeWidth: 9, strokeLinecap: "round", strokeDasharray: len, strokeDashoffset: off2, style: { filter: "drop-shadow(0 0 6px var(--arc-glow))" } })
+    ),
+    h(
+      "div",
+      { className: "n" },
+      h("img", { className: "wolfimg", src: LOGO, width: 34, height: 34 }),
+      h("div", { className: "big", style: { fontSize: 28 } }, label),
+      sub ? h("div", { className: "sm", style: { fontSize: 9 } }, sub) : null
+    )
+  );
+}
+var FAN_MAX = 7e3;
+var frac = (v, max) => num(v) === null || !max ? 0 : v / max;
+var off = (v, ideal, offAt) => num(v) === null ? null : Math.max(0, Math.min(1, (v - ideal) / (offAt - ideal)));
+var tone = (t) => t === null || t === void 0 ? null : `hsl(${Math.round(130 - 126 * t)},85%,${Math.round(50 + 4 * Math.sin(Math.PI * t))}%)`;
+function Mini({ frac: f, v, u, k, t }) {
+  const size = 62, stroke = 5, r = (size - stroke) / 2 - 1, c = 2 * Math.PI * r, dash = c * (1 - Math.max(0, Math.min(1, f || 0)));
+  const col = tone(t);
+  return h(
+    "div",
+    { className: "mini" },
+    h(
+      "div",
+      { className: "mring" },
+      h(
+        "svg",
+        { viewBox: `0 0 ${size} ${size}`, width: size, height: size },
+        h("circle", { cx: size / 2, cy: size / 2, r, fill: "none", stroke: "#26262d", strokeWidth: stroke }),
+        h("circle", { className: "mg", cx: size / 2, cy: size / 2, r, fill: "none", stroke: col || "#4a4a55", strokeWidth: stroke, strokeLinecap: "round", strokeDasharray: c, strokeDashoffset: dash })
+      ),
+      h("div", { className: "mn" }, h("b", { style: { fontSize: String(v).length > 4 ? 12 : 14 } }, v), u ? h("i", null, u) : null)
+    ),
+    h("span", null, k)
+  );
+}
+var PHASES = ["MEASURE", "LOCK", "GUARD", "ADAPT"];
+var phaseOf = (p) => ({ measure: "MEASURE", trial: "ADAPT", demote: "ADAPT", locked: "GUARD", fixed: "LOCK" })[p] || null;
+var multText = (refresh, point, eng) => {
+  if (eng && eng.state !== "active") return "OFF";
+  if (!point) return eng && eng.multiplier > 1 ? "\xD7" + eng.multiplier : "OFF";
+  const m = refresh / point;
+  return "\xD7" + (Math.abs(m - Math.round(m)) < 0.01 ? Math.round(m) : m.toFixed(2).replace(/0$/, ""));
+};
+var heroLine = (live) => {
+  const p = live.pilot || {};
+  if (!live.game) return ["Waiting for a game", "GFG Extreme starts when a game draws frames."];
+  if (live.policy && live.policy.state === "conflict") return ["Another tool owns the engine", "Close the other controller."];
+  return [{ measure: "Measuring the game", trial: "Trying the next point up", demote: "Stepping down", locked: "Point locked and guarded.", fixed: "Fixed multiplier" }[p.phase] || "Starting", p.reason || ""];
+};
+var gameName = (app) => {
+  try {
+    const o = window.appStore && window.appStore.GetAppOverviewByAppID(app);
+    return o && o.display_name || (app ? "App " + app : "");
+  } catch (e) {
+    return "";
+  }
+};
+var OBJ = { autopilot: ["Autopilot", "adapts \xB7 12 W"], battery: ["Battery", "\xD73 \xB7 low watts"], balanced: ["Balanced", "best point"], quality: ["Quality", "real frames"] };
+var svg = (...c) => h("svg", { viewBox: "0 0 24 24", width: 16, height: 16, fill: "none", stroke: "currentColor", strokeWidth: 2, strokeLinecap: "round", strokeLinejoin: "round" }, ...c);
+var ICON = {
+  autopilot: svg(h("path", { d: "M12 2.5l2.2 5.3 5.3 2.2-5.3 2.2L12 17.5l-2.2-5.3L4.5 10l5.3-2.2z", fill: "currentColor", stroke: "none" }), h("path", { d: "M18.5 15.5l.9 2.1 2.1.9-2.1.9-.9 2.1-.9-2.1-2.1-.9 2.1-.9z", fill: "currentColor", stroke: "none" })),
+  battery: svg(h("rect", { x: 2.5, y: 7, width: 17, height: 10, rx: 2.5 }), h("path", { d: "M21.5 10.5v3" }), h("rect", { x: 5, y: 9.5, width: 7, height: 5, rx: 1, fill: "currentColor", stroke: "none" })),
+  balanced: svg(h("path", { d: "M12 4v16M7 20h10M5 7h14" }), h("path", { d: "M5 7l-2.5 6a2.5 2.5 0 0 0 5 0z M19 7l-2.5 6a2.5 2.5 0 0 0 5 0z" })),
+  quality: svg(h("path", { d: "M6 3h12l3 6-9 12L3 9z" }), h("path", { d: "M3 9h18M9.5 3L12 21M14.5 3L12 21" }))
+};
+function Dash({ s, act, busy }) {
+  const [layout, next] = useLayout();
+  const live = s.live || {}, eng = live.engine || {}, gov = live.governor || {}, sen = live.sensors || {};
+  const mode = s.mode;
+  const refresh = live.refresh || 90, fps = num((live.live || {}).fps), real = num((live.live || {}).real);
+  const point = (live.pilot || {}).point || 0;
+  const [head, body] = heroLine(live);
+  const ph = phaseOf((live.pilot || {}).phase);
+  const ring = layout === "arc" ? h(Arc, { frac: (fps || 0) / refresh, label: fmt(fps), sub: real !== null ? Math.round(real) + " REAL" : "" }) : h(Ring, { ...{ side: { size: 112, stroke: 7 }, classic: { size: 176, stroke: 9 }, compact: { size: 128, stroke: 7 } }[layout], frac: (fps || 0) / refresh, label: fmt(fps), sub: real !== null ? Math.round(real) + " REAL" : "" });
+  const status = h(
+    "div",
+    { className: "st" },
+    h("h3", null, h("b", null, multText(refresh, point, eng)), point ? ` \xB7 ${point} FPS` : ""),
+    h("p", null, head, h("br"), live.game ? `${gameName(live.app)} \xB7 ${(OBJ[live.objective] || [live.objective])[0]}` : body),
+    h("div", { className: "phase" }, PHASES.map((p) => h("span", { key: p, className: p === ph ? "on" : "" }, p)))
+  );
+  const cap = num(sen.cpu_cap_khz), max = num(sen.cpu_max_khz);
+  const cpuGhz = cap !== null && max !== null && cap < max ? (cap / 1e6).toFixed(1) : null;
+  const tdp = gov.tdp_w ?? gov.observed_tdp_w;
+  const pace = num((live.live || {}).pace), hdr = !!(eng.transfer && eng.transfer !== "sdr");
+  const short = !!(point && real !== null && real < 0.9 * point);
+  return h(
+    "div",
+    null,
+    h("div", { className: "card hero" + (layout === "side" ? "" : " col") }, h(Focusable, { className: "herotap", label: "Change ring layout", onClick: next }, ring), status),
+    h(
+      "div",
+      { className: "minis" },
+      // TDP: 12 W good, 9-10 W ideal (user, 3.0.3); 20 W is way off.
+      h(Mini, { frac: frac(tdp, gov.ceiling_w || 15), v: fmt(tdp, 1), u: "W", k: "TDP", t: off(tdp, 10, 20) }),
+      // APU: the Governor steps down from 90 C, 97 C is critical.
+      h(Mini, { frac: frac(sen.temp_c, 100), v: fmt(sen.temp_c, 0), u: "\xB0C", k: "APU", t: off(sen.temp_c, 70, 95) }),
+      h(Mini, { frac: frac(pace, 1), v: pace === null ? "\u2014" : (100 * pace).toFixed(1), u: "%", k: "PACE", t: off(pace === null ? null : 100 * pace, 99.5, 95) }),
+      h(Mini, { frac: 1, v: eng.transfer ? hdr ? "HDR" : "SDR" : "\u2014", k: "COLOR" }),
+      h(Mini, { frac: frac(sen.cpu_top_core_pct, 100), v: fmt(sen.cpu_top_core_pct, 0), u: "%", k: "CPU TOP", t: off(sen.cpu_top_core_pct, 70, 100) }),
+      // GPU: a busy GPU is the point of a low TDP; it is off only when the game misses its cap too.
+      h(Mini, {
+        frac: frac(sen.gpu_busy_pct, 100),
+        v: fmt(sen.gpu_busy_pct, 0),
+        u: "%",
+        k: "GPU",
+        t: num(sen.gpu_busy_pct) === null ? null : short ? off(sen.gpu_busy_pct, 80, 98) : 0.25 * off(sen.gpu_busy_pct, 90, 100)
+      }),
+      // CPU clock: read-only frequency ceiling; MAX means no restriction below hardware maximum.
+      h(Mini, { frac: cap && max ? cap / max : 0, v: cpuGhz || (cap && max ? "MAX" : "\u2014"), u: cpuGhz ? "GHz" : "", k: "CPU CLOCK", t: cap && max ? cpuGhz ? 0 : 0.3 : null }),
+      h(Mini, { frac: frac(sen.fan_rpm, FAN_MAX), v: num(sen.fan_rpm) === null ? "\u2014" : (sen.fan_rpm / 1e3).toFixed(1), u: "k rpm", k: "FAN", t: off(sen.fan_rpm, 3500, 7e3) })
+    ),
+    h(Card, { title: "MODE" }, h("div", { className: "grid2" }, Object.entries(OBJ).map(([k, [name, sub]]) => (
+      // A second tap on the selected mode turns generation off; any mode tap while off turns it back on.
+      h(
+        Focusable,
+        { key: k, label: name, active: mode === k, disabled: busy, onClick: () => act("set_mode", mode === k ? "off" : k) },
+        h(
+          "div",
+          { className: "tile mode m-" + k + (mode === k ? " on" : "") },
+          h("div", { className: "mico" }, ICON[k]),
+          h(
+            "div",
+            null,
+            h("b", null, name),
+            h("span", null, k === "autopilot" && mode === "autopilot" && live.objective && live.objective !== "autopilot" ? "now " + (OBJ[live.objective] || [live.objective])[0] : sub)
+          )
+        )
+      )
+    )))),
+    h(Card, { cls: "hud-card" }, h(Row, { k: "HUD", first: true }, h(Tog, { on: s.hud === true, disabled: busy, onChange: (v) => act("set_hud", v) })))
+  );
+}
+function Gate({ g, act, busy }) {
+  const reboot = g.state === "reboot";
+  const tiles = (a, b) => h("div", { className: "steps" }, h("div", { className: "st " + a }, h("b", null, "1"), "Install"), h("div", { className: "st " + b }, h("b", null, "2"), "Reboot"), h("div", { className: "st" }, h("b", null, "3"), "Play"));
+  const label = reboot ? "Reboot now" : g.replace ? "Replace engine" : g.state === "failed" ? "Try again" : g.update ? "Update engine" : "Install engine";
+  return h("div", { className: "card hero col gate" }, h("img", { className: "wolf", src: LOGO }), h("div", { className: "gh" }, reboot ? "Reboot to start the engine" : g.replace ? "Replace the KEDAVRA engine" : "Install the KEDAVRA engine"), h("div", { className: "gp" }, reboot ? "Installed. Gamescope KEDAVRA starts with the next boot." : g.replace ? "Replace the previous engine and reboot once." : "Install the generation-only engine, then reboot."), tiles(reboot ? "done" : "on", reboot ? "on" : ""), h(Focusable, { className: "btn red", label, disabled: busy, onClick: () => act(reboot ? "reboot" : "engine_install") }, busy ? "Applying\u2026" : label), g.error && !g.error.includes("Remove the Pro engine from Setup") ? h("div", { className: "note bad" }, g.error) : null, h("div", { className: "small" }, "GFG Extreme 4.1.0"));
+}
 function Content() {
   const [s, setS] = useState(null), [error, setError] = useState(""), [busy, setBusy] = useState(false);
   const lock = useRef(false), seq = useRef(0);
@@ -76,8 +342,8 @@ function Content() {
         setS(next);
         setError("");
       }
-    } catch (e2) {
-      if (id === seq.current) setError(String(e2?.message || e2));
+    } catch (e) {
+      if (id === seq.current) setError(String(e?.message || e));
     }
   }
   useEffect(() => {
@@ -100,43 +366,25 @@ function Content() {
       const r = await rpc[name](...args);
       if (r?.ok === false) throw Error(r.error || "Operation failed");
       await read();
-    } catch (e2) {
-      setError(String(e2?.message || e2));
+    } catch (e) {
       await read();
+      setError(String(e?.message || e));
     } finally {
       lock.current = false;
       setBusy(false);
     }
   }
-  const live = s?.live || {}, g = live.governor || {}, e = live.engine || {}, l = live.live || {}, hud = s?.hud === true;
-  const gate = s?.gate || {}, ready = gate.state === "ready", mode = s?.mode;
-  const logo = h("img", { className: "lite-logo", src: LOGO, width: 25, height: 25, alt: "" });
-  const running = mode !== "off" && live.game && e.state === "active" && live.policy?.state === "confirmed" && live.mode === mode;
-  const status = mode === "off" ? e.state === "active" || g.owned ? "Stopping\u2026" : "Off" : running ? "Generation active" : live.controller || (!live.game ? "Waiting for a game" : "Measuring / applying");
   return h(
-    "div",
-    { className: "gfg-lite" },
+    Focusable,
+    { className: "gfg" },
     h("style", null, css),
-    h("header", null, logo, h("strong", null, "GFG EXTREME "), h("b", null, "LITE"), h("small", null, "4.1.0 L5")),
-    error ? h("div", { className: "lite-error", role: "alert" }, error) : null,
-    !s ? error ? h(Key, { disabled: busy, onClick: read }, "Retry") : h("p", null, "Loading\u2026") : !ready ? h(
-      "section",
-      { className: "lite-card" },
-      h("p", null, gate.state === "reboot" ? "Reboot to start the Lite engine." : gate.replace ? (gate.error && !gate.error.includes("Remove the Pro engine from Setup") ? gate.error + " \xB7 " : "") + "Replace the previous KEDAVRA engine with Lite. Reboot after installation." : gate.error || "Install the generation-only engine."),
-      h(Key, { disabled: busy, onClick: () => act(gate.state === "reboot" ? "reboot" : "engine_install") }, gate.state === "reboot" ? "Reboot" : gate.replace ? "Replace engine" : "Install engine")
-    ) : h(
-      "section",
-      { className: "lite-card" },
-      h("div", { className: "lite-status" }, status),
-      h("div", { className: "lite-rings" }, h(Ring, { value: l.fps, max: live.refresh || 90, label: "FPS" }), h(Ring, { value: g.tdp_w ?? g.observed_tdp_w, max: g.ceiling_w || 15, label: "TDP", unit: "W" })),
-      h("div", { className: "lite-modes" }, MODES.map(([k, label]) => h(Key, { key: k, active: mode === k, disabled: busy, onClick: () => act("set_mode", mode === k ? "off" : k) }, label))),
-      h(Key, { active: hud, disabled: busy, onClick: () => act("set_hud", !hud) }, hud ? "HUD ON" : "HUD OFF"),
-      h("p", { className: "lite-hint" }, running && e.cap_fps ? "\xD7" + n((live.refresh || 90) / e.cap_fps, 2) + " \xB7 " + e.cap_fps + " FPS source" : "Tap active mode to turn off")
-    ),
-    busy ? h("p", { className: "lite-wait" }, "Applying\u2026") : null
+    h("div", { className: "top" }, h("div", { className: "brand" }, h("img", { src: LOGO }), "GFG \xB7", h("b", null, "EXTREME")), h("div", { className: "chip" }, h("i"), s?.live?.dock ? "Dock" : s?.device || "Steam Deck")),
+    error ? h("div", { className: "err", role: "alert" }, error) : null,
+    !s ? error ? h(Focusable, { className: "btn", label: "Retry", onClick: read }, "Retry") : h("div", { className: "sub" }, "Loading\u2026") : s.gate?.state !== "ready" ? h(Gate, { g: s.gate || {}, act, busy }) : h(Dash, { s, act, busy })
   );
 }
-var app_default = definePlugin(() => ({ name: "GFG Extreme Lite", titleView: h("div", { className: window.DFL?.staticClasses?.Title }, "GFG \xB7 EXTREME LITE"), alwaysRender: false, content: h(Content), icon: h("img", { src: LOGO, width: 20, height: 20, alt: "" }) }));
+var Icon = () => h("img", { src: LOGO, width: 20, height: 20 });
+var app_default = definePlugin(() => ({ name: "GFG Extreme Lite", titleView: h("div", { className: window.DFL?.staticClasses?.Title }, "GFG \xB7 EXTREME"), alwaysRender: false, content: h(Content), icon: h(Icon) }));
 export {
   app_default as default
 };
