@@ -1,0 +1,74 @@
+name: Lite generation-only native runtime
+on:
+  push:
+    branches: [release/4.1.0-lite]
+    paths: ['.github/workflows/lite-runtime.yml']
+permissions:
+  contents: read
+env:
+  ENGINE_SHA: 5ee8a1d1447ad31be50bc6d8449fb41d8ba3b3b8
+jobs:
+  runtime:
+    runs-on: ubuntu-24.04
+    container: archlinux:base-devel
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Install build toolchain
+        run: |
+          pacman -Syu --noconfirm --needed base-devel git meson ninja cmake glslang vulkan-headers \
+            wayland wayland-protocols libx11 libxcomposite libxdamage libxext libxfixes libxkbcommon \
+            libxmu libxrender libxres libxtst libxxf86vm libxcursor libxi libdrm libinput seatd sdl2 \
+            libdecor luajit libavif libcap pipewire libei hwdata lcms2 glm benchmark pixman \
+            vulkan-icd-loader xcb-util-errors xcb-util-wm xorg-xwayland libdisplay-info libliftoff \
+            licenses libsamplerate libpulse libxss libglvnd python patchelf curl zip
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: wavessevaw/GSF_Kedavra
+          ref: ${{ env.ENGINE_SHA }}
+          path: engine
+      - name: Build pinned Gamescope
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          pin=$(sed -n 's/^GAMESCOPE_COMMIT=//p' engine/kedavra/gamescope/apply.sh)
+          git init -q gamescope
+          git -C gamescope fetch -q --depth 1 https://github.com/ValveSoftware/gamescope.git "$pin"
+          git -C gamescope checkout -q FETCH_HEAD
+          git -C gamescope submodule update --init --depth 1 --recursive
+          sh engine/kedavra/gamescope/apply.sh gamescope
+          meson setup gamescope/build gamescope --prefix=/usr --buildtype=release -Dpipewire=enabled -Denable_openvr_support=false -Denable_tests=false -Denable_gamescope_wsi_layer=false
+          ninja -C gamescope/build -j2 src/gamescope src/gamescopectl
+      - name: Stage native SDL2 and license notices
+        run: |
+          mkdir -p sdl notices/licenses out
+          curl --fail --location --retry 3 -o sdl/native.deb 'https://deb.debian.org/debian/pool/main/libs/libsdl2/libsdl2-2.0-0_2.32.4+dfsg-1_amd64.deb'
+          (cd sdl && ar x native.deb && tar -xf data.tar.*)
+          SDL="$PWD/sdl/usr/lib/x86_64-linux-gnu/libSDL2-2.0.so.0"
+          echo "ee3ccdd9b5fead3ea6b55622df02b962ef7f0afd6dc193139e5b9c088f56a43f  $SDL" | sha256sum -c
+          echo "KFG_NATIVE_SDL2=$SDL" >> "$GITHUB_ENV"
+          cp gamescope/LICENSE notices/licenses/Gamescope
+          cp engine/LICENSE.md notices/licenses/GSF-Kedavra.md
+          cp engine/kedavra/shaders/THIRD_PARTY.md notices/licenses/
+          cp sdl/usr/share/doc/libsdl2-2.0-0/copyright notices/licenses/native-SDL2
+          # Container images exclude some documentation targeted by license symlinks.
+          # Include available license texts and retain a list of the unavailable targets.
+          (cd /usr/share/licenses && find -L . -type f -print0 | sort -z | tar --null -T - -chf -) | (mkdir -p notices/licenses/arch && tar -xf - -C notices/licenses/arch)
+          find -L /usr/share/licenses -type l | sort > notices/unresolved-system-license-links.txt
+          pacman -Q > notices/packages.txt
+      - name: Stage engine and extract embedded shaders
+        run: |
+          make -C engine/kedavra test-sched
+          version=4.1.0-Lite
+          sh engine/kedavra/gamescope/bundle.sh gamescope/build runtime "kedavra-$version"
+          cp -R notices runtime/share
+          mkdir -p bench
+          python3 tools/audit41/extract.py gamescope/build/src/gamescope.p runtime/bin/gamescope bench
+          test $(find bench -name '*.spv' | wc -l) = 6
+          cc -O2 -std=c11 -Iengine/kedavra/engine engine/kedavra/engine/kfg_vktest.c engine/kedavra/engine/kfg_vk.c -lvulkan -lm -o bench/kfg_vktest
+          tar -czf engine-input.tar.gz runtime bench
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lite-runtime
+          path: engine-input.tar.gz
