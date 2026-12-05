@@ -42,7 +42,7 @@ jobs:
         run: |
           python -m compileall -q py_modules
           python -m unittest discover -s tests -p 'test_*.py' -v
-      - name: Build and verify frontend
+      - name: Build and verify original green Dash
         run: |
           npm ci
           npm run build

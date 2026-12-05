@@ -44,3 +44,19 @@ class HostSensorsTest(unittest.TestCase):
             v = s.sample()
             self.assertIsNone(v["temp_c"])
             self.assertIsNone(v["cpu_total_pct"])
+
+    def test_cpu_clock_is_read_only_and_cached(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            clock = [0.0]
+            s = HostSensors(hwmon_root=root / "hwmon", drm_root=root / "drm", power_supply_root=root / "ps", proc_stat=root / "stat", cpufreq_root=root, clock=lambda: clock[0])
+            (root / "scaling_max_freq").write_text("2500000")
+            (root / "cpuinfo_max_freq").write_text("3500000")
+            self.assertEqual(s.sample()["cpu_cap_khz"],2500000)
+            self.assertEqual(s.sample()["cpu_max_khz"],3500000)
+            (root / "scaling_max_freq").write_text("3500000")
+            self.assertEqual(s.sample()["cpu_cap_khz"],2500000)
+            clock[0] = 3.0
+            self.assertEqual(s.sample()["cpu_cap_khz"],3500000)
+            (root / "scaling_max_freq").unlink()
+            self.assertIsNone(s.sample(force=True)["cpu_cap_khz"])

@@ -93,7 +93,6 @@ const ICON = {
   quality: svg(h("path", { d: "M6 3h12l3 6-9 12L3 9z" }), h("path", { d: "M3 9h18M9.5 3L12 21M14.5 3L12 21" })),
 };
 
-const coreIcons = {
 function Dash({ s, act, busy }) {
   const [layout, next] = useLayout();
   const live = s.live || {}, eng = live.engine || {}, gov = live.governor || {}, sen = live.sensors || {};
@@ -126,7 +125,7 @@ function Dash({ s, act, busy }) {
       // GPU: a busy GPU is the point of a low TDP; it is off only when the game misses its cap too.
       h(Mini, { frac: frac(sen.gpu_busy_pct, 100), v: fmt(sen.gpu_busy_pct, 0), u: "%", k: "GPU",
         t: num(sen.gpu_busy_pct) === null ? null : short ? off(sen.gpu_busy_pct, 80, 98) : 0.25 * off(sen.gpu_busy_pct, 90, 100) }),
-      // CPU clock: a cap Power Split kept saves watts; MAX is fine, not ideal.
+      // CPU clock: read-only frequency ceiling; MAX means no restriction below hardware maximum.
       h(Mini, { frac: cap&&max ? cap/max : 0, v: cpuGhz || (cap&&max?"MAX":"—"), u: cpuGhz ? "GHz" : "", k: "CPU CLOCK", t: cap&&max?(cpuGhz?0:0.3):null }),
       h(Mini, { frac: frac(sen.fan_rpm, FAN_MAX), v: num(sen.fan_rpm) === null ? "—" : (sen.fan_rpm / 1000).toFixed(1), u: "k rpm", k: "FAN", t: off(sen.fan_rpm, 3500, 7000) })),
     h(Card, { title: "MODE" }, h("div", { className: "grid2" }, Object.entries(OBJ).map(([k, [name, sub]]) =>
@@ -138,7 +137,6 @@ function Dash({ s, act, busy }) {
     h(Card,{cls:"hud-card"},h(Row,{k:"HUD",first:true},h(Tog,{on:s.hud===true,disabled:busy,onChange:v=>act("set_hud",v)}))));
 }
 
-// Look as in 2.1.6: colour swatch per preset, a summary line, then sharpening, antialiasing and
 function Gate({g,act,busy}) {
   const reboot=g.state==="reboot";
   const tiles=(a,b)=>h("div",{className:"steps"},h("div",{className:"st "+a},h("b",null,"1"),"Install"),h("div",{className:"st "+b},h("b",null,"2"),"Reboot"),h("div",{className:"st"},h("b",null,"3"),"Play"));
