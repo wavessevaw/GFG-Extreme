@@ -344,7 +344,7 @@ var multText = (refresh, point, eng) => {
 };
 var heroLine = (live) => {
   const p = live.pilot || {};
-  if (!live.game) return ["Waiting for a game", "GFG Extreme starts when a game draws frames."];
+  if (!live.game) return ["Waiting for a game", "GFG Extreme Pro starts when a game draws frames."];
   if (live.policy && live.policy.state === "conflict") return ["Another tool owns the engine", "See Setup: take over or let it be."];
   return [{ measure: "Measuring the game", trial: "Trying the next point up", demote: "Stepping down", locked: "Point locked and guarded.", fixed: "Fixed multiplier" }[p.phase] || "Starting", p.reason || ""];
 };
@@ -699,18 +699,18 @@ function Setup({ s, set }) {
   const co = s.coexist || {}, mig = s.migration || {}, cfg = s.settings;
   const run = (where, label, f, busy) => set(async () => {
     setMsg({ where, text: busy + "\u2026", bad: false });
-    notify("GFG Extreme", busy + "\u2026");
+    notify("GFG Extreme Pro", busy + "\u2026");
     try {
       const r = await f();
       const text = r && r.ok === false ? String(r.log || r.error || label + " failed") : resultText(r, label);
       const bad = !!(r && r.ok === false);
       setMsg({ where, text, bad });
-      notify(bad ? "GFG Extreme \xB7 " + label + " failed" : "GFG Extreme \xB7 " + label, text.slice(0, 160));
+      notify(bad ? "GFG Extreme Pro \xB7 " + label + " failed" : "GFG Extreme Pro \xB7 " + label, text.slice(0, 160));
       return r;
     } catch (e) {
       const text = String(e && e.message || e);
       setMsg({ where, text, bad: true });
-      notify("GFG Extreme \xB7 " + label + " failed", text.slice(0, 160));
+      notify("GFG Extreme Pro \xB7 " + label + " failed", text.slice(0, 160));
       throw e;
     }
   });
@@ -774,8 +774,8 @@ function Setup({ s, set }) {
       h("div", { className: "sec sec2" }, "TELEMETRY"),
       h(Seg, { value: cfg.telemetry.level, options: [["minimal", "Minimal"], ["standard", "Standard"], ["debug", "Debug"]], onChange: (v) => set(() => rpc.setSection("telemetry", { level: v })) })
     ),
-    mig && mig.from ? h(Card, { title: "FROM GFG EXTREME 2.X" }, (mig.steps || []).slice(0, 4).map((t, i) => h("div", { key: i, className: "check" }, h("b", null, "\u2713"), String(t)))) : null,
-    h("div", { className: "sub", style: { textAlign: "center", marginTop: 4 } }, `GFG Extreme ${s.version}${s.codename ? " " + s.codename : ""}`)
+    mig && mig.from ? h(Card, { title: "FROM GFG EXTREME PRO 2.X" }, (mig.steps || []).slice(0, 4).map((t, i) => h("div", { key: i, className: "check" }, h("b", null, "\u2713"), String(t)))) : null,
+    h("div", { className: "sub", style: { textAlign: "center", marginTop: 4 } }, `GFG Extreme Pro ${s.version.replace(/-Pro$/, "")}${s.codename ? " " + s.codename : ""}`)
   );
 }
 function Gate({ g, set, version }) {
@@ -785,17 +785,17 @@ function Gate({ g, set, version }) {
   const go = (label, f, doing) => set(async () => {
     setBusy(true);
     setMsg({ text: doing + "\u2026", bad: false });
-    notify("GFG Extreme", doing + "\u2026");
+    notify("GFG Extreme Pro", doing + "\u2026");
     try {
       const r = await f();
       const bad = !!(r && r.ok === false);
       const text2 = bad ? String(r.log || r.error || label + " failed") : resultText(r, label);
       setMsg({ text: text2, bad });
-      notify("GFG Extreme \xB7 " + label + (bad ? " failed" : ""), text2.slice(0, 160));
+      notify("GFG Extreme Pro \xB7 " + label + (bad ? " failed" : ""), text2.slice(0, 160));
     } catch (e) {
       const text2 = String(e && e.message || e);
       setMsg({ text: text2, bad: true });
-      notify("GFG Extreme \xB7 " + label + " failed", text2.slice(0, 160));
+      notify("GFG Extreme Pro \xB7 " + label + " failed", text2.slice(0, 160));
     }
     setBusy(false);
   });
@@ -814,7 +814,7 @@ function Gate({ g, set, version }) {
     body = [
       tiles("done", "on"),
       h(Focusable, { key: "r", className: "btn red", onClick: () => go("Reboot", rpc.reboot, "Rebooting the Deck") }, "Reboot now"),
-      h("div", { key: "s", className: "small" }, "After the reboot open GFG Extreme again: all tabs unlock.")
+      h("div", { key: "s", className: "small" }, "After the reboot open GFG Extreme Pro again: all tabs unlock.")
     ];
   } else if (st === "failed") {
     head = "The engine could not be installed";
@@ -831,7 +831,7 @@ function Gate({ g, set, version }) {
     ];
   } else {
     head = g.update ? "Update the KEDAVRA engine" : "Install the KEDAVRA engine";
-    text = g.update ? "This GFG Extreme carries a newer engine. Install it, then reboot." : "GFG Extreme generates frames inside its own Gamescope. Install it first: nothing in SteamOS is overwritten, and Remove in Setup brings stock Gamescope back.";
+    text = g.update ? "This GFG Extreme Pro carries a newer engine. Install it, then reboot." : "GFG Extreme Pro generates frames inside its own Gamescope. Install it first: nothing in SteamOS is overwritten, and Remove in Setup brings stock Gamescope back.";
     body = [tiles("on", ""), install, h("div", { key: "s", className: "small" }, "The panel opens after the engine is installed and the Deck has rebooted.")];
   }
   return h(
@@ -842,7 +842,7 @@ function Gate({ g, set, version }) {
     h("div", { className: "gp" }, text),
     body,
     msg.text && st !== "failed" ? h("div", { className: "note" + (msg.bad ? " bad" : "") }, msg.text) : null,
-    h("div", { className: "small" }, "GFG Extreme " + version)
+    h("div", { className: "small" }, "GFG Extreme Pro " + version.replace(/-Pro$/, ""))
   );
 }
 function Content() {
@@ -1261,7 +1261,7 @@ function installSteamResolution() {
 var app_default = definePlugin(() => {
   const disposeSteamResolution = installSteamResolution();
   return {
-    name: "GFG Extreme",
+    name: "GFG Extreme Pro",
     titleView: h("div", { className: window.DFL.staticClasses.Title }, "GFG \xB7 EXTREME"),
     alwaysRender: true,
     content: h(Content, null),
