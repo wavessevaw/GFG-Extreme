@@ -182,14 +182,21 @@ var h = (t, p, ...c) => R.createElement(t, p, ...c);
 var launchSettings;
 var restoreSteamResolution;
 var stateVersion = 0;
+var mutationsInFlight = 0;
 var srFor = (id, settings = launchSettings) => settings?.profiles?.["app:" + id]?.core?.super_resolution ?? settings?.engine?.super_resolution;
 var errs = { last: null, subs: /* @__PURE__ */ new Set() };
 var call = (name) => {
   const f = callable(name);
   return async (...a) => {
-    const request = name === "get_state" ? ++stateVersion : 0;
+    const mutation = ["set_core", "set_profile", "drop_game_profile", "set_section"].includes(name);
+    const request = name === "get_state" || mutation ? ++stateVersion : 0;
+    if (mutation) mutationsInFlight++;
     try {
       const r = await f(...a);
+      if (mutation) {
+        ++stateVersion;
+        launchSettings = r?.settings;
+      }
       if (request === stateVersion && name === "get_state" && r?.settings) launchSettings = r.settings;
       if (errs.last && errs.last.name === name) {
         errs.last = null;
@@ -200,6 +207,8 @@ var call = (name) => {
       errs.last = { name, message: String(e && e.message || e) };
       errs.subs.forEach((g) => g());
       throw e;
+    } finally {
+      if (mutation) mutationsInFlight--;
     }
   };
 };
@@ -1012,19 +1021,23 @@ function installSteamResolution() {
         throw error;
       }
     }
+    if (now.resolution !== target && now.resolution !== old.restore.resolution) {
+      old.restore.resolution = now.resolution;
+      save();
+    }
     const wanted = old.restore;
     if (now.resolution !== wanted.resolution) {
-      await deadline(apps.SetAppResolutionOverride(id, wanted.resolution));
+      await apps.SetAppResolutionOverride(id, wanted.resolution);
       now = await wait(id, (x) => x.resolution === wanted.resolution);
     }
     assertOwner(generation);
     if (now.internal !== wanted.internal) {
-      await deadline(apps.ToggleOverrideResolutionForInternalDisplay(id));
+      await apps.ToggleOverrideResolutionForInternalDisplay(id);
       now = await wait(id, (x) => x.internal === wanted.internal);
     }
     assertOwner(generation);
     if (now.resolution !== wanted.resolution) {
-      await deadline(apps.SetAppResolutionOverride(id, wanted.resolution));
+      await apps.SetAppResolutionOverride(id, wanted.resolution);
     }
     await wait(id, (x) => x.resolution === wanted.resolution && x.internal === wanted.internal);
     assertOwner(generation);
@@ -1037,17 +1050,17 @@ function installSteamResolution() {
     }
     prepared.delete(id);
   };
-  const prepare = (id, snapshot) => {
-    if (!id || disposed || restoring || !ledgerReady) return Promise.resolve(false);
+  const prepare = (id) => {
+    if (!id || disposed || restoring || !ledgerReady || mutationsInFlight) return Promise.resolve(false);
     if (inflight.has(id)) return inflight.get(id);
     const generation = epoch;
     const task = (async () => {
-      const s = snapshot || await deadline(rpc.state(), 1500);
-      if (!srFor(id, s?.settings)) return false;
+      const s = await deadline(rpc.state(), 1500);
+      if (mutationsInFlight || srFor(id, s?.settings) !== true || srFor(id) !== true) return false;
       if (!apps?.SetAppResolutionOverride || !apps?.GetResolutionOverrideForApp || !apps?.ToggleOverrideResolutionForInternalDisplay || !apps?.RegisterForAppDetails)
         throw new Error("Steam game resolution API unavailable");
       assertOwner(generation);
-      const cancelled = () => disposed || generation !== epoch || srFor(id) === false;
+      const cancelled = () => disposed || generation !== epoch || mutationsInFlight || srFor(id) !== true;
       if (cancelled()) return false;
       if (journal.get(id)?.restore) await restoreOne(id);
       const currentBefore = await read(id);
@@ -1066,14 +1079,14 @@ function installSteamResolution() {
           throw error;
         }
       }
-      if (disposed) {
+      if (cancelled()) {
         await restoreOne(id);
         return false;
       }
       try {
         let current = currentBefore;
         if (current.resolution !== target) {
-          await deadline(apps.SetAppResolutionOverride(id, target));
+          await apps.SetAppResolutionOverride(id, target);
           current = await wait(id, (x) => x.resolution === target);
         }
         assertOwner(generation);
@@ -1084,7 +1097,7 @@ function installSteamResolution() {
         if (!current.internal) {
           journal.get(id).changedInternal = true;
           save();
-          await deadline(apps.ToggleOverrideResolutionForInternalDisplay(id));
+          await apps.ToggleOverrideResolutionForInternalDisplay(id);
           current = await wait(id, (x) => x.internal);
         }
         assertOwner(generation);
@@ -1093,7 +1106,7 @@ function installSteamResolution() {
           return false;
         }
         if (current.resolution !== target) {
-          await deadline(apps.SetAppResolutionOverride(id, target));
+          await apps.SetAppResolutionOverride(id, target);
           await wait(id, (x) => x.resolution === target && x.internal);
         }
         assertOwner(generation);
@@ -1121,11 +1134,19 @@ function installSteamResolution() {
   const original = apps?.RunGame;
   const wrapped = function(...args) {
     const id = appId(args[0]);
-    if (!id || disposed || srFor(id) === false && !journal.has(id)) return original.apply(this, args);
+    if (!id || disposed) return original.apply(this, args);
     if (pendingLaunch.has(id)) return;
     pendingLaunch.add(id);
-    const ready = srFor(id) === false ? restore(true) : prepare(id);
-    ready.then(() => original.apply(this, args)).catch(report).finally(() => pendingLaunch.delete(id));
+    const receiver = this;
+    const ready = (async () => {
+      const s = await deadline(rpc.state(), 1500);
+      if (srFor(id, s?.settings) !== true || srFor(id) !== true) {
+        await restore(true, s?.settings);
+        return;
+      }
+      await prepare(id);
+    })();
+    ready.catch(report).then(() => original.apply(receiver, args)).catch(report).finally(() => pendingLaunch.delete(id));
   };
   let hooked = false;
   if (typeof original === "function") {
@@ -1138,10 +1159,15 @@ function installSteamResolution() {
   }
   const sub = apps?.RegisterForGameActionStart?.((_id, app, action) => {
     const id = appId(app);
-    if (action !== "LaunchApp" || !id || srFor(id) === false) return;
-    rpc.srLaunch(id).catch(() => {
-    });
-    if (!pendingLaunch.has(id) && Date.now() - (prepared.get(id) || 0) > 5e3) prepare(id);
+    if (action !== "LaunchApp" || !id) return;
+    (async () => {
+      const s = await deadline(rpc.state(), 1500);
+      if (!mutationsInFlight && srFor(id, s?.settings) === true && srFor(id) === true) {
+        await rpc.srLaunch(id);
+        if (!pendingLaunch.has(id) && Date.now() - (prepared.get(id) || 0) > 5e3)
+          await prepare(id);
+      } else await restore(true, s?.settings);
+    })().catch(report);
   });
   const restore = (disabledOnly = false, settings = launchSettings) => {
     if (restoring) return restoring;
@@ -1161,18 +1187,14 @@ function installSteamResolution() {
     });
     return restoring;
   };
-  const libraryGames = () => {
-    const store = window.appStore;
-    const rows = store?.allApps || Array.from(store?.m_mapApps?.values?.() || []);
-    return [...new Set(rows.filter((a) => [1, 8, 65536, 1073741824].includes(a.app_type)).map((a) => appId(a.appid)).filter(Boolean))];
-  };
   const restoreDisabled = async (explicit = false) => {
     if (disposed || !ledgerReady) return;
     if (syncing) {
       if (explicit) {
         rerun = true;
         try {
-          await deadline(rpc.state(), 1500);
+          const s = await deadline(rpc.state(), 1500);
+          await restore(true, s?.settings);
         } catch (e) {
           report(e);
         }
@@ -1186,13 +1208,6 @@ function installSteamResolution() {
       if (!s?.settings) return;
       const settings = launchSettings || s.settings;
       if (journal.size || inflight.size) await restore(true, settings);
-      if (settings.engine?.super_resolution || Object.values(settings.profiles || {}).some((p) => p?.core?.super_resolution)) {
-        for (const id of libraryGames()) {
-          if (disposed || !ledgerReady || rerun) break;
-          if (!srFor(id) || prepared.has(id)) continue;
-          await prepare(id, { settings });
-        }
-      }
       if (!rerun && reports === reportVersion && errs.last?.name === "Steam resolution") {
         errs.last = null;
         errs.subs.forEach((g) => g());
