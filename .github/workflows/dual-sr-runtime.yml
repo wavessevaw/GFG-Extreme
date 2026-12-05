@@ -1,12 +1,12 @@
-name: 4.1.0 native Super Resolution runtime
+name: Blade live hotfix native runtime
 on:
   push:
-    branches: [release/4.1.0-single-sr]
+    branches: [fix/4.1.0-blade-live]
     paths: ['.github/workflows/dual-sr-runtime.yml']
 permissions:
   contents: read
 env:
-  ENGINE_SHA: 9e6d055af05acd89fa4fee1f37231500ce817fcc
+  ENGINE_SHA: af367bb17a53f13dc3e92e485e8075072eca45b8
 jobs:
   runtime:
     runs-on: ubuntu-24.04
@@ -60,7 +60,7 @@ jobs:
       - name: Stage engine and extract embedded shaders
         run: |
           make -C engine/kedavra test-sched
-          version=4.1.0
+          version=4.1.1-blade.1
           sh engine/kedavra/gamescope/bundle.sh gamescope/build runtime "kedavra-$version"
           cp -R notices runtime/share
           mkdir -p bench
