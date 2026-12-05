@@ -1,0 +1,51 @@
+name: Publish verified 4.1.0 RC.3
+on:
+  push:
+    branches: [publish/4.1.0-rc.3]
+    paths: ['.github/workflows/publish-rc3.yml']
+permissions:
+  contents: write
+  actions: read
+concurrency:
+  group: publish-4.1.0-rc.3
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: v4.1.0-rc.3
+      COMMIT: 5ae3c75edd401bd5468ebec1403b8228ed6c39c7
+      RUN: '47469197643'
+    steps:
+      - uses: actions/checkout@v4
+      - name: Confirm exact successful candidate
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN" > run.json
+          jq -e --arg sha "$COMMIT" '.head_sha == $sha and .status == "completed" and .conclusion == "success"' run.json
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN/artifacts" > artifacts.json
+          jq -e '.artifacts | any(.id == 15910569468 and .name == "GFG-Extreme-4.1.0-rc.3-Decky" and .expired == false)' artifacts.json
+      - uses: actions/download-artifact@v4
+        with:
+          name: GFG-Extreme-4.1.0-rc.3-Decky
+          run-id: 47469197643
+          github-token: ${{ github.token }}
+          path: candidate
+      - name: Verify unchanged package
+        run: |
+          set -euo pipefail
+          cd candidate
+          sha256sum -c SHA256SUMS.txt
+          unzip -t GFG-Extreme-v4_1_0-rc_3.zip
+          unzip -p GFG-Extreme-v4_1_0-rc_3.zip GFG-Extreme/package.json | jq -e '.version == "4.1.0-rc.3"'
+          test "$(unzip -p GFG-Extreme-v4_1_0-rc_3.zip GFG-Extreme/runtime/VERSION)" = kedavra-4.1.0-rc.3
+      - name: Publish public release candidate
+        run: |
+          set -euo pipefail
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Release already exists; refusing to overwrite"; exit 1
+          fi
+          gh release create "$TAG" --target "$COMMIT" --title "GFG Extreme 4.1.0 RC.3" --notes-file RELEASE_DESCRIPTION_V4_1_0_RC3.md --prerelease --latest=false --draft candidate/GFG-Extreme-v4_1_0-rc_3.zip candidate/SHA256SUMS.txt
+          gh release edit "$TAG" --draft=false --prerelease --latest=false
+          gh release view "$TAG" --json name,tagName,isDraft,isPrerelease,url,assets
