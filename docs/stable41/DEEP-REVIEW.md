@@ -26,3 +26,9 @@ Pending review, not claimed fixed:
 - An inconclusive promotion trial returns to its prior point after a 30 s safety timeout. Ordinary 6 s trials, TDP steps, FPS/PACE thresholds and mode preferences are unchanged.
 - Incomplete Governor verdicts reset the continuous health proof. Three additional tests cover missing PACE, generation-off and trial timeout.
 - Floor expiry versus stable lock is a policy choice with prior regressions in Unified; deferred rather than silently changing the original power behavior.
+
+## Autopilot / Boost lifecycle
+- Invalid battery and thermal values no longer corrupt Autopilot hysteresis or abort its tick.
+- Boost is explicitly disarmed on controller loss without restoring over an external owner, and stopped during Steam UI / app transitions / stale status. Partial command failure attempts to restore the prior policy.
+- Stop keeps ownership of its worker and descriptors until the worker actually exits; no new reader is started over a live one. Input timers are reset on disable and when all input devices disappear.
+- Tests cover non-threaded stop, controller loss, partial command failure and malformed sensor values. Actual input device timing remains a hardware check.

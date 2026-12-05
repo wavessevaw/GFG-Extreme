@@ -160,6 +160,7 @@ class Service:
         if error:
             if self.optimizer: self.optimizer.stop()
             actions = [lambda: self.benchmark.abort(error), lambda: self.governor.stop("controller-conflict")]
+            if self.boost: actions.insert(0, lambda: self.boost.stop(restore=False))
             if self.split: actions.append(self.split.stop)
             if self.gclock: actions.append(self.gclock.stop)
             if self.hud: actions.append(lambda: self.hud.tick(False,None))
@@ -171,6 +172,8 @@ class Service:
             return self.snapshot
         lease = getattr(self.ctl, "controller_lease", None)
         if lease is not None and not lease.active():
+            if self.boost:
+                self.boost.stop(restore=False)
             return {**self.snapshot, "controller": "Another GFG instance owns Gamescope"}
         now = self.clock()
         self.ticks += 1
@@ -181,6 +184,8 @@ class Service:
             self.rates.prev = None
         live = hudmod.live_for(st if fresh else {}, rates)
         app = int(st.get("app_id") or 0) if fresh else 0
+        if self.boost and (not fresh or st.get("steam_ui") or app != self.app):
+            self.boost.stop()
         if app and app != STEAM_APP:
             if app != self.app:
                 self._end_session("game-change")
@@ -329,7 +334,8 @@ class Service:
         if self.boost is not None:
             eng = data["engine"]
             self.boost.configure(
-                enabled=bool(game and not response60 and eng.get("boost") and req["phase"] in ("locked", "fixed")),
+                enabled=bool(game and fresh and app == self.app and not st.get("steam_ui")
+                             and not response60 and eng.get("boost") and req["phase"] in ("locked", "fixed")),
                 mult=eng.get("boost_mult", 1.5), refresh=refresh, wanted=policy,
                 headroom=Boost.estimate_headroom(refresh, live.get("real"), sensors.get("gpu_busy_pct"),
                                                  st.get("gpu_us_avg"), st.get("gpu_analysis_us_avg")))

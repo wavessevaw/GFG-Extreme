@@ -114,3 +114,14 @@ class DeepReviewTest(unittest.TestCase):
                                    pace_required=True,at_ceiling=True),[30,35,40])
         self.assertEqual(p.phase,"trial")
         self.assertEqual(p.promotions,0)
+
+    def test_autopilot_rejects_invalid_sensor_data(self):
+        from gfg_plugin.autopilot import Autopilot
+        a = Autopilot()
+        a.decide("auto",{"percent":float("inf")},float("inf"))
+        self.assertFalse(a.hot)
+        self.assertFalse(a.low_battery)
+        a.decide("auto",{"percent":10},90)
+        a.decide("auto",{"percent":"bad"},"bad")
+        self.assertTrue(a.hot)
+        self.assertTrue(a.low_battery)
