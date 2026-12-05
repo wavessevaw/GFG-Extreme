@@ -27,7 +27,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: wavessevaw/GSF_Kedavra
-          ref: d39036a3ac9e132478011d470ae8f4bb2687ecc4
+          ref: fb5ec383b339555bdc9a9d2fef581071541736ee
           path: engine-src
       - name: Backend regression tests (Lite)
         run: |
@@ -52,11 +52,11 @@ jobs:
       - name: Wait for final native build to finish
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh run watch 47510022814 --exit-status --interval 5
+        run: gh run watch 47510226965 --exit-status --interval 5
       - uses: actions/download-artifact@v4
         with:
           name: lite-runtime
-          run-id: 47510022814
+          run-id: 47510226965
           github-token: ${{ github.token }}
       - name: Verify native generation and build Lite package
         run: |
@@ -65,7 +65,7 @@ jobs:
           sudo apt-get install -y -qq mesa-vulkan-drivers libvulkan-dev spirv-tools
           cc -O2 -std=c11 -Iengine-src/kedavra/engine engine-src/kedavra/engine/kfg_vktest.c engine-src/kedavra/engine/kfg_vk.c -lvulkan -lm -o bench/kfg_vktest
           for p in bench/*.spv; do spirv-val --target-env vulkan1.2 "$p"; done
-          bench/kfg_vktest --spv bench
+          bench/kfg_vktest --spv bench --size 640x400
           python - <<'PY'
           import zipfile,pathlib
           p=next(pathlib.Path("pro").rglob("*.zip"))
