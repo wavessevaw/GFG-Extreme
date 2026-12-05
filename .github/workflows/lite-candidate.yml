@@ -9,7 +9,7 @@ permissions:
   actions: read
 jobs:
   package:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -40,6 +40,15 @@ jobs:
           npx playwright-core install --with-deps chromium
           mkdir -p evidence
           node frontend/harness/smoke.mjs evidence
+      - name: Commit current frontend
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add dist/index.js
+          if ! git diff --cached --quiet; then
+            git commit -m 'Build Lite frontend [skip ci]'
+            git push origin HEAD:release/4.1.0-lite
+          fi
       - name: Verify native generation and build Lite package
         run: |
           tar xzf engine-input.tar.gz
