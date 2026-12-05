@@ -26,7 +26,7 @@ window.SteamClient = { Apps: {
   GetResolutionOverrideForApp: async () => window.__resolution,
   SetAppResolutionOverride: (id, value) => { window.__steamCalls.push(["set", id, value]); window.__resolution = value; },
   RegisterForAppDetails: (id, cb) => { cb({ bOverrideInternalResolution: window.__internal }); return {unregister: () => {}}; },
-  ToggleOverrideResolutionForInternalDisplay: id => { window.__steamCalls.push(["toggle", id]); window.__internal = !window.__internal; },
+  ToggleOverrideResolutionForInternalDisplay: id => { window.__steamCalls.push(["toggle", id]); window.__internal = !window.__internal; if (!window.__internal && window.__resetOnToggle) window.__resolution = "Default"; },
   RegisterForGameActionStart: cb => { window.__launch = cb; return {unregister: () => { window.__launch = null; }}; } } };
 window.__calls = []; window.__state = ${JSON.stringify(state)}; const __cat = ${JSON.stringify(catalog)};
 var callable = (n) => async (...a) => { window.__calls.push([n, a]); return ({ get_state: () => structuredClone(window.__state), set_core: (key, tech, on) => {
@@ -137,11 +137,11 @@ if (JSON.stringify(launchCalls) !== JSON.stringify([[42, 0x81234567], null])) er
 await page.evaluate(() => {
   localStorage.setItem('gfg.sr2.resolution.' + window.App.m_CurrentUser.strSteamID,
     JSON.stringify([[42, {resolution:'Native',internal:false,changedInternal:true}]]));
-  window.__resolution = '1024x640'; window.__internal = true;
+  window.__resolution = '1024x640'; window.__internal = true; window.__resetOnToggle = true;
   window.__recoveryPlugin = window.__P.default();
 });
 await page.waitForFunction(() => window.__resolution === 'Native' && !window.__internal, null, {timeout:5000});
-await page.evaluate(() => window.__recoveryPlugin.onDismount());
+await page.evaluate(() => { window.__recoveryPlugin.onDismount(); window.__resetOnToggle = false; });
 // Exercise the Decky callback contract as well as native keyboard and touch.
 await page.evaluate(() => {
  window.DFL.Focusable = ({onActivate,onClick,onButtonDown,...rest}) =>

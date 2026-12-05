@@ -10,6 +10,7 @@ const h = (t, p, ...c) => R.createElement(t, p, ...c);
 // Every backend call goes through here: a failure is shown, never swallowed.
 // Steam may launch an app with its own SR preference while Dash shows another profile.
 let launchSettings;
+let restoreSteamResolution;
 let stateVersion = 0;
 const srFor = (id, settings = launchSettings) =>
   settings?.profiles?.["app:" + id]?.core?.super_resolution ?? settings?.engine?.super_resolution;
@@ -151,7 +152,10 @@ function KedavraCore({s, set}) {
   const F = window.DFL?.Focusable;
   function button(key, title, caption) {
     const on = selected[key], status = coreStatus(s, key, on);
-    const change = () => set(() => rpc.core(s.profiles.active, key, !on));
+    const change = () => set(async () => {
+      await rpc.core(s.profiles.active, key, !on);
+      if (key === "super_resolution" && on) await restoreSteamResolution?.();
+    });
     const props = {key, className: "core-key " + key + (on ? " on" : ""), role: "button",
       "aria-label": title + ", " + status, "aria-pressed": on, onClick: change};
     return h(F || "button", F ? {...props, onActivate: change} : {...props, type:"button"},
@@ -544,22 +548,35 @@ function installSteamResolution() {
     const old = journal.get(id);
     if (!old) return;
     const generation = epoch;
-    const now = await read(id);
+    let now = await read(id);
     assertOwner(generation);
-    if (old.changedInternal !== false && now.internal && !old.internal) {
-      apps.ToggleOverrideResolutionForInternalDisplay(id);
-      await wait(id, x => !x.internal);
+    // Persist the restore intent before touching Steam: a failed readback must
+    // not lose the saved mode, even if an internal-display toggle resets it.
+    if (!old.restore) {
+      old.restore = {resolution: now.resolution === target ? old.resolution : now.resolution,
+        internal: old.changedInternal !== false && !old.internal ? false : now.internal};
+      try { save(); } catch (error) { delete old.restore; throw error; }
+    }
+    const wanted = old.restore;
+    if (now.resolution !== wanted.resolution) {
+      await deadline(apps.SetAppResolutionOverride(id, wanted.resolution));
+      now = await wait(id, x => x.resolution === wanted.resolution);
     }
     assertOwner(generation);
-    if (old.resolution !== target && now.resolution === target && (await read(id)).resolution === target) {
-      assertOwner(generation);
-      apps.SetAppResolutionOverride(id, old.resolution);
-      await wait(id, x => x.resolution === old.resolution);
+    if (now.internal !== wanted.internal) {
+      await deadline(apps.ToggleOverrideResolutionForInternalDisplay(id));
+      now = await wait(id, x => x.internal === wanted.internal);
     }
+    assertOwner(generation);
+    // Steam may change the resolution property when toggling the internal override.
+    if (now.resolution !== wanted.resolution) {
+      await deadline(apps.SetAppResolutionOverride(id, wanted.resolution));
+    }
+    await wait(id, x => x.resolution === wanted.resolution && x.internal === wanted.internal);
     assertOwner(generation);
     journal.delete(id);
+    try { save(); } catch (error) { journal.set(id, old); throw error; }
     prepared.delete(id);
-    save();
   };
   const prepare = id => {
     if (!id || disposed || restoring || !ledgerReady) return Promise.resolve(false);
@@ -633,26 +650,32 @@ function installSteamResolution() {
     // Other launch surfaces can bypass RunGame. Best effort only, no forced restart.
     if (!pendingLaunch.has(id) && Date.now() - (prepared.get(id) || 0) > 5000) prepare(id);
   });
-  const restore = (disabledOnly = false) => {
+  const restore = (disabledOnly = false, settings = launchSettings) => {
     if (restoring) return restoring;
     restoring = (async () => {
       await Promise.allSettled(Array.from(inflight.values()));
       for (const id of journal.keys()) {
-        if (disabledOnly && srFor(id) !== false) continue;
+        if (disabledOnly && srFor(id, settings) !== false) continue;
         try { await restoreOne(id); } catch (e) { report(e); }
       }
     })().finally(() => { restoring = false; });
     return restoring;
   };
+  const restoreDisabled = async () => {
+    const s = await deadline(rpc.state(), 1500);
+    if (s?.settings) await restore(true, s.settings);
+  };
+  restoreSteamResolution = restoreDisabled;
   const timer = setInterval(async () => {
     if (disposed || restoring || !journal.size) return;
     try {
       const s = await deadline(rpc.state(), 1500);
-      if ([...journal.keys()].some(id => srFor(id, s?.settings) === false)) await restore(true);
+      if ([...journal.keys()].some(id => srFor(id, s?.settings) === false)) await restore(true, s.settings);
     } catch (e) { report(e); }
   }, 2000);
   return () => {
     disposed = true;
+    if (restoreSteamResolution === restoreDisabled) restoreSteamResolution = void 0;
     clearInterval(timer);
     sub?.unregister?.();
     accountSub?.unregister?.();

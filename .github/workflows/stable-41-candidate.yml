@@ -33,7 +33,7 @@ jobs:
           import zipfile, hashlib, json
           from pathlib import Path
           with zipfile.ZipFile("before.zip") as a, zipfile.ZipFile(next(Path("out").glob("*.zip"))) as b:
-              names = [n for n in a.namelist() if not n.endswith("/") and (n.startswith("GFG-Extreme/runtime/") and not n.endswith("/VERSION") or n.startswith("GFG-Extreme/bench/") or n in ("GFG-Extreme/dist/index.js", "GFG-Extreme/py_modules/gfg_plugin/governor.py", "GFG-Extreme/py_modules/gfg_plugin/autopilot.py", "GFG-Extreme/py_modules/gfg_plugin/service.py"))]
+              names = [n for n in a.namelist() if not n.endswith("/") and (n.startswith("GFG-Extreme/runtime/") and not n.endswith("/VERSION") or n.startswith("GFG-Extreme/bench/") or n in ("GFG-Extreme/py_modules/gfg_plugin/governor.py", "GFG-Extreme/py_modules/gfg_plugin/autopilot.py", "GFG-Extreme/py_modules/gfg_plugin/service.py"))]
               assert all(a.read(n)==b.read(n) for n in names)
               Path("evidence/identity.json").write_text(json.dumps({n:hashlib.sha256(b.read(n)).hexdigest() for n in names},indent=2))
           PY
