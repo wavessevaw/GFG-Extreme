@@ -1,0 +1,85 @@
+name: SEP6 and Blade interaction audit
+on:
+  push:
+    branches: [fix/4.1.0-blade-live]
+    paths: ['.github/workflows/sep6-blade-interaction.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  compare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: wavessevaw/GSF_Kedavra
+          ref: af367bb17a53f13dc3e92e485e8075072eca45b8
+          path: engine
+      - uses: actions/download-artifact@v4
+        with:
+          name: GFG-Extreme-4.1.1-blade.1-Decky
+          run-id: 47502563246
+          github-token: ${{ github.token }}
+      - name: Compare original phase banks and independent Blade on actual SEP6 outputs
+        run: |
+          set -euxo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y build-essential libvulkan-dev mesa-vulkan-drivers python3-numpy python3-pil
+          unzip -q GFG-Extreme-v4_1_1-blade_1.zip 'GFG-Extreme/bench/*' -d candidate
+          b="$PWD/candidate/GFG-Extreme/bench"
+          chmod +x "$b"/kfg_*test
+          cc -std=c11 -O2 -Iengine/kedavra/engine tools/blade_native/replay.c engine/kedavra/engine/kfg_vk.c -lvulkan -lm -o "$b/kfg_bladetest"
+          export VK_ICD_FILENAMES=$(find /usr/share/vulkan/icd.d -name '*lvp*.json' -print -quit)
+          mkdir -p evidence
+          /usr/bin/python3 - <<'PY'
+          import numpy as np,json,subprocess
+          from pathlib import Path
+          from PIL import Image
+          b=Path("candidate/GFG-Extreme/bench").resolve()
+          scenes=[]
+          for p in sorted(Path("docs/blade3").glob("*/Native 800p.png")):
+              im=Image.open(p).convert("RGBA")
+              if im.size==(1280,800):
+                  scenes.append((p.parent.name,im))
+              else:
+                  print("Skipping non-fullsize",p,im.size)
+          if not scenes:
+              raise RuntimeError("No matching native references")
+          def run(tool,opts,data):
+              return subprocess.run([str(b/tool),str(b),*opts],input=data,capture_output=True,check=True).stdout
+          def pix(raw):
+              return np.frombuffer(raw,np.uint8).reshape(800,1280,4)
+          def lum(a):
+              return a[:,:,:3].astype(np.float32)@np.array([.2126,.7152,.0722],np.float32)
+          def lap(y):
+              return 4*y[1:-1,1:-1]-y[:-2,1:-1]-y[2:,1:-1]-y[1:-1,:-2]-y[1:-1,2:]
+          results=[]
+          for name,im in scenes:
+              target=lum(np.asarray(im))
+              native=im.tobytes()
+              low=im.resize((1024,640),Image.Resampling.LANCZOS).tobytes()
+              for focus in [False,True]:
+                  opts=[] if focus else ["--no-focus"]
+                  baseline=run("kfg_stacktest",opts+["--no-blade"],low)
+                  phase=run("kfg_bladetest",["3" if focus else "1"],baseline)
+                  generic=run("kfg_bladetest",["2" if focus else "0"],baseline)
+                  integrated=run("kfg_stacktest",opts,low)
+                  assert integrated==phase,"integrated dispatch differs from separate phase dispatch"
+                  for mode,raw in [("phase",phase),("independent",generic)]:
+                      y=lum(pix(raw));base=lum(pix(baseline));d=np.abs(pix(raw).astype(np.int16)-pix(baseline).astype(np.int16))
+                      row={"scene":name,"focus":focus,"mode":mode,"mae_effect_8bit":float(np.mean(np.abs(y-base))),"changed_pixels_pct":float(np.mean(np.any(d[:,:,:3]>0,axis=-1))*100),"effect_p95":float(np.percentile(np.abs(y-base),95)),"lap_energy_ratio":float(np.sqrt(np.mean(lap(y)**2))/max(1e-6,np.sqrt(np.mean(lap(target)**2)))),"lap_error":float(np.sqrt(np.mean((lap(y)-lap(target))**2))),"baseline_lap_error":float(np.sqrt(np.mean((lap(base)-lap(target))**2)))}
+                      print(row,flush=True);results.append(row)
+                      Image.frombytes("RGBA",(1280,800),raw).save(f"evidence/{name}-focus{int(focus)}-{mode}.png")
+                  Image.frombytes("RGBA",(1280,800),baseline).save(f"evidence/{name}-focus{int(focus)}-base.png")
+              stand=run("kfg_bladetest",["0"],native)
+              print(name,"native Blade effect",float(np.mean(np.abs(lum(pix(stand))-target))),flush=True)
+          Path("evidence/metrics.json").write_text(json.dumps(results,indent=2))
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: SEP6-Blade-interaction
+          path: evidence/
