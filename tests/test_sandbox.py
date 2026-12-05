@@ -8,6 +8,8 @@ from sandbox import run
 class SandboxTest(unittest.TestCase):
     """Every virtual-Deck scenario must pass (model results; see docs/SANDBOX_REPORT.md)."""
 
+    maxDiff = None
+
     def test_all_scenarios(self):
         results = run.run_all()
         failed = {n: [c for c in r["checks"] if not c["ok"]] for n, r in results.items() if not r["pass"]}
