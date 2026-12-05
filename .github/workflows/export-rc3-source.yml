@@ -1,0 +1,68 @@
+name: Export RC3 source for offline review
+on:
+  push:
+    branches: [export/rc3-source-review]
+permissions:
+  contents: read
+jobs:
+  export:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 5ae3c75edd401bd5468ebec1403b8228ed6c39c7
+          path: plugin
+      - uses: actions/checkout@v4
+        with:
+          repository: wavessevaw/GSF_Kedavra
+          ref: a945affff0a95327eb5278ac25521213b745dc08
+          path: engine
+      - name: Export tracked UTF-8 source
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import hashlib, json, pathlib, subprocess
+          roots=[('GFG-Extreme',pathlib.Path('plugin')),('GSF_Kedavra',pathlib.Path('engine'))]
+          files=[]; omitted=[]
+          for name,root in roots:
+              sha=subprocess.check_output(['git','-C',str(root),'rev-parse','HEAD'],text=True).strip()
+              raw=subprocess.check_output(['git','-C',str(root),'ls-files','-z'])
+              for b in raw.split(b'\0'):
+                  if not b: continue
+                  rel=b.decode('utf-8')
+                  p=root/rel
+                  if not p.is_file():
+                      omitted.append((name,rel,'not a regular file')); continue
+                  data=p.read_bytes()
+                  try: s=data.decode('utf-8')
+                  except UnicodeDecodeError:
+                      omitted.append((name,rel,'binary')); continue
+                  if '\0' in s:
+                      omitted.append((name,rel,'binary')); continue
+                  if s.startswith('version https://git-lfs.github.com/spec/v1\n'):
+                      omitted.append((name,rel,'Git LFS pointer only')); continue
+                  files.append((name,sha,rel,data,s))
+          target=pathlib.Path('GFG-Extreme-RC3-full-source.txt')
+          with target.open('w',encoding='utf-8',newline='\n') as out:
+              out.write('GFG EXTREME 4.1.0 RC.3 — OFFLINE SOURCE REVIEW\n')
+              out.write('Plugin commit: 5ae3c75edd401bd5468ebec1403b8228ed6c39c7\n')
+              out.write('Engine commit: a945affff0a95327eb5278ac25521213b745dc08\n')
+              out.write('Includes every tracked UTF-8 text file in both pinned repositories; upstream Gamescope itself is not included, but the integration patches are included. Binary assets are omitted.\n')
+              out.write(f'Text files: {len(files)}; omitted: {len(omitted)}\n')
+              out.write('REVIEW GOAL: reduce computational cost without disabling features, reducing image quality, changing frame generation accuracy, or weakening Governor safeguards. Distinguish measured results from hypotheses. Identify precise paths, functions, patches and validation tests.\n\n')
+              out.write('FILE INDEX\n')
+              for name,sha,rel,data,s in files:
+                  out.write(f'{name}/{rel} | {len(data)} bytes | sha256 {hashlib.sha256(data).hexdigest()}\n')
+              out.write('\nOMITTED FILES\n')
+              for name,rel,reason in omitted:
+                  out.write(f'{name}/{rel} | {reason}\n')
+              for name,sha,rel,data,s in files:
+                  out.write(f'\n\n{"="*80}\nBEGIN FILE: {name}/{rel}\nCOMMIT: {sha}\n{"="*80}\n')
+                  out.write(s)
+                  out.write(f'\nEND FILE: {name}/{rel}\n')
+          print(target, target.stat().st_size, len(files), len(omitted))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: RC3-offline-source
+          path: GFG-Extreme-RC3-full-source.txt
