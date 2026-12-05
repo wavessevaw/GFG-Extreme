@@ -6,12 +6,9 @@ Files in the user's home are handed to the user; session-bus tools run as the us
 from __future__ import annotations
 
 import asyncio
-import json
-import os
-import subprocess
 import time
 from pathlib import Path
-from typing import Any, Dict, Optional
+from typing import Any, Dict
 
 import decky  # provided by Decky Loader at runtime
 
@@ -29,7 +26,7 @@ from .kedavra.install import Installer
 from .service import Service
 from .settings import Settings
 from .steamos_tdp import SteamOSManagerTdp
-from .user_files import ensure_dir, home_owner, read_json, write_json_atomic
+from .user_files import ensure_dir, home_owner, write_json_atomic
 
 PLUGIN_DIR = Path(__file__).resolve().parent.parent.parent
 
@@ -167,7 +164,8 @@ class Plugin:
             await self._worker(self.settings.set_mode, mode)
             if mode == "off":
                 await self._worker(self.service.governor.stop, "disabled")
-                await self._worker(self.service._disable_generation)
+                if (await self._worker(self._gate)).get("state") == "ready":
+                    await self._worker(self.service._disable_generation)
             return {"ok": True, "mode": mode}
 
     # ------------------------------------------------------------------ engine
@@ -184,7 +182,7 @@ class Plugin:
             ok = result.get("ok", True) is not False
             if ok:
                 await self._worker(self.coexist.mark_owner)
-                record = {"version": self.inst.bundled_version(), "boot_id": engine_gate.boot_id() if ok else "",
+            record = {"version": self.inst.bundled_version(), "boot_id": engine_gate.boot_id() if ok else "",
                       "error": "" if ok else str(result.get("log") or result.get("error") or "install failed")}
             try:
                 await self._worker(write_json_atomic, self.data / "engine-install.json", record, self.owner)

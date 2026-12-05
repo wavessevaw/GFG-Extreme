@@ -181,8 +181,8 @@ class PowerGovernor:
         self.cool_since: Optional[float] = None
         self.warm = False                             # from 80 C: no climbing to a higher point
         self.dock = False                             # an external display: warm hold in every mode
-        self.benchmark_seed = False
-        self.benchmark_applied = False
+
+
         self.start_hint: Optional[float] = None       # the game list's start TDP (light 7 W, heavy 15 W)
         self.warm_cool_since: Optional[float] = None
         # cap -> (TDP that failed, until, repeats): no probe at or below that TDP until then
@@ -266,13 +266,6 @@ class PowerGovernor:
         self.tdp = self.player_ceiling
         if self.ceiling < self.tdp - 0.05:
             self._write(self.ceiling, "autopilot-ceiling")
-        # Apply the accepted game/mode benchmark immediately, rather than
-        # restoring the previous player ceiling for another measurement cycle.
-        # This is an adaptive starting point, not a permanent upper limit.
-        if self.benchmark_applied and self.start_hint is not None:
-            selected = max(self._limits()["low"] or MIN_TDP_W,
-                           min(self.start_hint, self.ceiling))
-            self._write(selected, "benchmark-applied")
         now = self.clock()
         failures = self.model.floor_failures(key) if self.model else {}
         for point, (tdp, age, n) in failures.items():
@@ -288,7 +281,7 @@ class PowerGovernor:
 
     def _ceiling_for(self, objective: str) -> float:
         player = self.player_ceiling or 15.0
-        if self.dock or self.benchmark_seed:
+        if self.dock:
             # Dock (user, 3.1.0): a high TDP is fine on the TV, the temperature guards it. SteamOS
             # gives 20 W on the dock's power (Deck report 3.1.2): the Governor used to pull it back
             # to 15 W and the pilot then dropped to x2.4 "at full power".
@@ -297,12 +290,10 @@ class PowerGovernor:
 
     def _first_level(self, cap: int) -> None:
         """The first TDP at a point: what held last time plus a watt, else the objective's start."""
-        if (self.objective == "quality" and not self.benchmark_seed) or not self.ceiling:
+        if self.objective == "quality" or not self.ceiling:
             return
         learned = self.model.get(f"{self.key}|cap{cap}") if self.model else None
-        if self.benchmark_seed and self.start_hint is not None and (self.key, self.objective) not in self.started:
-            target, why = min(self.start_hint, self.ceiling), "benchmark-start"
-        elif learned and learned.get("tdp_w"):
+        if learned and learned.get("tdp_w"):
             target, why = float(learned["tdp_w"]) + 1.0, "warm-start"
         elif (self.key, self.objective) not in self.started:
             # A fresh game starts low; later unknown points keep the level the session reached.
@@ -421,8 +412,8 @@ class PowerGovernor:
         key = str(sample.get("key") or "")
         objective = sample.get("objective") if sample.get("objective") in OBJECTIVES else "balanced"
         self.dock = bool(sample.get("dock"))
-        self.benchmark_seed = bool(sample.get("benchmark_seed"))
-        self.benchmark_applied = bool(sample.get("benchmark_applied"))
+
+
         hint = sample.get("start_w")
         self.start_hint = float(hint) if isinstance(hint, (int, float)) and hint > 0 else None
         if key != self.key:
@@ -434,8 +425,8 @@ class PowerGovernor:
             self.key = key
             # The reset clears the session's dock flag: the ceiling taken at the start needs it.
             self.dock = bool(sample.get("dock"))
-            self.benchmark_seed = bool(sample.get("benchmark_seed"))
-            self.benchmark_applied = bool(sample.get("benchmark_applied"))
+
+
             self.start_hint = float(hint) if isinstance(hint,(int,float)) and hint>0 else None
             if self.enabled:
                 self._start(key, objective)
@@ -470,11 +461,7 @@ class PowerGovernor:
             self.window_start = now
             self.recent.clear()
             self.probe_from = None
-            if self.benchmark_applied and self.start_hint is not None:
-                # Returning to a mode with an accepted point must reapply that
-                # mode's TDP, even if the mode was already visited this session.
-                self._write(min(self.start_hint, self.ceiling), "benchmark-mode-restored")
-            elif objective == "quality":
+            if objective == "quality":
                 self._write(self.ceiling or 15.0, "quality")
             elif self.cap > 0:
                 self._first_level(self.cap)
@@ -499,12 +486,8 @@ class PowerGovernor:
         if sample.get("hold_ceiling"):
             if self.search_probe and not self._finish_search(now, False):
                 return self.status()
-            # A user-applied benchmark has already measured the native-FPS
-            # point. Do not override that TDP with a redundant full-power
-            # probe. The fast FPS guard below still raises power on a real dip.
             self.hold = True
-            if not self.benchmark_applied:
-                self._write(self.ceiling or 15.0, "pilot-measures")
+            self._write(self.ceiling or 15.0, "pilot-measures")
             self.window, self.window_start, self.healthy_since = [], now, None
             self.recent.clear()
             self.probe_from = None
@@ -544,10 +527,6 @@ class PowerGovernor:
                 return self.status()
         elif self._fast_guard(now, sample):
             return self.status()
-        if self._probing(sample):
-            # Its A/B windows need a fixed TDP; our own verdict starts over once it is done.
-            self.window, self.window_start = [], now
-            return self.status()
         if now - self.changed_at < SETTLE_S:
             self.window_start = now
             return self.status()
@@ -575,7 +554,7 @@ class PowerGovernor:
         self.window = []
         self.window_start = now
         self.last = verdict
-        self._decide(now, verdict, temp, self._probing(sample))
+        self._decide(now, verdict, temp)
         return self.status()
 
     def _stable_check(self, draw: Any) -> bool:
@@ -653,11 +632,6 @@ class PowerGovernor:
             return True
         return float(draw) >= self.tdp - DRAW_BINDING_W
 
-    @staticmethod
-    def _probing(sample: Dict[str, Any]) -> bool:
-        """Power Split or the GPU clock ceiling is trying a step: the TDP stays where it is."""
-        return bool(sample.get("experiment") or sample.get("probe_active"))
-
     def _cancel_search(self, now: float, reason: str) -> None:
         """Thermal and ownership safety take precedence; never restore over either."""
         self.search_at[self.cap] = now + search_backoff(self.objective, 1)
@@ -722,48 +696,11 @@ class PowerGovernor:
         self.probe_bad = 0
         return True
 
-    def interrupt_search(self, now: float, temp: Optional[float]) -> None:
-        """Continue mandatory recovery while Boost suspends regular telemetry."""
-        if self.restore_pending:
-            self.stop("retry-restore")
-            return
-        if not self.owned or (not self.search_probe and self.acquisition_restore is None):
-            return
-        if self.acquisition_restore is not None:
-            if temp is not None and temp >= HOT_C:
-                if self.tdp is not None:
-                    self.thermal_ceiling = min(self._top(), self.tdp)
-                self.acquisition_restore = None
-                self.probe_from = None
-                self._unlock("thermal")
-                self._thermal(now, temp)
-            else:
-                self._retry_acquisition_restore()
-            return
-        if self._verified().get("external_change"):
-            previous = self.probe_from
-            self._cancel_search(now, "external-change")
-            if previous is not None:
-                self.tdp = previous
-            self.owned = False
-            self.external_at = now
-            return
-        if temp is not None and temp >= HOT_C:
-            if self.tdp is not None:
-                self.thermal_ceiling = min(self._top(), self.tdp)
-            self._cancel_search(now, "thermal")
-            self._thermal(now, temp)
-            return
-        self._finish_search(now, False)
-
     def _search_guard(self, now: float, sample: Dict[str, Any]) -> bool:
         """Fast rollback only for a periodic experiment, never normal acquisition."""
         if not self.search_probe or self.probe_from is None:
             return False
         if self.search_restore_pending:
-            self._finish_search(now, False)
-            return True
-        if self._probing(sample):
             self._finish_search(now, False)
             return True
         real, pace = sample.get("real"), sample.get("pace")
@@ -901,7 +838,7 @@ class PowerGovernor:
             self._write(target, f"{why}:{med:.0f}/{self.cap}")
         return True
 
-    def _decide(self, now: float, verdict: Dict[str, Any], temp: Optional[float], experiment: bool = False) -> None:
+    def _decide(self, now: float, verdict: Dict[str, Any], temp: Optional[float]) -> None:
         assert self.tdp is not None and self.ceiling is not None
         if self.search_probe:
             if verdict["ok"] is None:
@@ -962,7 +899,7 @@ class PowerGovernor:
             self.healthy_since = now
         if not self.learned and now - self.healthy_since >= LEARN_AFTER_S and self.model:
             self.learned = bool(self.model.record(f"{self.key}|cap{self.cap}", "tdp", self.tdp))
-        if self.objective == "quality" or experiment:
+        if self.objective == "quality":
             return
         dips = verdict.get("p5", self.cap) < P5_RATIO.get(self.objective, 0.90) * self.cap
         if dips != self.dips:

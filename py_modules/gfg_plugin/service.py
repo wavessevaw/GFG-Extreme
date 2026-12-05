@@ -16,14 +16,13 @@ from .autopilot import Autopilot
 from .governor import PowerGovernor
 from .game_book import GameBook, START_W as CLASS_START_W
 from .governor_device import external_display_connected
-from . import rates as hudmod
+from . import rates as cadence
 from .pilot import PointPilot, ladder
 from .policy import Policy, PolicyCoordinator
 from .session_stats import SessionStats
 
 GAME_GRACE_S = 10.0   # the QAM or a loading screen does not end a game session
 STEAM_APP = 769
-HDR_RESEND_S = 10.0
 DOCK_CHECK_S = 5.0    # an external display (the dock) is looked up this often
 POWER_EVERY_S = 2.0   # battery and charger readings
 # No game (user, 3.1.1): after a game GFG resets everything and computes nothing. An idle tick
@@ -54,7 +53,7 @@ class Service:
         self.pilot = PointPilot(clock=clock, journal=self._j("pilot"))
         self.autopilot = Autopilot(clock=clock)
         self.governor = PowerGovernor(actuator, model, clock=clock, journal=self._j("governor"))
-        self.rates = hudmod.Rates()
+        self.rates = cadence.Rates()
         self.stats = SessionStats()
         self.last_game_at = -1e9
         self.app = 0
@@ -126,12 +125,10 @@ class Service:
             self.last_policy=None
             self.coord=PolicyCoordinator(self.ctl, clock=self.clock, journal=self._j("policy"))
 
-            self.snapshot={"game":False,"app":0,"engine":self._engine_view(st),"governor":self.governor.status(),"live":hudmod.live_for({},None)}
+            self.snapshot={"game":False,"app":0,"engine":self._engine_view(st),"governor":self.governor.status(),"live":cadence.live_for({},None)}
             return self.snapshot
         rates = self.rates.update(st) if fresh else None
-        if not fresh:
-            self.rates.prev = None
-        live = hudmod.live_for(st if fresh else {}, rates)
+        live = cadence.live_for(st if fresh else {}, rates)
         app = int(st.get("app_id") or 0) if fresh else 0
         if app and app != STEAM_APP:
             if app != self.app:
@@ -149,9 +146,15 @@ class Service:
         elif self.idle and self.idle_rev==getattr(self.settings,"rev",0):
             return self._idle_tick(now,st,fresh,live)
         data=self.settings.data
-        mode=data['mode']
-        enabled=mode!='off'
-        objective=mode if enabled else 'autopilot'
+        mode=data["mode"]
+        enabled=mode!="off"
+        objective=mode if enabled else "autopilot"
+        if not enabled and self.last_policy is not None and self.last_policy.multiplier != 0:
+            self._end_session("disabled")
+            self.pilot.reset()
+            self.noted_point=None
+        elif enabled and game and self.last_policy is not None and self.last_policy.multiplier == 0:
+            self.stats.start(self.app,now)
         sensors = self.sensors.sample() if self.sensors else {}
         power = self._power(now)
         temp = sensors.get("temp_c")
@@ -159,7 +162,7 @@ class Service:
         if objective == "autopilot":
             # Autopilot is its own adaptive mode (it does not switch between Battery, Balanced
             # and Quality); this only tracks the battery and the reason shown in the panel.
-            ap = self.autopilot.decide("auto", power, temp)
+            ap = self.autopilot.decide(power, temp)
             auto_reason = ap["reason"]
         # Keep the last measured output rate across brief telemetry gaps in this game.
         refresh = self.cur[1] if self.cur[0] == self.app else 90
@@ -248,7 +251,7 @@ class Service:
         self.pilot.reset()
         self.pilot.context = None
         self.autopilot.reset()
-        self.rates = hudmod.Rates()
+        self.rates = cadence.Rates()
         self.noted_point = None
         self.cur = (0, 90, self.dock)
 

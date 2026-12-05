@@ -45,7 +45,7 @@ class Autopilot:
             self.cool_since = None
         return self.hot
 
-    def decide(self, preference: str, power: Dict[str, Any], temp_c: Optional[float]) -> Dict[str, Any]:
+    def decide(self, power: Dict[str, Any], temp_c: Optional[float]) -> Dict[str, Any]:
         pct = power.get("percent")
         if not isinstance(pct, (int, float)) or isinstance(pct, bool) or not 0 <= pct <= 100:
             pct = None

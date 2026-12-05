@@ -109,18 +109,8 @@ def lowest_point(refresh: int, objective: str, light: bool = False, dock: bool =
     return next((c for c in steps if refresh / c <= mult + 1e-6), steps[-1])
 
 
-def x375_cap(refresh: int) -> int:
-    return ladder(refresh)[0]
-
-
 def x3_cap(refresh: int) -> int:
     return div_up(max(30, int(refresh)), 3)
-
-
-def capped(steps: List[int], refresh: int, above_x3: bool) -> List[int]:
-    """Above x3 (user, 3.1.1): "above x3 plays very badly", so x3 is the limit in every mode and
-    x3.75 is unlocked only by the setting."""
-    return steps if above_x3 else [c for c in steps if c >= x3_cap(refresh)]
 
 
 def mult_label(refresh: int, cap: int) -> str:
@@ -193,17 +183,9 @@ class PointPilot:
         managed)."""
         fg = ctx.get("fg", "auto")
         refresh = int(ctx.get("refresh") or 90)
-        above = bool(ctx.get("above_x3"))
-        steps = capped(ladder(refresh), refresh, above)
-        if fg == "x3.75" and not above:
-            fg = "x3"
+        steps = [c for c in ladder(refresh) if c >= x3_cap(refresh)]
         objective = ctx.get("objective", "balanced")
-        benchmark_point = ctx.get("benchmark_point")
-        if (fg == "auto" and isinstance(benchmark_point, int)
-                and steps[0] <= benchmark_point <= refresh):
-            # A measured Quality point may exceed the ordinary x2 ladder.
-            steps = sorted(set(steps + [benchmark_point]))
-        context = (ctx.get("app"), refresh, fg, objective, int(ctx.get("base_fps") or 0), bool(ctx.get("dock")), above)
+        context = (ctx.get("app"), refresh, fg, objective, bool(ctx.get("dock")))
         if context != self.context:
             keep = (self.context is not None and self.context[:3] == context[:3] and self.point
                     and self.context[3] != "battery")
@@ -215,16 +197,11 @@ class PointPilot:
         if fg == "off":
             self.phase, self.point = "off", 0
             return {**self._request(0, 0, 0, False), **self.snapshot(refresh)}
-        if fg in ("x2", "x3"):
+        if fg == "x2":
             self.phase, self.point = "fixed", div_up(refresh, int(fg[1]))
             req = self._request(int(fg[1]), 0, 0, False)
             self._guard_fixed(ctx)
             return {**req, **self.snapshot(refresh)}
-        if fg in ("x3.75", "custom"):
-            cap = x375_cap(refresh) if fg == "x3.75" else max(20 if above else x3_cap(refresh), min(refresh, int(ctx.get("base_fps") or 45)))
-            self.phase, self.point = "fixed", cap
-            self._guard_fixed(ctx)
-            return {**self._request(1, cap, 0, False), **self.snapshot(refresh)}
         return {**self._auto(ctx, steps, objective), **self.snapshot(refresh)}
 
     def _guard_fixed(self, ctx: Dict[str, Any]) -> None:
@@ -285,15 +262,7 @@ class PointPilot:
         known = ctx.get("known_point") or (ctx.get("stable_point") if ctx.get("autopilot") else None)
         known = int(known) if isinstance(known, (int, float)) else None
         if self.phase in ("idle",):
-            accepted_point = ctx.get("benchmark_point") if ctx.get("benchmark_applied") else None
-            supported = [v for v in steps if bottom <= v <= top]
-            if isinstance(accepted_point, int) and accepted_point > 0 and supported:
-                # Even an out-of-ladder measured FPS must not fall back to
-                # Pilot's full-power "measure" phase after the user chose APPLY.
-                # Keep the closest mode-compatible point; Governor guards it.
-                chosen = min(supported, key=lambda v: abs(v - accepted_point))
-                self._go("locked", "user-applied Benchmark point", chosen)
-            elif objective == "battery":
+            if objective == "battery":
                 self._go("locked", "Battery: a low point, generation fills the refresh", floor)
             elif self.point:
                 self._go("locked", "kept the measured point", max(min(self.point, top), bottom))
@@ -323,7 +292,7 @@ class PointPilot:
                 if self.clean_since is None:
                     self.clean_since = now
                 nxt = [c for c in steps if c > self.point]
-                if (nxt and objective != "battery" and not ctx.get("benchmark_applied")
+                if (nxt and objective != "battery"
                         and self._may_climb(ctx, nxt[0])
                         and self._headroom(verdict, self.point, nxt[0])):
                     self.promote_wait = min(self.promote_wait, max(HEADROOM_WAIT_S, self.headroom_backoff))
@@ -353,7 +322,7 @@ class PointPilot:
                                        f"the game does not hold {bottom} (this mode's lowest point) even at full power")
         if self._over_power_target(ctx, steps, now):
             return self._request(1, self.point, 0, False)
-        if (objective != "battery" and not ctx.get("benchmark_applied")
+        if (objective != "battery"
                 and self.clean_since is not None and self.point < top
                 and now - self.clean_since >= self.promote_wait and ctx.get("at_ceiling_possible", True)
                 and self._may_climb(ctx, [c for c in steps if c > self.point][0])):
@@ -367,12 +336,7 @@ class PointPilot:
     def _battery_point(ctx: Dict[str, Any], steps: List[int]) -> int:
         """Battery's point. x3.75 shows the most artefacts: Autopilot keeps x3 (30 at 90 Hz) and
         goes to x3.75 only on a low battery; the Battery mode chosen by hand keeps x3.75."""
-        measured = ctx.get("benchmark_point")
-        if ctx.get("objective") == "battery" and measured in steps:
-            return measured
-        full = ladder(int(ctx.get("refresh") or 90))
-        point = full[1] if ctx.get("autopilot") and not ctx.get("low_battery") and len(full) > 1 else full[0]
-        return max(point, steps[0])
+        return steps[0]
 
     def _may_climb(self, ctx: Dict[str, Any], nxt: int) -> bool:
         """Autopilot climbs only from the ideal power and never into a point that cost too much."""
