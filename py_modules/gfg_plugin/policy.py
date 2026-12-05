@@ -263,7 +263,7 @@ class PolicyCoordinator:
             "confirmed_rev": self.s.confirmed_rev,
             "epoch": self.s.epoch,
             "wanted": None if w is None else {"multiplier": w.multiplier, "base_fps": w.base_fps,
-                                              "auto_floor": w.auto_floor, "post": w.post},
+                                              "auto_floor": w.auto_floor},
             "applied": None if a is None else {"multiplier": a.multiplier, "base_fps": a.base_fps,
-                                               "auto_floor": a.auto_floor, "post": a.post},
+                                               "auto_floor": a.auto_floor},
         }
