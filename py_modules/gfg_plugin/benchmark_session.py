@@ -20,7 +20,10 @@ class BenchmarkSession:
         self.message = ''
 
     def context(self, st, profile, power, refresh, dock):
-        return dict(app=int(st.get('app_id') or 0), refresh=refresh, dock=dock,
+        app = int(st.get('app_id') or 0)
+        core = self.s.settings.core_for(app)
+        return dict(app=app, refresh=refresh, dock=dock,
+                    sr=core['super_resolution'], blade=core['blade'], fg=profile.get('fg', 'auto'),
                     ac=power.get('external_power'), mode=profile['objective'],
                     post=filters.to_post(profile['filters']), hdr=st.get('transfer'),
                     response60=refresh == 60 and profile.get('fg', 'auto') in ('auto', 'x2'))
@@ -91,9 +94,7 @@ class BenchmarkSession:
                     record['user_accepted']=True
                     record['created']=time.time()
                     key=f"{ctx['app']}:{ctx['mode']}:{refresh}:{int(dock)}:{ctx['ac']}"
-                    self.s.settings.data.setdefault('benchmarks',{})[key]=record
-                    self.s.settings.make_game_profile(ctx['app'])
-                    self.s.settings.save()
+                    self.s.settings.save_benchmark(key, ctx['app'], record)
                     # Re-enter the normal mode-specific Pilot/Governor pipeline now.
                     # The selected TDP is a starting hint, never an unguarded cap.
                     self.s.governor.stop('benchmark-apply')
@@ -145,7 +146,8 @@ class BenchmarkSession:
                 self.b.result['reason']='Display verification exceeded the 15-second budget'
                 self.restore(); return True
             if self.display_start is None:
-                self.display_start = {k: st.get(k) for k in ('real','gen','repeat','focus_frames')}
+                self.display_start = {k: st.get(k) for k in ('real','gen','repeat','focus_frames',
+                    'flip_real','flip_gen','flip_repeat','flip_unknown','sources','flips')}
             if st.get('time_ns') != self.fg_last_seq:
                 self.fg_last_seq=st.get('time_ns')
                 frames=st.get('native_frame_ms',[])
@@ -186,13 +188,20 @@ class BenchmarkSession:
         """Policy acknowledgement is not evidence of actual frame display."""
         start = self.display_start or {}
         delta = {}
-        for key in ('real', 'gen', 'repeat', 'focus_frames'):
+        for key in ('real', 'gen', 'repeat', 'focus_frames', 'flip_real', 'flip_gen',
+                    'flip_repeat', 'flip_unknown', 'sources', 'flips'):
             a, b = start.get(key), st.get(key)
             delta[key] = b-a if isinstance(a, (int, float)) and isinstance(b, (int, float)) and b >= a else None
         generated_required = bool(self.saved and self.saved.multiplier)
-        passed = (delta['real'] or 0) > 0
         if generated_required:
-            passed = passed and (delta['gen'] or 0) > 0
+            # Scheduled work is not proof of display. An old runtime without
+            # presented-frame counters can only produce a provisional result.
+            passed = ((delta['flip_real'] or 0) > 0 and
+                      (delta['flip_gen'] or 0) > 0 and
+                      delta['flip_repeat'] is not None and
+                      delta['flip_unknown'] == 0)
+        else:
+            passed = (delta['sources'] or 0) > 0 and (delta['flips'] or 0) > 0
         if 'detail=' in ctx['post'] and ctx.get('hdr') == 'sdr':
             passed = passed and st.get('focus_status') == 'processing' and (delta['focus_frames'] or 0) > 0
         return dict(passed=bool(passed), generated_required=generated_required, counters=delta)

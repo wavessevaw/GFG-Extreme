@@ -268,7 +268,10 @@ class Service:
                           and seed_ctx.get("refresh")==refresh and seed_ctx.get("dock")==dock
                           and seed_ctx.get("ac")==power.get("external_power"))
         same_image = (seed_ctx.get("post")==filters.to_post(profile['filters'])
-                      and seed_ctx.get("hdr")==st.get("transfer"))
+                      and seed_ctx.get("hdr")==st.get("transfer")
+                      and seed_ctx.get("sr") is core["super_resolution"]
+                      and seed_ctx.get("blade") is core["blade"]
+                      and seed_ctx.get("fg")==profile["fg"])
         point=seed.get("target")
         tdp=seed.get("tdp")
         if (current and same_game_mode and same_image

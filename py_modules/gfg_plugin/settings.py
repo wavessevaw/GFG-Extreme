@@ -181,6 +181,18 @@ class Settings:
             self._set_profiles({**self.data["profiles"], key: normalize_profile(base, base["name"])})
         return key
 
+    def save_benchmark(self, key: str, app_id: Any, record: Dict[str, Any]) -> None:
+        """Commit the accepted measurement and profile together, or neither."""
+        profile = profile_key(app_id)
+        if profile is None:
+            raise ValueError("no game is running")
+        candidate = copy.deepcopy(self.data)
+        if profile not in candidate["profiles"]:
+            candidate["profiles"][profile] = normalize_profile(
+                {**candidate["profiles"][DEFAULT_PROFILE], "name": profile}, profile)
+        candidate.setdefault("benchmarks", {})[key] = copy.deepcopy(record)
+        self._commit(candidate)
+
     def drop_game_profile(self, app_id: Any) -> bool:
         key = profile_key(app_id)
         if key in self.data["profiles"]:

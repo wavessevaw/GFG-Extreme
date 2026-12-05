@@ -14,3 +14,9 @@ Pending review, not claimed fixed:
 - Gamescope scheduler, Vulkan allocation/retirement, presentation attribution, SR budget and cache. Keep original PG.3/Focus/Blade.
 - Installer and frontend: stress transition failures, Steam property receipt recovery, runtime lifecycle.
 - Physical Deck: input latency, actual power and rendered image; software validation cannot replace hardware.
+
+## Benchmark review
+- Display verification now uses presented counters, not merely scheduled generation. Missing/unknown FG presentations leave the measured point provisional.
+- Accepted benchmark context includes SR, Blade and FG selection; legacy records without these fields are not silently reused.
+- Profile and accepted benchmark saved in one atomic settings transaction. New regression tests cover data ownership, display evidence and context.
+- Governor thresholds, TDP policy and shader algorithms unchanged. Actual device behavior remains unverified.
