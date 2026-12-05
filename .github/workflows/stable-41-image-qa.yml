@@ -1,0 +1,49 @@
+name: 4.1.0 RC image regression
+on:
+  push:
+    branches: [test/4.1.0-rc.1]
+    paths: ['tools/stable41/**', '.github/workflows/stable-41-image-qa.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  image:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: wavessevaw/GSF_Kedavra
+          ref: 6eb7d64c9c55922fa48a5880b431530e151f4e4c
+          path: engine
+      - uses: actions/checkout@v4
+        with:
+          ref: e3333269211684bba61e93af465fb2a2adbe6b0d
+          path: fixtures-source
+          sparse-checkout: tools/unified/fixtures
+      - uses: actions/download-artifact@v4
+        with:
+          name: GFG-Extreme-4.1.0-rc.1-Decky
+          run-id: 47452614891
+          github-token: ${{ github.token }}
+          path: rc
+      - name: Replay exact archived modules
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y build-essential libvulkan-dev mesa-vulkan-drivers python3-numpy python3-pil
+          curl -fsSL --retry 3 https://raw.githubusercontent.com/wavessevaw/GFG-Extreme/4b80b4b2a64cea995dd204cf3a84b9e10ceca3e0/test-builds/GFG-Extreme-v4_1_0-audit_2.zip -o before.zip
+          echo 'b895f8994d8c440e2a81f5b9dba67be3f1bae69cca198aafd8061a43b472a42e  before.zip' | sha256sum -c
+          (cd rc && sha256sum -c SHA256SUMS.txt)
+          unzip -q before.zip 'GFG-Extreme/bench/*' -d old
+          unzip -q rc/*.zip 'GFG-Extreme/bench/*' -d candidate
+          chmod +x candidate/GFG-Extreme/bench/kfg_stacktest
+          cc -std=c11 -O2 -Iengine/kedavra/engine tools/stable41/stack_modes.c engine/kedavra/engine/kfg_vk.c -lvulkan -lm -o stack_modes
+          export VK_ICD_FILENAMES
+          VK_ICD_FILENAMES=$(find /usr/share/vulkan/icd.d -name '*lvp*.json' -print -quit)
+          test -f "$VK_ICD_FILENAMES"
+          /usr/bin/python3 tools/stable41/image_regression.py ./stack_modes old/GFG-Extreme/bench candidate/GFG-Extreme/bench fixtures-source/tools/unified/fixtures evidence
+      - uses: actions/upload-artifact@v4
+        with:
+          name: RC-image-regression
+          path: evidence
