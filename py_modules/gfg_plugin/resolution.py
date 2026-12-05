@@ -40,7 +40,7 @@ class ResolutionController:
         if not self.enabled(target):
             # A backend/Decky restart may leave a compositor request alive.
             # Do not rely solely on the controller's in-memory app field.
-            if not self.app and st.get("fresh") and st.get("sr_capable") and st.get("sr_managed_app"):
+            if not self.app and st.get("fresh") and st.get("sr_capable") and (st.get("sr_managed_app") or st.get("sr_selected") or st.get("sr_model_active") in ("light", "ultra")):
                 self.ctl.set_var("kfg_sr", "0")
             self.stop()
             return
