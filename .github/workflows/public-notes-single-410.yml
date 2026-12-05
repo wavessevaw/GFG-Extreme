@@ -1,0 +1,40 @@
+name: Correct public 4.1.0 release notes
+on:
+  push:
+    branches: [release/4.1.0-single-sr]
+    paths: ['.github/workflows/public-notes-single-410.yml','RELEASE_DESCRIPTION_V4_1_0.md']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  notes:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Edit public release notes only
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/releases/latest" > before.json
+          python3 - <<'PY'
+          import json,re
+          from pathlib import Path
+          x=json.loads(Path("before.json").read_text())
+          assert x["id"]==470165477 and x["tag_name"]=="v4.1.0" and not x["draft"] and not x["prerelease"]
+          assert next(a["digest"] for a in x["assets"] if a["name"]=="GFG-Extreme-v4_1_0.zip")=="sha256:f82e09a9d1f8c5c5c4feceffa76977b5e59bfc8520e8f2f2b6fda01829a84620"
+          s=Path("RELEASE_DESCRIPTION_V4_1_0.md").read_text()
+          assert not re.search(r"audit\.?\d|RC\.\d|lossless|mako|\bmac\b|dual\.\d|unified\.\d",s,re.I)
+          PY
+          gh release edit v4.1.0 --notes-file RELEASE_DESCRIPTION_V4_1_0.md
+          gh api "repos/$GITHUB_REPOSITORY/releases/latest" > after.json
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          a=json.loads(Path("before.json").read_text())
+          b=json.loads(Path("after.json").read_text())
+          assert all(a[k]==b[k] for k in ("id","tag_name","name","draft","prerelease","target_commitish"))
+          assert [(x["id"],x["name"],x["digest"]) for x in a["assets"]]==[(x["id"],x["name"],x["digest"]) for x in b["assets"]]
+          assert b["body"].strip()==Path("RELEASE_DESCRIPTION_V4_1_0.md").read_text().strip()
+          print("Public description corrected; release identity and assets unchanged.")
+          PY
