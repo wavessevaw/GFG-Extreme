@@ -49,3 +49,23 @@ class CoreProfileTest(unittest.TestCase):
                 self.cfg.set_core(self.key,"blade",True)
         self.assertFalse(self.cfg.core_for(42)["blade"])
         self.assertEqual(self.cfg.rev,previous)
+
+    def test_explicit_default_off_clears_old_per_app_sr_overrides_only(self):
+        self.cfg.set_core(self.key, "super_resolution", True)
+        self.cfg.set_core(self.key, "blade", True)
+        self.cfg.set_core(self.key, "focus", False)
+        self.cfg.set_core("default", "super_resolution", True)
+        self.cfg.set_core("default", "super_resolution", False)
+        loaded = Settings(self.path)
+        self.assertFalse(loaded.core_for(42)["super_resolution"])
+        self.assertFalse(loaded.core_for(99)["super_resolution"])
+        self.assertTrue(loaded.core_for(42)["blade"])
+        self.assertFalse(loaded.core_for(42)["sr_focus"])
+        loaded.set_core("default", "super_resolution", True)
+        self.assertTrue(loaded.core_for(99)["super_resolution"])
+
+    def test_per_app_off_keeps_other_games_independent(self):
+        self.cfg.set_core("default", "super_resolution", True)
+        self.cfg.set_core(self.key, "super_resolution", False)
+        self.assertFalse(self.cfg.core_for(42)["super_resolution"])
+        self.assertTrue(self.cfg.core_for(99)["super_resolution"])
