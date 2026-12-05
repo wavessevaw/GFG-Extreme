@@ -1,0 +1,25 @@
+name: Update public 4.1.0 release notes
+on:
+  push:
+    branches: [publish/4.1.0]
+    paths: ['.github/workflows/public-notes-410.yml','RELEASE_DESCRIPTION_V4_1_0.md']
+permissions:
+  contents: write
+jobs:
+  notes:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Edit public release notes only
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/releases/tags/v4.1.0" > before.json
+          jq -e '.id == 470073965 and .draft == false and .prerelease == false' before.json
+          gh release edit v4.1.0 --notes-file RELEASE_DESCRIPTION_V4_1_0.md
+          gh api "repos/$GITHUB_REPOSITORY/releases/tags/v4.1.0" > after.json
+          jq -e '.body | test("Audit\\.2|RC\\.[23]";"i") | not' after.json
+          jq -S '[.assets[] | {id,name,digest}]' before.json > before-assets.json
+          jq -S '[.assets[] | {id,name,digest}]' after.json > after-assets.json
+          cmp before-assets.json after-assets.json
