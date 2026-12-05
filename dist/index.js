@@ -387,6 +387,11 @@ function coreStatus(s, feature, selected) {
   if (feature === "blade" && !engine.blade_capable || srModel && (!engine.sr_capable || !engine.sr_single_capable)) return "ON \xB7 SETUP";
   if (!live.game || engine.steam_ui) return "ON \xB7 WAIT";
   if (feature === "focus" && engine.post_error) return "ON \xB7 ERROR";
+  if (feature === "blade") {
+    if (!engine.blade_enabled || engine.blade_applied === false) return "ON \xB7 WAIT";
+    if (engine.blade_path_reason === "allocation_failed") return "ON \xB7 ERROR";
+    if (["unsupported_geometry", "unsupported_source"].includes(engine.blade_path_reason)) return "ON \xB7 SOURCE";
+  }
   if (["pq", "scrgb", "hdr10"].includes(engine.transfer)) return "ON \xB7 HDR";
   if (engine.transfer !== "sdr") return "ON \xB7 WAIT";
   if (srModel && typeof engine.sr_model_active !== "string") return "ON \xB7 SETUP";
@@ -621,6 +626,7 @@ function Engine({ s, set }) {
       typeof eng.sr_model_active === "string" ? h(Row, { k: "SR processing", v: eng.sr_active ? "Active" + (eng.sr_gpu_over_budget ? " \xB7 high load" : "") : (eng.sr_path_reason || "off").replaceAll("_", " ") }) : null,
       eng.sr_active && num(eng.gpu_sr_us_last) !== null && eng.gpu_sr_us_last >= 0 ? h(Row, { k: "SR GPU", v: (eng.gpu_sr_us_last / 1e3).toFixed(2) + " ms" }) : null,
       eng.focus_active && num(eng.gpu_focus_chain_us_last) !== null && eng.gpu_focus_chain_us_last >= 0 ? h(Row, { k: "Focus chain GPU", v: (eng.gpu_focus_chain_us_last / 1e3).toFixed(2) + " ms" }) : null,
+      selectedCore(s).blade ? h(Row, { k: "Blade processing", v: eng.blade_active ? "Active" : (eng.blade_path_reason || "Waiting").replaceAll("_", " ") }) : null,
       eng.blade_active && num(eng.gpu_blade_us_last) !== null && eng.gpu_blade_us_last >= 0 ? h(Row, { k: "Blade GPU", v: (eng.gpu_blade_us_last / 1e3).toFixed(2) + " ms" }) : null,
       h(Row, { k: "Color", v: eng.transfer === "pq" ? "HDR10 (PQ)" : eng.transfer === "scrgb" ? "HDR (scRGB)" : "SDR" }),
       h(Row, { k: "Policy", v: (pol.state || "\u2014")[0].toUpperCase() + (pol.state || "\u2014").slice(1) + (pol.epoch ? " \xB7 rev " + pol.epoch : "") })
