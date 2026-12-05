@@ -686,13 +686,16 @@ function installSteamResolution() {
   const sub = apps?.RegisterForGameActionStart?.((_id, app, action) => {
     const id = appId(app);
     if (action !== "LaunchApp" || !id) return;
-    // Launch notification can arrive after RunGame. Never reassert a 640p
-    // property here: Steam may already be starting the game or the user may
-    // have changed the property. Backend still validates the effective SR.
+    // Some Steam launch surfaces bypass the wrapped RunGame. Only an actual
+    // launch notification and a fresh, enabled policy may prepare that app.
+    // Never reassert properties for a launch that was already prepared.
     (async () => {
       const s = await deadline(rpc.state(), 1500);
-      if (!mutationsInFlight && srFor(id, s?.settings) === true && srFor(id) === true) await rpc.srLaunch(id);
-      else await restore(true, s?.settings);
+      if (!mutationsInFlight && srFor(id, s?.settings) === true && srFor(id) === true) {
+        await rpc.srLaunch(id);
+        if (!pendingLaunch.has(id) && Date.now() - (prepared.get(id) || 0) > 5000)
+          await prepare(id);
+      } else await restore(true, s?.settings);
     })().catch(report);
   });
   const restore = (disabledOnly = false, settings = launchSettings) => {
