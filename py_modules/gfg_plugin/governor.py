@@ -15,7 +15,7 @@ long", drives the TDP (slowPPT/fastPPT, through steamos-manager or sysfs):
              limit is what holds the game back) -> the last level that held at once, or +2 W
              (+3 W when far short). A step that failed is a floor for this point that expires
              (5 min, doubling to 30 min when the same level fails again).
-  re-probe   held floors expire, so a lighter scene gets its watts back down later.
+  re-probe   Battery/Autopilot independently test 1 W below a stable point, with bounded\n             retry delays; Balance/Quality retain the original policy.
 
 Smoothness always wins: a window that fails is never answered with fewer watts. Quality never
 probes down. Balanced keeps one extra watt above the lowest TDP that failed. Without a cap
@@ -653,11 +653,19 @@ class PowerGovernor:
         if not success or self.search_restore_pending:
             self.search_restore_pending = True
             target = min(self.probe_from, self._top())
-            if self.search_restore_pending:
-                if not self._write(target, "search-rollback", force=True):
-                    if not self.owned and self.external_at is not None:
-                        self._cancel_search(now, "external-change")
-                    return False
+            if not self._write(target, "search-rollback", force=True):
+                if not self.owned and self.external_at is not None:
+                    self._cancel_search(now, "external-change")
+                elif self.owned and self._act().get("owned") is False:
+                    # An unverified actuator write can drop its internal ownership.
+                    # Its recovery journal still owes the original player limits.
+                    result = self._wrote(self.actuator.restore_if_owned())
+                    if result.get("success") is False or result.get("error"):
+                        self.restore_pending = True
+                    else:
+                        self._cancel_search(now, "actuator-recovery")
+                        self._pause("TDP rollback could not be verified; player limits restored if owned")
+                return False
             n = self.search_failures.get(self.cap, 0) + 1
             self.search_failures[self.cap] = n
             self.search_at[self.cap] = now + search_backoff(self.objective, n)
@@ -687,6 +695,24 @@ class PowerGovernor:
         self.probe_from = None
         self.probe_bad = 0
         return True
+
+    def interrupt_search(self, now: float, temp: Optional[float]) -> None:
+        """Abort a periodic trial when Boost suspends regular ticks."""
+        if not self.search_probe or not self.owned:
+            return
+        if self._verified().get("external_change"):
+            previous = self.probe_from
+            self._cancel_search(now, "external-change")
+            if previous is not None:
+                self.tdp = previous
+            self.owned = False
+            self.external_at = now
+            return
+        if temp is not None and temp >= HOT_C:
+            self._cancel_search(now, "thermal")
+            self._thermal(now, temp)
+            return
+        self._finish_search(now, False)
 
     def _search_guard(self, now: float, sample: Dict[str, Any]) -> bool:
         """Fast rollback only for a periodic experiment, never normal acquisition."""
@@ -728,6 +754,9 @@ class PowerGovernor:
             return
         previous = self.tdp
         if self._write(previous - STEP_DOWN_W, "adaptive-search"):
+            if self.tdp >= previous - .45:
+                self.search_at[self.cap] = now + search_backoff(self.objective, 1)
+                return
             self.search_probe = True
             self.search_restore_pending = False
             self.probe_from = previous
