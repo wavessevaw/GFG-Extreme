@@ -162,9 +162,10 @@ var css = `
 .gfg .core-copy b{font-size:11.5px;line-height:1.15;color:var(--tx)}
 .gfg .core-copy small{color:var(--tx2);font-size:8px;line-height:1.2;letter-spacing:.08em}
 .gfg .core-state{font-size:8px;font-weight:800;letter-spacing:.05em;line-height:1.3}
-.gfg .core-key.super_resolution{grid-column:1/-1;grid-template-columns:26px minmax(0,1fr) auto;min-height:39px}
+.gfg .sr-heading{font-size:10px;margin-bottom:5px;color:var(--tx2)}
+.gfg .core-key.super_resolution,.gfg .core-key.sr_light{min-height:48px}
 .gfg .super_resolution .mico{grid-row:auto;width:26px;height:25px}
-.gfg .super_resolution .core-copy b{font-size:13px}
+.gfg .super_resolution .core-copy b,.gfg .sr_light .core-copy b{font-size:11.5px}
 .gfg .core-key.on{border-color:var(--red);background:linear-gradient(160deg,color-mix(in srgb,var(--red) 22%,var(--s2)),var(--s1));box-shadow:0 0 12px rgba(var(--accent-rgb),0.2)}
 .gfg .core-key.on .core-state,.gfg .core-key.on .mico{color:var(--red)}
 .gfg .core-key .core-state.failed{color:#ffb4a8}
@@ -366,31 +367,37 @@ function selectedCore(s) {
   const core = { ...s.settings.engine, ...profile.core };
   return {
     super_resolution: !!core.super_resolution,
+    sr_light: !!core.sr_light,
     focus: core.super_resolution ? core.sr_focus !== false : !!profile.filters?.focus,
     blade: !!core.blade
   };
 }
 function coreStatus(s, feature, selected) {
   if (!selected) return "OFF";
+  const srModel = feature === "sr_light" || feature === "super_resolution";
+  const light = feature === "sr_light";
   const live = s.live || {}, engine = live.engine || {};
   if (!engine.fresh || live.controller) return "ON \xB7 WAIT";
-  if (feature === "blade" && !engine.blade_capable || feature === "super_resolution" && !engine.sr_capable) return "ON \xB7 SETUP";
+  if (feature === "blade" && !engine.blade_capable || srModel && !engine.sr_capable || light && !engine.sr_dual_capable) return "ON \xB7 SETUP";
+  if (srModel && engine.sr_dual_capable && engine.sr_light !== light) return "ON \xB7 WAIT";
   if (!live.game || engine.steam_ui) return "ON \xB7 WAIT";
   if (feature === "focus" && engine.post_error) return "ON \xB7 ERROR";
   if (["pq", "scrgb", "hdr10"].includes(engine.transfer)) return "ON \xB7 HDR";
   if (engine.transfer !== "sdr") return "ON \xB7 WAIT";
-  if (feature === "super_resolution" && engine.sr_gpu_limited && engine.sr_selected) return "ON \xB7 LIMIT";
-  const processing = feature === "super_resolution" ? engine.sr_active : feature === "focus" ? engine.focus_active : engine.blade_enabled && engine.blade_active;
+  if (srModel && engine.sr_gpu_limited && engine.sr_selected) return "ON \xB7 LIMIT";
+  const processing = srModel ? engine.sr_active : feature === "focus" ? engine.focus_active : engine.blade_enabled && engine.blade_active;
   return processing ? "ON \xB7 LIVE" : "ON \xB7 WAIT";
 }
 function KedavraCore({ s, set }) {
   const selected = selectedCore(s);
   const F = window.DFL?.Focusable;
   function button(key, title, caption) {
-    const on = selected[key], status = coreStatus(s, key, on);
+    const sr = key === "super_resolution" || key === "sr_light";
+    const on = sr ? selected.super_resolution && selected.sr_light === (key === "sr_light") : selected[key];
+    const status = coreStatus(s, key, on);
     const change = () => set(async () => {
-      await rpc.core(s.profiles.active, key, !on);
-      if (key === "super_resolution") await restoreSteamResolution?.();
+      await rpc.core(s.profiles.active, key === "super_resolution" ? "sr_ultra" : key, !on);
+      if (sr) await restoreSteamResolution?.();
     });
     const props = {
       key,
@@ -403,15 +410,16 @@ function KedavraCore({ s, set }) {
     return h(
       F || "button",
       F ? { ...props, onActivate: change } : { ...props, type: "button" },
-      h("span", { className: "mico" }, coreIcons[key]),
+      h("span", { className: "mico" }, coreIcons[sr ? "super_resolution" : key]),
       h("span", { className: "core-copy" }, h("b", null, title), h("small", null, caption)),
       h("span", { className: "core-state" + (status.endsWith("ERROR") ? " failed" : "") }, status)
     );
   }
-  return h(Card, { title: "KEDAVRA CORE", cls: "core" }, h(
+  return h(Card, { title: "KEDAVRA CORE", cls: "core" }, h("div", { className: "note sr-heading" }, "Super Resolution \xB7 640 \u2192 800p"), h(
     "div",
     { className: "core-grid" },
-    button("super_resolution", "Super Resolution", "640 \u2192 800p"),
+    button("sr_light", "LIGHT", "PERFORMANCE"),
+    button("super_resolution", "ULTRA", "DETAIL"),
     button("focus", "FOCUS", "CLARITY"),
     button("blade", "BLADE", "TEXTURE")
   ));
