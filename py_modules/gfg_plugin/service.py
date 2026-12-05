@@ -298,7 +298,7 @@ class Service:
         # A camera turn suspends normal analysis, but not a pending power rollback.
         # Abort a periodic search before consuming boost-contaminated telemetry.
         if boosting and gov.search_probe:
-            gov._finish_search(now, False)
+            gov.interrupt_search(now, temp)
         req = self.last_req if boosting else self.pilot.tick({
             "fg": effective_fg, "base_fps": profile["base_fps"], "objective": objective,
             "refresh": refresh, "game": game, "app": self.app, "engine": st,
@@ -313,7 +313,7 @@ class Service:
             # Only a TDP the Governor manages is a power reading for the pilot: paused (the player's own
             # TDP) Autopilot must still climb when the game gets lighter (Deck report 3.0.7).
             "tdp_w": gov.tdp if gov.owned and not gov.paused else None, "gov_settled": gov.settled(), "warm": gov.warm,
-            "at_ceiling": gov.at_ceiling(), "settling": bool((self.split and self.split.settling()) or (self.gclock and self.gclock.settling())),
+            "at_ceiling": gov.at_ceiling(), "settling": bool(gov.search_probe or (self.split and self.split.settling()) or (self.gclock and self.gclock.settling())),
         })
         self.last_req = req if game else None
         if game and self.pilot.measured:
