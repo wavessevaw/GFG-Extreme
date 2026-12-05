@@ -61,6 +61,8 @@ jobs:
       - name: Verify native generation and build Lite package
         run: |
           tar xzf engine-input.tar.gz
+          c++ -std=c++17 -O2 -Iengine-src/kedavra/gamescope/src/kfg engine-src/kedavra/sched/test_native_cadence.cpp -o /tmp/lite-native-cadence
+          /tmp/lite-native-cadence
           sudo apt-get update -qq
           sudo apt-get install -y -qq mesa-vulkan-drivers libvulkan-dev spirv-tools
           cc -O2 -std=c11 -Iengine-src/kedavra/engine engine-src/kedavra/engine/kfg_vktest.c engine-src/kedavra/engine/kfg_vk.c -lvulkan -lm -o bench/kfg_vktest
