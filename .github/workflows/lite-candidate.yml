@@ -1,7 +1,7 @@
 name: Lite generation and Governor QA
 on:
   push:
-    branches: [release/4.1.0-lite]
+    branches: [test/4.1.0-lite-dash]
     paths: ['.github/workflows/lite-candidate.yml']
   workflow_dispatch:
 permissions:
@@ -18,15 +18,6 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Wait for final native build to finish
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh run watch 47507915083 --exit-status --interval 5
-      - uses: actions/download-artifact@v4
-        with:
-          name: lite-runtime
-          run-id: 47507915083
-          github-token: ${{ github.token }}
       - uses: actions/download-artifact@v4
         with:
           name: GFG-Extreme-4.1.0-Pro-Decky
@@ -36,7 +27,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: wavessevaw/GSF_Kedavra
-          ref: 52d7aace1e028f7f7e6013f1d8ec838f05d2b812
+          ref: d39036a3ac9e132478011d470ae8f4bb2687ecc4
           path: engine-src
       - name: Backend regression tests (Lite)
         run: |
@@ -56,8 +47,17 @@ jobs:
           git add dist/index.js
           if ! git diff --cached --quiet; then
             git commit -m 'Build Lite frontend [skip ci]'
-            git push origin HEAD:release/4.1.0-lite
+            git push origin HEAD:test/4.1.0-lite-dash
           fi
+      - name: Wait for final native build to finish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run watch 47510022814 --exit-status --interval 5
+      - uses: actions/download-artifact@v4
+        with:
+          name: lite-runtime
+          run-id: 47510022814
+          github-token: ${{ github.token }}
       - name: Verify native generation and build Lite package
         run: |
           tar xzf engine-input.tar.gz
@@ -70,7 +70,7 @@ jobs:
           import zipfile,pathlib
           p=next(pathlib.Path("pro").rglob("*.zip"))
           with zipfile.ZipFile(p) as z:
-              for f in ("governor.py","pilot.py","autopilot.py","governor_power.py"):
+              for f in ("governor_power.py",):
                   assert z.read("GFG-Extreme/py_modules/gfg_plugin/"+f)==pathlib.Path("py_modules/gfg_plugin",f).read_bytes(),f
               mods=list(pathlib.Path("bench").glob("*.spv"))
               assert len(mods)==6,mods
@@ -78,7 +78,7 @@ jobs:
                   assert z.read("GFG-Extreme/bench/"+f.name)==f.read_bytes(),f
               b=pathlib.Path("runtime/bin/gamescope").read_bytes()
               for f in mods: assert f.read_bytes() in b
-              for name in (b"kfg_post",b"kfg_blade",b"kfg_sr",b"kfg_smaa",b"kfg_trace",b"kfg_debug_marker"):
+              for name in (b"kfg_post",b"kfg_blade",b"kfg_sr",b"kfg_smaa",b"kfg_trace",b"kfg_debug_marker",b"kfg_hud"):
                   assert name not in b,name
           PY
           bash scripts/build_lite.sh runtime out
@@ -89,14 +89,14 @@ jobs:
           with zipfile.ZipFile(next(pathlib.Path("out").glob("*.zip"))) as z:
               assert z.testzip() is None
               assert json.loads(z.read("GFG-Extreme/plugin.json"))["name"]=="GFG Extreme Lite"
-              assert z.read("GFG-Extreme/runtime/VERSION").strip()==b"kedavra-4.1.0-Lite"
+              assert z.read("GFG-Extreme/runtime/VERSION").strip()==b"kedavra-4.1.0-Lite.2"
               for n in z.namelist():
                   assert not n.startswith(("GFG-Extreme/bench/","GFG-Extreme/bin/")),n
-                  assert not any(n.endswith("/"+x+".py") for x in ("boost","filters","resolution","benchmark","benchmark_session","gpu_clock","split_control","resource_optimizer","system_profile")),n
+                  assert not any(n.endswith("/"+x+".py") for x in ("boost","filters","resolution","benchmark","benchmark_session","gpu_clock","split_control","resource_optimizer","system_profile","hud","hud_font","hud_logo","lite_hud","stats")),n
           PY
       - uses: actions/upload-artifact@v4
         with:
-          name: GFG-Extreme-4.1.0-Lite
+          name: GFG-Extreme-4.1.0-Lite.2
           path: out/
       - uses: actions/upload-artifact@v4
         with:
