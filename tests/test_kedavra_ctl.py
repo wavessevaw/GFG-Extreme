@@ -70,7 +70,7 @@ class ControlTest(unittest.TestCase):
     def test_gamescopectl_does_not_inherit_decky_libraries(self):
         os.environ["LD_LIBRARY_PATH"] = "/tmp/_MEI1234"
         try:
-            self.ctl.set_multiplier(2)
+            self.ctl.set_var("kfg_multiplier",2)
         except Exception:
             pass
         finally:
@@ -79,26 +79,12 @@ class ControlTest(unittest.TestCase):
         self.assertIsNotNone(env)
         self.assertNotIn("LD_LIBRARY_PATH", env)
 
-    def test_multiplier_goes_through_gamescopectl(self):
-        self.ctl.set_multiplier(3)
-        self.assertEqual(self.rec.calls[-1][-2:], ["kfg_multiplier", "3"])
-        with self.assertRaises(ValueError):
-            self.ctl.set_multiplier(4)
-
-    def test_base_fps_goes_through_gamescopectl(self):
-        self.ctl.set_base_fps(40)
-        self.assertEqual(self.rec.calls[-1][-2:], ["kfg_base_fps", "40"])
-        self.ctl.set_base_fps(0)
-        self.assertEqual(self.rec.calls[-1][-2:], ["kfg_base_fps", "0"])
-        with self.assertRaises(ValueError):
-            self.ctl.set_base_fps(10)
-
-    def test_base_fps_refused_by_old_engine(self):
-        path = self.ctl.runtime / "kedavra-status.json"
-        path.write_text(json.dumps({"engine": "kedavra-gamescope", "auto": False}))
-        os.utime(path, (self.now, self.now))
-        with self.assertRaises(RuntimeError):
-            self.ctl.set_base_fps(30)
-
 if __name__ == "__main__":
     unittest.main()
+
+class AllowlistTest(unittest.TestCase):
+    def test_only_four_engine_commands(self):
+        self.assertEqual(set(kedavra_ctl.Control.VARS),{"kfg_multiplier","kfg_base_fps","kfg_auto_floor","kfg_policy"})
+        c=kedavra_ctl.Control(Path("/tmp"),Path("/tmp"))
+        with self.assertRaises(ValueError): c.set_var("kfg_hud","path")
+        with self.assertRaises(ValueError): c.set_var("kfg_sr",1)

@@ -4,9 +4,9 @@ import tempfile
 import unittest
 from pathlib import Path
 import helpers
-from gfg_plugin.kedavra.hud import Rates
+from gfg_plugin.rates import Rates
 from gfg_plugin.game_book import GameBook
-from gfg_plugin.settings import normalize, profile_key
+from gfg_plugin.settings import normalize
 
 def status(t, app=42, menu=False, count=0):
     return dict(time_ns=t, app_id=app, steam_ui=menu, refresh_ns=11111111,
@@ -44,11 +44,6 @@ class DeepReviewTest(unittest.TestCase):
             self.assertEqual(book.profile(43,90,False)["sessions"],0)
             book.note_point(42,90,False,30,10,45)
             self.assertEqual(book.profile(42,90,False)["point"],30)
-
-    def test_nonfinite_settings_do_not_stop_startup(self):
-        self.assertIsNone(profile_key(float("inf")))
-        cfg = normalize({"profiles":{"default":{"base_fps":float("inf")}}})
-        self.assertEqual(cfg["profiles"]["default"]["base_fps"],45)
 
     def test_missing_pace_is_not_a_healthy_fg_window(self):
         from gfg_plugin.governor import healthy
@@ -88,11 +83,11 @@ class DeepReviewTest(unittest.TestCase):
     def test_autopilot_rejects_invalid_sensor_data(self):
         from gfg_plugin.autopilot import Autopilot
         a = Autopilot()
-        a.decide("auto",{"percent":float("inf")},float("inf"))
+        a.decide({"percent":float("inf")},float("inf"))
         self.assertFalse(a.hot)
         self.assertFalse(a.low_battery)
-        a.decide("auto",{"percent":10},90)
-        a.decide("auto",{"percent":"bad"},"bad")
+        a.decide({"percent":10},90)
+        a.decide({"percent":"bad"},"bad")
         self.assertTrue(a.hot)
         self.assertTrue(a.low_battery)
 

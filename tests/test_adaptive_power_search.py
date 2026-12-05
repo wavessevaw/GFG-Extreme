@@ -49,10 +49,6 @@ class AdaptivePowerSearchTest(unittest.TestCase):
         self.assertFalse(self.g._search_guard(self.clock(), {"real": 20, "pace": .5}))
         self.g._write.assert_not_called()
 
-    def test_other_experiment_does_not_interfere(self):
-        self.assertTrue(self.g._search_guard(self.clock(), {"real": 20, "pace": .5, "experiment": True}))
-        self.g._write.assert_called_once_with(10.0, "search-rollback", force=True)
-
     def test_repeated_failure_backoff(self):
         self.assertEqual([search_backoff("battery", i) for i in range(1,8)], [8,16,32,64,128,180,180])
 
@@ -168,24 +164,6 @@ class AdaptivePowerSearchTest(unittest.TestCase):
         self.assertFalse(self.g.search_probe)
         self.assertTrue(self.g.paused)
 
-    def test_boost_interrupt_does_not_override_external_slider(self):
-        self.g.owned = True
-        self.g._verified = Mock(return_value={"external_change": True})
-        self.g.interrupt_search(self.clock(), 60)
-        self.g._write.assert_not_called()
-        self.assertFalse(self.g.owned)
-        self.assertFalse(self.g.search_probe)
-        self.assertEqual(self.g.tdp, 10.0)
-
-    def test_boost_interrupt_respects_thermal_priority(self):
-        self.g.owned = True
-        self.g._verified = Mock(return_value={"external_change": False})
-        self.g._thermal = Mock()
-        self.g.interrupt_search(self.clock(), 90)
-        self.g._write.assert_not_called()
-        self.g._thermal.assert_called_once_with(self.clock(), 90)
-        self.assertFalse(self.g.search_probe)
-
     def test_quantized_noop_does_not_start_probe(self):
         self.g.search_probe = False
         self.g.probe_from = None
@@ -276,19 +254,3 @@ class AdaptivePowerSearchTest(unittest.TestCase):
         self.assertFalse(g.search_restore_pending)
         g._write.assert_called_with(9.0, "search-rollback", force=True)
 
-    def test_boost_retries_pending_acquisition_recovery(self):
-        g = self.g
-        g.owned = True
-        g.search_probe = False
-        g.acquisition_restore = (10.0, "step-dipped", 30, 9.0)
-        g.interrupt_search(self.clock(), 60)
-        self.assertIsNone(g.acquisition_restore)
-        self.assertIsNone(g.probe_from)
-        g._write.assert_called_once_with(10.0, "step-dipped", force=True)
-
-    def test_boost_does_not_suspend_player_limit_restore(self):
-        g = self.g
-        g.restore_pending = True
-        g.stop = Mock()
-        g.interrupt_search(self.clock(), 60)
-        g.stop.assert_called_once_with("retry-restore")

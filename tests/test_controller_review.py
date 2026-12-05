@@ -157,7 +157,7 @@ class ControllerReviewTest(unittest.TestCase):
         a = Autopilot(clock=self.clock)
         modes = []
         for temp in (84.9, 85.1, 84.9, 85.1):
-            modes.append(a.decide('smoothness', {}, temp)['objective'])
+            modes.append(a.decide({}, temp)['objective'])
             self.clock.t += 1
         # 3.0.4: Autopilot is one adaptive mode; heat changes its reason, not its mode.
         self.assertEqual(modes, ['autopilot'] * 4)

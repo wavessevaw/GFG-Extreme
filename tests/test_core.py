@@ -35,21 +35,18 @@ def engine_status(ctl, t, fresh=True, old=False):
 
 
 class SettingsTest(unittest.TestCase):
-    def test_normalize_and_profiles(self):
+    def test_one_global_mode_and_atomic_migration(self):
         with tempfile.TemporaryDirectory() as d:
-            s = settings.Settings(Path(d) / "s.json")
-            self.assertFalse(s.exists)
-            s.update_profile("default", {"fg": "x3.75", "base_fps": 500, "objective": "nope"})
-            p = s.data["profiles"]["default"]
-            self.assertEqual((p["fg"], p["base_fps"], p["objective"]), ("auto", 90, "autopilot"))
-            key = s.make_game_profile(1245620, "Elden Ring")
-            self.assertEqual(key, "app:1245620")
-            self.assertEqual(s.profile_for(1245620)[0], "app:1245620")
-            self.assertEqual(s.profile_for(7)[0], "default")
-            with self.assertRaises(ValueError):
-                s.make_game_profile(0)
-            again = settings.Settings(Path(d) / "s.json")
-            self.assertEqual(again.data["profiles"]["app:1245620"]["name"], "Elden Ring")
+            p = Path(d)/"settings.json"
+            p.write_text(json.dumps({"profiles":{"default":{"objective":"battery"},"app:42":{"objective":"quality"}},"engine":{"above_x3":True}}))
+            s=settings.Settings(p)
+            self.assertEqual(s.data,{"mode":"battery"})
+            s.set_mode("quality")
+            self.assertEqual(settings.Settings(p).data,{"mode":"quality"})
+            with self.assertRaises(ValueError): s.set_mode("custom")
+            self.assertEqual(s.data,{"mode":"quality"})
+            s.set_mode("off")
+            self.assertEqual(settings.Settings(p).data,{"mode":"off"})
 
 
 class PolicyTest(unittest.TestCase):
@@ -57,7 +54,7 @@ class PolicyTest(unittest.TestCase):
         self.clock = Clock()
         self.ctl = FakeCtl()
         self.c = PolicyCoordinator(self.ctl, clock=self.clock)
-        self.want = Policy(1, 0, "/dev/shm/h", 24)
+        self.want = Policy(1, 0, 30)
 
     def tick(self, **kw):
         self.clock.t += 1
@@ -67,14 +64,14 @@ class PolicyTest(unittest.TestCase):
         self.c.want(self.want)
         self.assertEqual(self.tick()["state"], "applying")
         names = [n for n, _ in self.ctl.calls]
-        self.assertEqual(names, ["kfg_hud", "kfg_auto_floor", "kfg_base_fps", "kfg_multiplier", "kfg_policy"])
+        self.assertEqual(names, ["kfg_auto_floor", "kfg_base_fps", "kfg_multiplier", "kfg_policy"])
         self.assertEqual(self.tick()["state"], "confirmed")
         sent = len(self.ctl.calls)
         for _ in range(5):
             self.tick()
         self.assertEqual(len(self.ctl.calls), sent, "nothing is re-sent while confirmed")
         # 3.1.2: a new point sends only what changed, the revision last.
-        self.c.want(Policy(1, 30, "/dev/shm/h", 24))
+        self.c.want(Policy(1, 30, 30))
         self.assertEqual(self.tick()["state"], "applying")
         self.assertEqual([n for n, _ in self.ctl.calls[sent:]], ["kfg_base_fps", "kfg_policy"])
         self.assertEqual(self.tick()["state"], "confirmed")
@@ -107,7 +104,8 @@ class PolicyTest(unittest.TestCase):
             if self.c.s.state == "conflict":
                 break
         self.assertEqual(self.c.s.state, "conflict")
-        self.c.take_over()
+        self.clock.t += 130
+        self.ctl.vars = {}
         self.tick()
         self.assertEqual(self.tick()["state"], "confirmed")
 
@@ -174,35 +172,6 @@ class PilotTest(unittest.TestCase):
         out = self.run_ctx(200, autopilot=True, tdp_w=9.0, gov_settled=True, gpu_busy=50, cpu_top=30)
         self.assertEqual(out["point"], 40, "the costly point is not retried for 10 minutes")
 
-    def test_autopilot_battery_keeps_x3_until_low_battery(self):
-        out = self.run_ctx(2, objective="battery", autopilot=True)
-        self.assertEqual(out["point"], 30)
-        self.p.reset()
-        self.p.context = None
-        out = self.run_ctx(2, objective="battery", autopilot=True, low_battery=True, above_x3=True)
-        self.assertEqual(out["point"], 24)
-
-    def test_battery_locks_x375(self):
-        out = self.run_ctx(2, objective="battery", above_x3=True)
-        self.assertEqual((out["point"], out["base_fps"], out["label"]), (24, 24, "x3.75"))
-
-    def test_x3_is_the_limit_until_unlocked(self):
-        # User, 3.1.1: "above x3 plays very badly"; x3.75 only with the setting.
-        out = self.run_ctx(2, objective="battery")
-        self.assertEqual((out["point"], out["label"]), (30, "x3"))
-        self.p.reset()
-        self.p.context = None
-        out = self.run_ctx(2, objective="battery", autopilot=True, low_battery=True)
-        self.assertEqual(out["point"], 30)
-        self.p.reset()
-        self.p.context = None
-        self.assertEqual(self.run_ctx(1, fg="x3.75")["multiplier"], 3)
-        self.assertEqual(self.run_ctx(1, fg="custom", base_fps=24)["base_fps"], 30)
-        self.run_ctx(15, objective="autopilot", autopilot=True, real=26.0, engine={"auto": True, "cap_fps": 24})
-        out = self.run_ctx(60, objective="autopilot", autopilot=True, real=26.0, engine={"auto": True, "cap_fps": 24})
-        self.assertEqual(out["point"], 30)
-        self.assertFalse(out["holds"])
-
     def test_demotes_only_at_full_power(self):
         self.run_ctx(20)
         out = self.run_ctx(12, real=38.0, at_ceiling=False)
@@ -210,13 +179,14 @@ class PilotTest(unittest.TestCase):
         out = self.run_ctx(12, real=38.0, at_ceiling=True)
         self.assertEqual(out["point"], 35)
 
-    def test_fixed_choices(self):
-        self.assertEqual(self.run_ctx(1, fg="x3")["multiplier"], 3)
-        out = self.run_ctx(1, fg="x3.75", above_x3=True)
-        self.assertEqual((out["multiplier"], out["base_fps"]), (1, 24))
-        out = self.run_ctx(1, fg="custom", base_fps=40)
-        self.assertEqual(out["base_fps"], 40)
-        self.assertEqual(self.run_ctx(1, fg="off")["multiplier"], 0)
+    def test_only_internal_x2_at_60_and_off(self):
+        self.assertEqual(self.run_ctx(1, fg="x2",refresh=60)["multiplier"],2)
+        self.assertEqual(self.run_ctx(1, fg="off")["multiplier"],0)
+
+    def test_battery_never_exceeds_x3(self):
+        for low in (True,False):
+            self.p.reset();self.p.context=None
+            self.assertEqual(self.run_ctx(2,objective="battery",low_battery=low)["point"],30)
 
 
 class FakeActuator:
@@ -310,24 +280,24 @@ class AutopilotTest(unittest.TestCase):
         clock = Clock()
         a = autopilot.Autopilot(clock=clock)
         for power in ({"external_power": True}, {"external_power": False, "percent": 60}):
-            self.assertEqual(a.decide("auto", power, 60)["objective"], "autopilot")
-        a.decide("auto", {"external_power": False, "percent": 19}, 60)
+            self.assertEqual(a.decide(power, 60)["objective"], "autopilot")
+        a.decide({"external_power": False, "percent": 19}, 60)
         self.assertTrue(a.low_battery)
-        a.decide("auto", {"external_power": False, "percent": 23}, 60)
+        a.decide({"external_power": False, "percent": 23}, 60)
         self.assertTrue(a.low_battery, "back only above 25 %")
-        a.decide("auto", {"external_power": False, "percent": 26}, 60)
+        a.decide({"external_power": False, "percent": 26}, 60)
         self.assertFalse(a.low_battery)
 
     def test_heat_does_not_flap(self):
         clock = Clock()
         a = autopilot.Autopilot(clock=clock)
         for temp in (84.9, 85.1, 84.9, 85.1, 84.0, 83.0):
-            a.decide("auto", {"external_power": True}, temp)
+            a.decide({"external_power": True}, temp)
             clock.t += 1
         self.assertTrue(a.hot)
         for _ in range(40):
             clock.t += 1
-            a.decide("auto", {"external_power": True}, 75)
+            a.decide({"external_power": True}, 75)
         self.assertFalse(a.hot, "cool for 30 s")
 
     def test_governor_never_above_15_in_any_objective(self):

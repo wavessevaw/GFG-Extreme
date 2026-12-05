@@ -38,9 +38,10 @@ class MemSettings(settings_mod.Settings):
         self.exists = True
         self.data = settings_mod.normalize(data)
 
-    def _commit(self, data) -> None:
-        self.data = data
-        self.rev = getattr(self, "rev", 0) + 1
+    def set_mode(self, mode):
+        self.data = settings_mod.normalize({'mode':mode})
+        self.rev = getattr(self, 'rev', 0) + 1
+        return mode
 
 
 @dataclass
@@ -67,20 +68,14 @@ def make_rig(game: VGame, *, fg: str = "auto", objective: str = "balanced", pref
     sensors = VSensors(clock, power, ambient=ambient)
     sensors.battery, sensors.external_power = battery, external_power
     sensors.engine = engine
-    data = settings_mod.defaults()
-    data["profiles"]["default"].update({"fg": fg, "objective": objective, "base_fps": base_fps})
-    data["autopilot"]["preference"] = preference
-    data["power"]["enabled"] = power_enabled
-    data["hud"]["enabled"] = False
-    data["engine"]["above_x3"] = above_x3
-    st = MemSettings(data)
+    st = MemSettings({"mode": "off" if fg=="off" or not power_enabled else objective})
     log: List[Dict[str, Any]] = []
     # The real game list only where a scenario asks for it: VGame's default app id is a listed
     # heavy game, and every other scenario measures its game from scratch.
     engine.dock = dock
     book = GameBook(None) if game_list else GameBook(None, list_path=Path("/nonexistent"))
     svc = Service(settings=st, ctl=VControl(engine), book=book, display=lambda: engine.dock, actuator=power, model=VModel(), sensors=sensors,
-                  battery=sensors.read_battery, hud=None, hud_path="/dev/shm/gfg-extreme-hud.raw", clock=clock,
+                  battery=sensors.read_battery, clock=clock,
                   journal=lambda src, kind, **f: log.append({"t": clock(), "src": src, "kind": kind, **f}))
     return Rig(clock, game, power, engine, sensors, svc, st, log)
 
@@ -102,7 +97,7 @@ def play(rig: Rig, seconds: int, events: Optional[Dict[int, Callable[[Rig], None
             "objective": snap["objective"], "policy": snap["policy"]["state"], "game": snap["game"],
             "sends": rig.engine.sends, "gov_paused": bool(snap["governor"].get("paused")),
             "mult": rig.engine._int("kfg_multiplier"), "base": rig.engine._int("kfg_base_fps"),
-            "cpu_share": round(rig.engine.cpu_share, 2), "gpu_share": round(getattr(rig.engine, "gpu_share", 1.0), 3), "split_phase": (snap.get("split") or {}).get("phase"),
+
         })
         rig.clock.t += 1.0
 

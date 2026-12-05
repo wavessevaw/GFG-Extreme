@@ -12,7 +12,7 @@ class Response60Test(unittest.TestCase):
                 play(rig, 15)
                 self.assertEqual(rig.service.last_policy.multiplier, 2)
                 self.assertFalse(hasattr(rig.service, 'boost'))
-                self.assertEqual(rig.settings.data["profiles"]["default"]["fg"], "auto")
+                self.assertEqual(rig.settings.data["mode"], "balanced")
                 rig.engine.refresh = 90
                 play(rig, 15)
                 self.assertNotEqual(rig.service.pilot.phase, "fixed")
