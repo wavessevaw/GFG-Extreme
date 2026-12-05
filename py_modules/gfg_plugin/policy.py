@@ -39,13 +39,11 @@ REAPPLY_MIN_S = 5.0
 class Policy:
     multiplier: int = 0  # 0 off, 1 auto, 2, 3
     base_fps: int = 0    # 0 = none / chosen by the engine
-    post: str = ""
     hud_path: str = ""
     auto_floor: int = 0  # lowest cap Auto may use; 0 = refresh / 3 (x3), 24 at 90 Hz = x3.75
-    hdr: bool = True     # generate and filter HDR games (kfg_hdr); False = they pass through
 
     def key(self) -> tuple:
-        return (self.multiplier, self.base_fps, self.post, self.hud_path, self.auto_floor, self.hdr)
+        return (self.multiplier, self.base_fps, self.hud_path, self.auto_floor)
 
 
 @dataclass
@@ -100,8 +98,7 @@ class PolicyCoordinator:
             return (int(st.get("req_multiplier", -1)) == want.multiplier
                     and int(st.get("req_base_fps", -1)) == want.base_fps
                     and int(st.get("req_auto_floor", -1)) == want.auto_floor
-                    and bool(st.get("hdr_enabled")) == want.hdr
-                    and str(st.get("post", "")) == want.post)
+                    and bool(st.get("lite_capable")))
         except (TypeError, ValueError):
             return False
 
@@ -120,8 +117,8 @@ class PolicyCoordinator:
     # ------------------------------------------------------------------ API
     def want(self, policy: Policy) -> None:
         if self.wanted is None or policy.key() != self.wanted.key():
-            if self.wanted is None or (policy.multiplier, policy.base_fps, policy.auto_floor, policy.post, policy.hdr) != (
-                    self.wanted.multiplier, self.wanted.base_fps, self.wanted.auto_floor, self.wanted.post, self.wanted.hdr):
+            if self.wanted is None or (policy.multiplier, policy.base_fps, policy.auto_floor) != (
+                    self.wanted.multiplier, self.wanted.base_fps, self.wanted.auto_floor):
                 self.s.epoch += 1
             self.wanted = policy
             self.retry_at = 0.0  # a new wish is sent now, not after an old back-off
@@ -140,8 +137,8 @@ class PolicyCoordinator:
         if not st.get("fresh"):
             self._set("hold", "Engine status is stale: waiting before sending anything")
             return self.snapshot()
-        if "policy" not in st or "req_auto_floor" not in st or "hdr_enabled" not in st:
-            self._set("outdated", "The running Gamescope KEDAVRA is older than GFG Extreme 3.0: reinstall the engine and reboot")
+        if "policy" not in st or "req_auto_floor" not in st or not st.get("lite_capable"):
+            self._set("outdated", "Install the Lite runtime and reboot")
             return self.snapshot()
         if now < self.hold_until:
             return self.snapshot()
@@ -160,7 +157,7 @@ class PolicyCoordinator:
                     self.s.conflicts = 0
                 self._set("confirmed")
                 self._note("policy-confirmed", rev=p.rev, multiplier=p.policy.multiplier,
-                           base_fps=p.policy.base_fps, post=p.policy.post)
+                           base_fps=p.policy.base_fps)
             elif now - p.sent_at > CONFIRM_TIMEOUT_S:
                 self.pending = None
                 self._fail(now, "The engine did not confirm the policy in time")
@@ -231,10 +228,6 @@ class PolicyCoordinator:
             if want.hud_path and not hud_ok:
                 self.ctl.set_var("kfg_hud", want.hud_path)
             self.hud_sent = want.hud_path
-            if not same("hdr_enabled", bool(want.hdr)):
-                self.ctl.set_var("kfg_hdr", 1 if want.hdr else 0)
-            if not same("post", want.post):
-                self.ctl.set_var("kfg_post", want.post)
             if not same("req_auto_floor", want.auto_floor):
                 self.ctl.set_var("kfg_auto_floor", want.auto_floor)
             if not same("req_base_fps", want.base_fps):
@@ -249,7 +242,7 @@ class PolicyCoordinator:
         self.pending = _Attempt(rev, want, now, status_time_ns)
         self.s.rev = rev
         self._set("applying", "Waiting for the engine to confirm")
-        self._note("policy-sent", rev=rev, multiplier=want.multiplier, base_fps=want.base_fps, post=want.post)
+        self._note("policy-sent", rev=rev, multiplier=want.multiplier, base_fps=want.base_fps)
 
     def take_over(self) -> None:
         """The player pressed "Take over" (or removed the other tool): send now, forget the conflict."""

@@ -22,8 +22,7 @@ STATUS_STALE_S = 3.0
 
 
 class Control:
-    VARS = ("kfg_blade", "kfg_sr", "kfg_multiplier", "kfg_base_fps", "kfg_auto_floor", "kfg_post", "kfg_hud", "kfg_policy", "kfg_trace", "kfg_hdr",
-            "hdr_enabled")   # stock Gamescope convar: HDR output on/off (Graphics -> HDR output)
+    VARS = ("kfg_multiplier", "kfg_base_fps", "kfg_auto_floor", "kfg_hud", "kfg_policy")
 
     def __init__(self, home, plugin_dir, uid=1000, runner=subprocess.run, clock=time.time, sleep=time.sleep,
                  data=None):
@@ -31,11 +30,9 @@ class Control:
         self.plugin_dir = Path(plugin_dir)
         self.runtime = Path(f"/run/user/{uid}")
         self.data = Path(data) if data else self.home / ".local/share/kedavra"
-        self.captures = self.data / "captures"
         self.run = runner
         self.clock = clock
         self.sleep = sleep
-        self.capture = None  # {"path": str, "started": float, "mult": int}
         self.uid = uid
         # The KEDAVRA gamescopectl speaks the same protocol; prefer it once installed.
         self.ctl_candidates = [Path("/var/lib/kedavra/runtime/bin/gamescopectl")]
@@ -70,7 +67,7 @@ class Control:
 
     def status(self):
         path = self.runtime / "kedavra-status.json"
-        out = {"engine": "absent", "fresh": False, "capture": self._capture_info()}
+        out = {"engine": "absent", "fresh": False}
         try:
             # Engine replaces its JSON atomically. Read contents and metadata
             # from the same inode so a stale record cannot inherit a fresh mtime.
@@ -127,70 +124,3 @@ class Control:
         self._ctl("kfg_base_fps", fps)
         return {"base_fps": fps}
 
-    # ------------------------------------------------------------ capture
-
-    def _capture_info(self):
-        if not self.capture:
-            return None
-        return {**self.capture, "active": True, "elapsed_s": round(self.clock() - self.capture["started"], 1)}
-
-    def start_capture(self, label="run"):
-        if self.capture:
-            raise RuntimeError("capture already running")
-        self.captures.mkdir(parents=True, exist_ok=True)
-        # Gamescope runs as the user and writes the trace itself.
-        for d in (self.data, self.captures):
-            try:
-                os.chown(d, self.uid, self.uid)
-            except OSError:
-                pass
-        stamp = time.strftime("%Y%m%d-%H%M%S", time.gmtime(self.clock()))
-        safe = "".join(c for c in str(label) if c.isalnum() or c in "-_")[:40] or "run"
-        path = self.captures / f"{stamp}-{safe}.csv"
-        self._ctl("kfg_trace", str(path))
-        self.capture = {"path": str(path), "started": self.clock(), "label": safe}
-        return self._capture_info()
-
-    def stop_capture(self):
-        if not self.capture:
-            raise RuntimeError("no capture running")
-        cap = self.capture
-        self._ctl("kfg_trace", "")
-        self.capture = None
-        # Gamescope closes the file on its trace thread and then drops it from the status
-        # (rewritten once a second): analyse only after that, so the last rows are in.
-        for _ in range(30):
-            if self.status().get("trace") != cap["path"]:
-                break
-            self.sleep(0.1)
-        return self.analyze(cap["path"])
-
-    def analyze(self, path):
-        tool = self.plugin_dir / "bin" / "kfg_pacing.py"
-        out = Path(path).with_suffix(".json")
-        r = self.run([sys.executable, str(tool), str(path), "--origin", "kms_flip_observed", "--json", str(out)],
-                     capture_output=True, text=True, timeout=120)
-        report = {"trace": str(path), "report": str(out), "ok": r.returncode == 0, "log": (r.stdout + r.stderr)[-2000:]}
-        try:
-            data = json.loads(out.read_text())
-            report["summary"] = {
-                "pass": data.get("pass"),
-                "p95_ms": data.get("interval_error_ms", {}).get("p95"),
-                "p99_ms": data.get("interval_error_ms", {}).get("p99"),
-                "missed_pct": 100.0 * (data.get("missed_fraction") or 0.0),
-                "rows": data.get("rows"),
-                "checks": data.get("checks"),
-            }
-        except (OSError, ValueError):
-            pass
-        return report
-
-    def list_captures(self):
-        if not self.captures.exists():
-            return []
-        return sorted((p.name for p in self.captures.glob("*.csv")), reverse=True)[:20]
-
-    def logs(self, lines=80):
-        r = self.run(["journalctl", "-b", "--no-pager", "-n", str(int(lines)), "-g", "kfg|KEDAVRA|gamescope"],
-                     capture_output=True, text=True, timeout=10)
-        return (r.stdout or r.stderr)[-8000:]

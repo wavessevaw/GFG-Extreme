@@ -1,4 +1,4 @@
-"""GFG Extreme 3.0 settings: one JSON file, validated on every load and change.
+"""GFG Extreme Lite settings: one JSON file, validated on every load and change.
 
 Profiles: "default" applies to every game without its own profile; "app:<Steam app id>" is a
 game's own profile, made when the player chooses "only this game" for the running game.
@@ -12,7 +12,6 @@ import time
 from pathlib import Path
 from typing import Any, Callable, Dict, Optional, Tuple
 
-from . import filters
 from .user_files import read_json, write_json_atomic
 
 SCHEMA = 3
@@ -24,12 +23,10 @@ HUD_POSITIONS = ("top-left", "top-right", "bottom-left", "bottom-right")
 HUD_DETAILS = ("minimal", "standard")
 BASE_FPS_RANGE = (20, 90)
 DEFAULT_PROFILE = "default"
-CORE_FIELDS = ("super_resolution", "sr_focus", "blade")
 
 
 def default_profile() -> Dict[str, Any]:
-    return {"name": "Default", "fg": "auto", "base_fps": 45, "objective": "autopilot",
-            "filters": dict(filters.OFF)}
+    return {"name": "Default", "fg": "auto", "base_fps": 45, "objective": "autopilot"}
 
 
 def defaults() -> Dict[str, Any]:
@@ -38,10 +35,8 @@ def defaults() -> Dict[str, Any]:
         "profiles": {DEFAULT_PROFILE: default_profile()},
         "hud": {"enabled": True, "position": "top-right", "detail": "standard"},
         "autopilot": {"preference": "auto"},
-        "power": {"optimizer": True, "enabled": True, "split": True, "gpu_clock": True},
-        "engine": {"blade": False, "super_resolution": False, "sr_focus": True, "hdr": True, "hdr_output": True, "above_x3": False, "boost": False, "boost_mult": 1.5},
-        "telemetry": {"level": "standard"},
-        "migrated_from": None,
+        "power": {"enabled": True},
+        "engine": {"above_x3": False},
     }
 
 
@@ -64,16 +59,12 @@ def _int_in(value: Any, low: int, high: int, default: int) -> int:
 def normalize_profile(raw: Any, name: str = "Default") -> Dict[str, Any]:
     raw = raw if isinstance(raw, dict) else {}
     base = default_profile()
-    overrides = raw.get("core")
-    core = {k: overrides[k] for k in CORE_FIELDS if type(overrides.get(k)) is bool} if isinstance(overrides, dict) else {}
     return {
-        **({"core": core} if core else {}),
         "name": str(raw.get("name") or name)[:80],
         # Dash offers only Off; every other stored choice now means the mode picks the multiplier.
         "fg": "off" if raw.get("fg") == "off" else "auto",
         "base_fps": _int_in(raw.get("base_fps"), *BASE_FPS_RANGE, base["base_fps"]),
         "objective": raw.get("objective") if raw.get("objective") in OBJECTIVES else base["objective"],
-        "filters": filters.normalize(raw.get("filters")),
     }
 
 
@@ -84,10 +75,6 @@ def normalize(raw: Any) -> Dict[str, Any]:
     for key, value in profiles.items():
         if key == DEFAULT_PROFILE or (isinstance(key, str) and key.startswith("app:") and key[4:].isdigit()):
             out["profiles"][key] = normalize_profile(value, "Default" if key == DEFAULT_PROFILE else key)
-            if key == DEFAULT_PROFILE:
-                # Default Core values live in engine; stale profile overrides
-                # must not shadow them in Dash or propagate to new games.
-                out["profiles"][key].pop("core", None)
     hud = raw.get("hud") if isinstance(raw.get("hud"), dict) else {}
     out["hud"] = {
         "enabled": bool(hud.get("enabled", True)),
@@ -97,20 +84,9 @@ def normalize(raw: Any) -> Dict[str, Any]:
     ap = raw.get("autopilot") if isinstance(raw.get("autopilot"), dict) else {}
     out["autopilot"] = {"preference": ap.get("preference") if ap.get("preference") in AUTOPILOT_PREFERENCES else "auto"}
     power = raw.get("power") if isinstance(raw.get("power"), dict) else {}
-    out["power"] = {"optimizer": bool(power.get("optimizer", True)), "enabled": bool(power.get("enabled", True)), "split": bool(power.get("split", True)),
-                    "gpu_clock": bool(power.get("gpu_clock", True))}
+    out["power"] = {"enabled": bool(power.get("enabled", True))}
     eng = raw.get("engine") if isinstance(raw.get("engine"), dict) else {}
-    out["sr_profiles"] = copy.deepcopy(raw["sr_profiles"]) if isinstance(raw.get("sr_profiles"), dict) else {}
-    out["engine"] = {"blade": eng.get("blade") is True, "super_resolution": eng.get("super_resolution") is True, "sr_focus": eng.get("sr_focus") is not False, "hdr": bool(eng.get("hdr", True)), "hdr_output": bool(eng.get("hdr_output", True)),
-                     # Above x3 (user, 3.1.1): x3.75 plays badly, so it is unlocked only here.
-                     "above_x3": bool(eng.get("above_x3", False)),
-                     # Boost (user, 3.1.1): a camera turn of ~1 s gets x1.25-x1.75 until the stick rests.
-                     "boost": bool(eng.get("boost", False)),
-                     "boost_mult": eng.get("boost_mult") if eng.get("boost_mult") in (1.25, 1.5, 1.75) else 1.5}
-    tel = raw.get("telemetry") if isinstance(raw.get("telemetry"), dict) else {}
-    out["telemetry"] = {"level": tel.get("level") if tel.get("level") in TELEMETRY_LEVELS else "standard"}
-    out["benchmarks"] = copy.deepcopy(raw.get("benchmarks", {})) if isinstance(raw.get("benchmarks"), dict) else {}
-    out["migrated_from"] = raw.get("migrated_from") if isinstance(raw.get("migrated_from"), (str, type(None))) else None
+    out["engine"] = {"above_x3": bool(eng.get("above_x3", False))}
     return out
 
 
@@ -145,28 +121,6 @@ class Settings:
             return key, copy.deepcopy(self.data["profiles"][key])
         return DEFAULT_PROFILE, copy.deepcopy(self.data["profiles"][DEFAULT_PROFILE])
 
-    def core_for(self, app_id):
-        profile = self.data["profiles"].get(profile_key(app_id), {})
-        return {key: profile.get("core", {}).get(key, self.data["engine"][key]) for key in CORE_FIELDS}
-
-    def set_core(self, key, technology, enabled):
-        if type(enabled) is not bool or technology not in ("super_resolution", "focus", "blade"):
-            raise ValueError("Invalid technology selection")
-        profiles = self.data["profiles"]
-        if key not in profiles:
-            raise ValueError("Profile is no longer available")
-        profile = profiles[key]
-        selected = self.data["engine"] if key == DEFAULT_PROFILE else self.core_for(key[4:])
-        if technology == "focus" and not selected["super_resolution"]:
-            return self.update_profile(key, {"filters": {**profile["filters"], "focus": enabled}})
-        field = "sr_focus" if technology == "focus" else technology
-        changes = {field: enabled}
-        if field == "super_resolution" and enabled and not selected[field]:
-            changes["sr_focus"] = True
-        if key == DEFAULT_PROFILE:
-            return self.set_section("engine", changes)
-        return self.update_profile(key, {"core": {**profile.get("core", {}), **changes}})
-
     def update_profile(self, key: str, changes: Dict[str, Any]) -> Dict[str, Any]:
         if key not in self.data["profiles"]:
             raise KeyError(key)
@@ -185,18 +139,6 @@ class Settings:
             self._set_profiles({**self.data["profiles"], key: normalize_profile(base, base["name"])})
         return key
 
-    def save_benchmark(self, key: str, app_id: Any, record: Dict[str, Any]) -> None:
-        """Commit the accepted measurement and profile together, or neither."""
-        profile = profile_key(app_id)
-        if profile is None:
-            raise ValueError("no game is running")
-        candidate = copy.deepcopy(self.data)
-        if profile not in candidate["profiles"]:
-            candidate["profiles"][profile] = normalize_profile(
-                {**candidate["profiles"][DEFAULT_PROFILE], "name": profile}, profile)
-        candidate.setdefault("benchmarks", {})[key] = copy.deepcopy(record)
-        self._commit(candidate)
-
     def drop_game_profile(self, app_id: Any) -> bool:
         key = profile_key(app_id)
         if key in self.data["profiles"]:
@@ -206,19 +148,9 @@ class Settings:
 
     # ---------------------------------------------------------------- globals
     def set_section(self, section: str, changes: Dict[str, Any]) -> Dict[str, Any]:
-        if section not in ("hud", "autopilot", "power", "telemetry", "engine"):
+        if section not in ("hud", "autopilot", "power", "engine"):
             raise KeyError(section)
         candidate = copy.deepcopy(self.data)
         candidate[section] = {**candidate[section], **changes}
-        # Explicit OFF at the Default (all games) scope must stop every SR
-        # override, including old per-app ON preferences. Leave Focus/Blade intact.
-        if section == "engine" and changes.get("super_resolution") is False:
-            for key, profile in candidate["profiles"].items():
-                if key != DEFAULT_PROFILE and profile.get("core", {}).get("super_resolution") is True:
-                    del profile["core"]["super_resolution"]
-        # Every new SR activation starts with Focus on. An explicit override
-        # during this activation is independent of the standalone profile.
-        if section == "engine" and changes.get("super_resolution") is True and not self.data["engine"]["super_resolution"]:
-            candidate["engine"]["sr_focus"] = True
         self.replace(candidate)
         return copy.deepcopy(self.data[section])
