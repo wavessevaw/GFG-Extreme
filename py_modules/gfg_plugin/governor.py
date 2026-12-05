@@ -70,7 +70,13 @@ SEVERE_RATIO = 0.85
 SEVERE_STEP_W = 3.0
 FLOOR_BACKOFF_S = 300.0      # a level that failed is not tried again for this long ...
 FLOOR_BACKOFF_MAX_S = 1800.0  # ... doubling on each repeat up to this
-SEARCH_BACKOFF = {"battery": (8.0, 30.0), "autopilot": (10.0, 45.0), "balanced": (15.0, 60.0)}
+SEARCH_BACKOFF = {"battery": (8.0, 180.0), "autopilot": (10.0, 240.0), "balanced": (15.0, 300.0)}
+
+
+def search_backoff(objective: str, repeats: int) -> float:
+    base, maximum = SEARCH_BACKOFF.get(objective, (FLOOR_BACKOFF_S, FLOOR_BACKOFF_MAX_S))
+    return min(maximum, base * 2 ** min(8, max(0, repeats - 1)))
+
 PACE_MIN = 0.99              # the pilot locks points at the same pace
 COVERAGE = 0.6               # share of a window's seconds with a real-frame reading
 BALANCED_MARGIN_W = 1.0
@@ -265,8 +271,7 @@ class PowerGovernor:
         failures = self.model.floor_failures(key) if self.model else {}
         for point, (tdp, age, n) in failures.items():
             if point.startswith("cap") and point[3:].isdigit():
-                base, maximum = SEARCH_BACKOFF.get(objective, (FLOOR_BACKOFF_S, FLOOR_BACKOFF_MAX_S))
-                left = min(maximum, base * 2 ** min(3, max(1, n) - 1)) - age
+                left = search_backoff(objective, n) - age
                 if left > 0:
                     self.floors[int(point[3:])] = (float(tdp), now + left, max(1, n))
         self._note("governor-start", key=key, objective=objective, ceiling_w=self.ceiling)
@@ -321,8 +326,7 @@ class PowerGovernor:
         """A step to ``tdp`` did not hold: a floor that expires, longer when it repeats."""
         prev = self.floors.get(cap)
         n = prev[2] + 1 if prev and abs(prev[0] - tdp) < 0.55 else 1
-        base, maximum = SEARCH_BACKOFF.get(self.objective, (FLOOR_BACKOFF_S, FLOOR_BACKOFF_MAX_S))
-        backoff = min(maximum, base * 2 ** min(3, n - 1))
+        backoff = search_backoff(self.objective, n)
         self.floors[cap] = (tdp, self.clock() + backoff, n)
         if self.model:
             self.model.record_floor_failure(self.key, f"cap{cap}", tdp, count=n)
