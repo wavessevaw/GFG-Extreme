@@ -646,6 +646,8 @@ class PowerGovernor:
             target = min(self.probe_from, self._top())
             if self.tdp is not None and abs(target - self.tdp) >= 0.05:
                 if not self._write(target, "search-rollback"):
+                    if not self.owned and self.external_at is not None:
+                        self._cancel_search(now, "external-change")
                     return False
             n = self.search_failures.get(self.cap, 0) + 1
             self.search_failures[self.cap] = n
@@ -697,11 +699,13 @@ class PowerGovernor:
             return True
         return False
 
-    def _maybe_search(self, now: float, draw: Any) -> None:
+    def _maybe_search(self, now: float, draw: Any, verdict: Optional[Dict[str, Any]] = None) -> None:
         """One watt below a known good point. Never relax the original guards."""
         if not self.stable or self.objective not in SEARCH_BACKOFF or self.tdp is None or self.probe_from is not None:
             return
         if self.cap <= 0 or self.warm or self.thermal_ceiling is not None:
+            return
+        if verdict is not None and not self._search_healthy(verdict):
             return
         low = self._limits()["low"] or MIN_TDP_W
         if self.tdp - STEP_DOWN_W < low - .05:
@@ -716,6 +720,15 @@ class PowerGovernor:
             self.probe_bad = 0
             self.recent.clear()
             self.window_start = now
+
+    def _search_healthy(self, verdict: Dict[str, Any]) -> bool:
+        pace = verdict.get("pace")
+        return bool(verdict.get("ok") is True
+                    and verdict.get("real", 0) >= .985 * self.cap
+                    and verdict.get("p5", 0) >= .97 * self.cap
+                    and (pace is None or pace >= .99)
+                    and (verdict.get("over_budget") or 0) == 0
+                    and (verdict.get("ring_miss") or 0) == 0)
 
     def _fast_guard(self, now: float, sample: Dict[str, Any]) -> bool:
         """Up fast: the last 3 s short of the cap at a binding limit get watts back at once."""
@@ -760,9 +773,7 @@ class PowerGovernor:
         if self.search_probe:
             if verdict["ok"] is None:
                 return
-            accepted = (verdict["ok"] is True and verdict.get("real", 0) >= DOWN_RATIO * self.cap
-                        and verdict.get("p5", 0) >= P5_RATIO.get(self.objective, 0.90) * self.cap
-                        and (temp is None or temp < HOT_C))
+            accepted = self._search_healthy(verdict) and (temp is None or temp < HOT_C)
             self._finish_search(now, accepted)
             return
         if temp is not None and temp >= HOT_C:
@@ -829,7 +840,7 @@ class PowerGovernor:
             return
         draw = verdict.get("draw")
         if self._stable_check(draw):
-            self._maybe_search(now, draw)
+            self._maybe_search(now, draw, verdict)
             return
         floor = self._floor(self.cap) or self._limits()["low"] or MIN_TDP_W
         step = FAST_STEP_W if self.fast or self.objective in BOLD else STEP_DOWN_W
