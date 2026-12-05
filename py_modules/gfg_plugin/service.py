@@ -80,6 +80,7 @@ class Service:
         """The point the Governor locked as stable for this game last time (None: unknown)."""
         model = self.governor.model
         try:
+            key=f"app:{self.app}|{refresh}"
             entry = model.get(f"{key}|stable") if model else None
             return int(entry["point"]) if entry and entry.get("point") is not None else None
         except (TypeError, ValueError, KeyError):
@@ -121,10 +122,12 @@ class Service:
         fresh = bool(st.get("fresh") and st.get("lite_capable"))
         if not fresh:
             self.governor.stop("engine-unavailable")
-            self.rates.prev=None
-            self.pilot.reset()
+            if self.app: self._end_session("engine-unavailable")
             self.app=0
+            self._reset_after_game()
+            self.idle=False
             self.last_policy=None
+            self.coord=PolicyCoordinator(self.ctl, clock=self.clock, journal=self._j("policy"))
             if self.hud: self.hud.tick(False,None)
             self.snapshot={"game":False,"app":0,"engine":self._engine_view(st),"governor":self.governor.status(),"live":hudmod.live_for({},None)}
             return self.snapshot
