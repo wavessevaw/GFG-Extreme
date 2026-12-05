@@ -58,7 +58,7 @@ class Plugin:
         ensure_dir(self.home / ".config/gfg-extreme/runtime", self.owner, stop=self.home)
         model = GameModelStore(self.data / "game-models.json", owner=self.owner)
         self.service=Service(settings=self.settings,ctl=self.ctl,actuator=actuator,model=model,
-            sensors=HostSensors(),battery=read_battery,book=GameBook(self.data / "game-book.json", owner=self.owner),hud=Hud(paths.HUD_PATH),hud_path=str(paths.HUD_PATH),
+            sensors=HostSensors(),battery=read_battery,book=GameBook(self.data / "game-book.json", save=lambda path, value: write_json_atomic(path, value, self.owner)),hud=Hud(paths.HUD_PATH),hud_path=str(paths.HUD_PATH),
             journal=lambda src,kind,**f:self.log.record(src,kind,**f))
         self.lock = asyncio.Lock()
         self._installer_lock = asyncio.Lock()
