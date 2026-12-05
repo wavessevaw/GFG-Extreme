@@ -130,9 +130,10 @@ export const css = `
 .gfg .core-copy b{font-size:11.5px;line-height:1.15;color:var(--tx)}
 .gfg .core-copy small{color:var(--tx2);font-size:8px;line-height:1.2;letter-spacing:.08em}
 .gfg .core-state{font-size:8px;font-weight:800;letter-spacing:.05em;line-height:1.3}
-.gfg .core-key.super_resolution{grid-column:1/-1;grid-template-columns:26px minmax(0,1fr) auto;min-height:39px}
+.gfg .sr-heading{font-size:10px;margin-bottom:5px;color:var(--tx2)}
+.gfg .core-key.super_resolution,.gfg .core-key.sr_light{min-height:48px}
 .gfg .super_resolution .mico{grid-row:auto;width:26px;height:25px}
-.gfg .super_resolution .core-copy b{font-size:13px}
+.gfg .super_resolution .core-copy b,.gfg .sr_light .core-copy b{font-size:11.5px}
 .gfg .core-key.on{border-color:var(--red);background:linear-gradient(160deg,color-mix(in srgb,var(--red) 22%,var(--s2)),var(--s1));box-shadow:0 0 12px rgba(var(--accent-rgb),0.2)}
 .gfg .core-key.on .core-state,.gfg .core-key.on .mico{color:var(--red)}
 .gfg .core-key .core-state.failed{color:#ffb4a8}
