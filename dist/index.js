@@ -393,8 +393,11 @@ function coreStatus(s, feature, selected) {
   if (feature === "focus" && engine.post_error) return "ON \xB7 ERROR";
   if (["pq", "scrgb", "hdr10"].includes(engine.transfer)) return "ON \xB7 HDR";
   if (engine.transfer !== "sdr") return "ON \xB7 WAIT";
-  if (srModel && engine.sr_gpu_limited && engine.sr_selected) return "ON \xB7 LIMIT";
-  const processing = srModel ? engine.sr_active : feature === "focus" ? engine.focus_active : engine.blade_enabled && engine.blade_active;
+  if (srModel && typeof engine.sr_model_active !== "string") return "ON \xB7 SETUP";
+  if (srModel && engine.sr_path_reason === "unsupported_layer") return "ON \xB7 FALLBACK";
+  if (srModel && engine.sr_path_reason === "allocation_failed") return "ON \xB7 ERROR";
+  if (srModel && engine.sr_path_reason === "waiting_surface") return "ON \xB7 SOURCE";
+  const processing = srModel ? engine.sr_active && engine.sr_model_active === (light ? "light" : "ultra") : feature === "focus" ? engine.focus_active : engine.blade_enabled && engine.blade_active;
   return processing ? "ON \xB7 LIVE" : "ON \xB7 WAIT";
 }
 function KedavraCore({ s, set }) {
@@ -406,7 +409,10 @@ function KedavraCore({ s, set }) {
     const status = coreStatus(s, key, on);
     const change = () => set(async () => {
       await rpc.core(s.profiles.active, key === "super_resolution" ? "sr_ultra" : key, !on);
-      if (sr) await restoreSteamResolution?.();
+      if (sr) {
+        const activate = !selected.super_resolution && !on && s.live?.game ? s.live.app : 0;
+        await restoreSteamResolution?.(activate);
+      }
     });
     const props = {
       key,
@@ -617,6 +623,10 @@ function Engine({ s, set }) {
       h(Row, { k: "State", v: stateText, first: true }),
       h(Row, { k: "Base cap", v: eng.cap_fps ? `${eng.cap_fps} FPS${eng.auto ? ` (Auto, floor ${eng.auto_floor || "\u2014"})` : ""}` : "\u2014" }),
       h(Row, { k: "GPU per frame", v: num(eng.gpu_us_avg) === null ? "\u2014" : (eng.gpu_us_avg / 1e3).toFixed(1) + " ms" }),
+      typeof eng.sr_model_active === "string" ? h(Row, { k: "SR processing", v: eng.sr_active ? eng.sr_model_active.toUpperCase() + (eng.sr_gpu_over_budget ? " \xB7 high load" : "") : (eng.sr_path_reason || "off").replaceAll("_", " ") }) : null,
+      eng.sr_active && num(eng.gpu_sr_us_last) !== null && eng.gpu_sr_us_last >= 0 ? h(Row, { k: "SR GPU", v: (eng.gpu_sr_us_last / 1e3).toFixed(2) + " ms" }) : null,
+      eng.focus_active && num(eng.gpu_focus_chain_us_last) !== null && eng.gpu_focus_chain_us_last >= 0 ? h(Row, { k: "Focus chain GPU", v: (eng.gpu_focus_chain_us_last / 1e3).toFixed(2) + " ms" }) : null,
+      eng.blade_active && num(eng.gpu_blade_us_last) !== null && eng.gpu_blade_us_last >= 0 ? h(Row, { k: "Blade GPU", v: (eng.gpu_blade_us_last / 1e3).toFixed(2) + " ms" }) : null,
       h(Row, { k: "Color", v: eng.transfer === "pq" ? "HDR10 (PQ)" : eng.transfer === "scrgb" ? "HDR (scRGB)" : "SDR" }),
       h(Row, { k: "Policy", v: (pol.state || "\u2014")[0].toUpperCase() + (pol.state || "\u2014").slice(1) + (pol.epoch ? " \xB7 rev " + pol.epoch : "") })
     ),
@@ -1222,7 +1232,17 @@ function installSteamResolution() {
       }
     }
   };
-  const requestSync = () => restoreDisabled(true);
+  const requestSync = async (activeApp = 0) => {
+    await restoreDisabled(true);
+    if (!activeApp || disposed || !ledgerReady || mutationsInFlight) return;
+    try {
+      const current = await deadline(rpc.state(), 1500);
+      if (current?.live?.game && current.live.app === activeApp && current.live.engine?.fresh && current.live.engine?.sr_dual_capable && typeof current.live.engine.sr_model_active === "string" && srFor(activeApp, current.settings) === true && srFor(activeApp) === true)
+        await prepare(activeApp);
+    } catch (e) {
+      report(e);
+    }
+  };
   restoreSteamResolution = requestSync;
   const timer = setInterval(restoreDisabled, 2e3);
   restoreDisabled();
