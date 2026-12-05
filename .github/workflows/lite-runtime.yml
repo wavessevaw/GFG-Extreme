@@ -6,7 +6,7 @@ on:
 permissions:
   contents: read
 env:
-  ENGINE_SHA: eaf8edcb409a6d5d23d6311316cf7ddbaaf87afb
+  ENGINE_SHA: cb8cf10f6adb585d1c258146335e873c9e33f269
 jobs:
   runtime:
     runs-on: ubuntu-24.04
@@ -64,7 +64,9 @@ jobs:
           /tmp/lite-hud-file
           c++ -std=c++17 -O2 -Iengine/kedavra/gamescope/src/kfg engine/kedavra/sched/test_native_cadence.cpp -o /tmp/lite-cadence
           /tmp/lite-cadence
-          version=4.1.0-Lite.4
+          c++ -std=c++17 -O2 -Iengine/kedavra/gamescope/src/kfg engine/kedavra/sched/test_lite_plan_bindings.cpp -o /tmp/lite-plan-bindings
+          /tmp/lite-plan-bindings
+          version=4.1.0-Lite.5
           sh engine/kedavra/gamescope/bundle.sh gamescope/build runtime "kedavra-$version"
           cp -R notices runtime/share
           mkdir -p bench
