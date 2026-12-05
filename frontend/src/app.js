@@ -615,7 +615,7 @@ function installSteamResolution() {
     const task = (async () => {
       // Never use a cached positive preference to authorize a native write.
       const s = await deadline(rpc.state(), 1500);
-      if (mutationsInFlight || srFor(id, s?.settings) !== true || srFor(id) !== true) return false;
+      if (mutationsInFlight || !s?.live?.engine?.fresh || !s.live.engine.sr_single_capable || srFor(id, s?.settings) !== true || srFor(id) !== true) return false;
       if (!apps?.SetAppResolutionOverride || !apps?.GetResolutionOverrideForApp || !apps?.ToggleOverrideResolutionForInternalDisplay || !apps?.RegisterForAppDetails)
         throw new Error("Steam game resolution API unavailable");
       assertOwner(generation);
