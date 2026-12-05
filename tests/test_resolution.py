@@ -91,3 +91,10 @@ class ResolutionTests(unittest.TestCase):
         self.r.tick(33, self.st)
         self.ctl.set_var.assert_called_with("kfg_sr", "0")
         self.assertFalse(self.r.launch(33))
+
+    def test_restart_with_stale_compositor_lease_and_off(self):
+        self.st.update(sr_managed_app=33, app_id=33)
+        self.r.tick(33, self.st)
+        self.ctl.set_var.assert_called_once_with("kfg_sr", "0")
+        self.assertEqual(self.r.app, 0)
+        self.assertFalse(self.r.launch(33))
