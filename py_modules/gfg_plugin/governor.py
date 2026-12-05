@@ -70,6 +70,7 @@ SEVERE_RATIO = 0.85
 SEVERE_STEP_W = 3.0
 FLOOR_BACKOFF_S = 300.0      # a level that failed is not tried again for this long ...
 FLOOR_BACKOFF_MAX_S = 1800.0  # ... doubling on each repeat up to this
+SEARCH_BACKOFF = {"battery": (8.0, 30.0), "autopilot": (10.0, 45.0), "balanced": (15.0, 60.0)}
 PACE_MIN = 0.99              # the pilot locks points at the same pace
 COVERAGE = 0.6               # share of a window's seconds with a real-frame reading
 BALANCED_MARGIN_W = 1.0
@@ -317,7 +318,8 @@ class PowerGovernor:
         """A step to ``tdp`` did not hold: a floor that expires, longer when it repeats."""
         prev = self.floors.get(cap)
         n = prev[2] + 1 if prev and abs(prev[0] - tdp) < 0.55 else 1
-        backoff = min(FLOOR_BACKOFF_MAX_S, FLOOR_BACKOFF_S * 2 ** min(3, n - 1))
+        base, maximum = SEARCH_BACKOFF.get(self.objective, (FLOOR_BACKOFF_S, FLOOR_BACKOFF_MAX_S))
+        backoff = min(maximum, base * 2 ** min(3, n - 1))
         self.floors[cap] = (tdp, self.clock() + backoff, n)
         if self.model:
             self.model.record_floor_failure(self.key, f"cap{cap}", tdp, count=n)
@@ -523,6 +525,11 @@ class PowerGovernor:
         """True while the level is locked (no step down this window)."""
         lighter = isinstance(draw, (int, float)) and self.tdp is not None and self.tdp - draw >= DRAW_JUMP_W
         if self.stable:
+            f = self.floors.get(self.cap)
+            low = self._limits()["low"] or MIN_TDP_W
+            if self.objective in SEARCH_BACKOFF and self.tdp is not None and self.tdp > low + 0.45 and (not f or self.clock() >= f[1]):
+                self._unlock("periodic-power-search")
+                return False
             self.lighter_windows = self.lighter_windows + 1 if lighter else 0
             if self.lighter_windows < LIGHTER_WINDOWS:
                 return True
@@ -530,7 +537,7 @@ class PowerGovernor:
             return False
         f = self.floors.get(self.cap)
         low = self._limits()["low"] or MIN_TDP_W
-        below = (f is not None and self.tdp is not None and f[0] >= self.tdp - STABLE_FLOOR_W) or (
+        below = (f is not None and self.clock() < f[1] and self.tdp is not None and f[0] >= self.tdp - STABLE_FLOOR_W) or (
             self.tdp is not None and self.tdp <= low + 0.05)
         if self.same_windows >= STABLE_WINDOWS and below and not lighter:
             self.stable = True
@@ -683,8 +690,10 @@ class PowerGovernor:
         if self.probe_from is not None:
             self.probe_from = None
             prev = self.floors.get(self.cap)
-            if prev and self.tdp <= prev[0] and self.model:
-                self.model.record_floor_failure(self.key, f"cap{self.cap}", None)  # lighter now
+            if prev and self.tdp <= prev[0]:
+                self.floors.pop(self.cap, None)
+                if self.model:
+                    self.model.record_floor_failure(self.key, f"cap{self.cap}", None)  # lighter now
         self.last_good[self.cap] = min(self.last_good.get(self.cap, self.tdp), self.tdp)
         self.lowest_ok = self.tdp if self.lowest_ok is None else min(self.lowest_ok, self.tdp)
         self.held_at_tdp = True
@@ -705,9 +714,9 @@ class PowerGovernor:
         if self._stable_check(draw):
             return
         floor = self._floor(self.cap) or self._limits()["low"] or MIN_TDP_W
-        step = FAST_STEP_W if self.fast or self.objective in BOLD else STEP_DOWN_W
+        step = STEP_DOWN_W if self.objective in SEARCH_BACKOFF else (FAST_STEP_W if self.fast or self.objective in BOLD else STEP_DOWN_W)
         target = self.tdp - step
-        if isinstance(draw, (int, float)) and self.tdp - draw >= DRAW_JUMP_W:
+        if self.objective not in SEARCH_BACKOFF and isinstance(draw, (int, float)) and self.tdp - draw >= DRAW_JUMP_W:
             # The game uses clearly less than the limit: the limit goes to what it draws.
             target = min(target, draw + DRAW_MARGIN_W)
         target = max(target, floor)
