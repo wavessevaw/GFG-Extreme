@@ -148,6 +148,11 @@ function coreStatus(s, feature, selected) {
       srModel && (!engine.sr_capable || !engine.sr_single_capable)) return "ON · SETUP";
   if (!live.game || engine.steam_ui) return "ON · WAIT";
   if (feature === "focus" && engine.post_error) return "ON · ERROR";
+  if (feature === "blade") {
+    if (!engine.blade_enabled || engine.blade_applied === false) return "ON · WAIT";
+    if (engine.blade_path_reason === "allocation_failed") return "ON · ERROR";
+    if (["unsupported_geometry","unsupported_source"].includes(engine.blade_path_reason)) return "ON · SOURCE";
+  }
   if (["pq", "scrgb", "hdr10"].includes(engine.transfer)) return "ON · HDR";
   if (engine.transfer !== "sdr") return "ON · WAIT";
   if (srModel && typeof engine.sr_model_active !== "string") return "ON · SETUP";
@@ -307,6 +312,7 @@ function Engine({ s, set }) {
       typeof eng.sr_model_active === "string" ? h(Row, { k: "SR processing", v: eng.sr_active ? "Active" + (eng.sr_gpu_over_budget ? " · high load" : "") : (eng.sr_path_reason || "off").replaceAll("_"," ") }) : null,
       eng.sr_active && num(eng.gpu_sr_us_last) !== null && eng.gpu_sr_us_last >= 0 ? h(Row, { k: "SR GPU", v: (eng.gpu_sr_us_last/1000).toFixed(2)+" ms" }) : null,
       eng.focus_active && num(eng.gpu_focus_chain_us_last) !== null && eng.gpu_focus_chain_us_last >= 0 ? h(Row, { k: "Focus chain GPU", v: (eng.gpu_focus_chain_us_last/1000).toFixed(2)+" ms" }) : null,
+      selectedCore(s).blade ? h(Row, { k: "Blade processing", v: eng.blade_active ? "Active" : (eng.blade_path_reason || "Waiting").replaceAll("_", " ") }) : null,
       eng.blade_active && num(eng.gpu_blade_us_last) !== null && eng.gpu_blade_us_last >= 0 ? h(Row, { k: "Blade GPU", v: (eng.gpu_blade_us_last/1000).toFixed(2)+" ms" }) : null,
       h(Row, { k: "Color", v: eng.transfer === "pq" ? "HDR10 (PQ)" : eng.transfer === "scrgb" ? "HDR (scRGB)" : "SDR" }),
       h(Row, { k: "Policy", v: (pol.state || "—")[0].toUpperCase() + (pol.state || "—").slice(1) + (pol.epoch ? " · rev " + pol.epoch : "") })),
