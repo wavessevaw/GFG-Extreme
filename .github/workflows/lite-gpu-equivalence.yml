@@ -19,7 +19,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: wavessevaw/GSF_Kedavra
-          ref: 1d8c19ed66bb7b192dd3c8a2ff9e0ea9e467b3b0
+          ref: 1b64d31450a256ef8496854848e415a842d111df
           path: optimized
       - name: Install Vulkan software ICD and shader compiler
         run: |
