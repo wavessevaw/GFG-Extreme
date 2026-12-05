@@ -69,3 +69,18 @@ class LiteTests(unittest.TestCase):
             self.assertEqual(r.service.snapshot["policy"]["state"],"confirmed")
         self.assertEqual(r.power.tdp,15)
         self.assertEqual(r.engine._int("kfg_multiplier"),0)
+
+    def test_unavailable_ticks_do_not_recreate_policy_or_rates(self):
+        r=make_rig(VGame("lite",80,noise=0))
+        play(r,100)
+        r.engine.old_engine=True
+        r.service.tick()
+        coord,rates=r.service.coord,r.service.rates
+        for _ in range(10):
+            r.service.tick()
+        self.assertIs(r.service.coord,coord)
+        self.assertIs(r.service.rates,rates)
+        self.assertFalse(r.service.governor.owned)
+        r.engine.old_engine=False
+        play(r,10)
+        self.assertTrue(r.service.snapshot["game"])

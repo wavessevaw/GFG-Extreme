@@ -60,3 +60,11 @@ class HostSensorsTest(unittest.TestCase):
             self.assertEqual(s.sample()["cpu_cap_khz"],3500000)
             (root / "scaling_max_freq").unlink()
             self.assertIsNone(s.sample(force=True)["cpu_cap_khz"])
+
+    def test_lite_does_not_duplicate_battery_reads(self):
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            s = HostSensors(hwmon_root=root, drm_root=root, power_supply_root=root, proc_stat=root/"stat", cpufreq_root=root, include_battery=False)
+            with patch.object(s,"_battery",side_effect=AssertionError("duplicate battery read")):
+                self.assertNotIn("battery_pct",s.sample(force=True))

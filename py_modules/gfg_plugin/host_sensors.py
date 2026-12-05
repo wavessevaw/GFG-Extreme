@@ -47,11 +47,13 @@ class HostSensors:
         proc_stat: Path = Path("/proc/stat"),
         cpufreq_root: Path = Path("/sys/devices/system/cpu/cpufreq/policy0"),
         clock=time.monotonic,
+        include_battery: bool = True,
     ) -> None:
         self.hwmon_root, self.drm_root = Path(hwmon_root), Path(drm_root)
         self.power_supply_root, self.proc_stat = Path(power_supply_root), Path(proc_stat)
         self.cpufreq_root = Path(cpufreq_root)
         self.clock = clock
+        self.include_battery = include_battery
         self._last: Dict[str, Any] = {}
         self._last_at = -1e9
         self._cpu_prev: Optional[Tuple[int, int, Dict[str, Tuple[int, int]]]] = None
@@ -74,7 +76,7 @@ class HostSensors:
             **self._cpu(),
             "cpu_cap_khz": _num(self.cpufreq_root / "scaling_max_freq"),
             "cpu_max_khz": _num(self.cpufreq_root / "cpuinfo_max_freq"),
-            **self._battery(),
+            **(self._battery() if self.include_battery else {}),
         }
         self._last = value
         return value

@@ -6,7 +6,7 @@ on:
 permissions:
   contents: read
 env:
-  ENGINE_SHA: 3a31fbb95fd6087dad0424ce3b862bbb0dd30072
+  ENGINE_SHA: d793262f2fa99d61bfce1194c479afbab291a1f1
 jobs:
   runtime:
     runs-on: ubuntu-24.04
@@ -60,7 +60,7 @@ jobs:
       - name: Stage engine and extract embedded shaders
         run: |
           make -C engine/kedavra test-sched
-          version=4.1.0-Lite.2
+          version=4.1.0-Lite.3
           sh engine/kedavra/gamescope/bundle.sh gamescope/build runtime "kedavra-$version"
           cp -R notices runtime/share
           mkdir -p bench

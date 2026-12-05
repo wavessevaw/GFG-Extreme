@@ -71,6 +71,7 @@ class Service:
         self.idle = False          # reset after the last game and idling: the light tick runs
         self.idle_rev: Any = None  # settings revision the idle snapshot was made with
         self.idle_sensors_at = -1e9
+        self._engine_unavailable = False
 
     def _stable_point(self, refresh: int) -> Optional[int]:
         """The point the Governor locked as stable for this game last time (None: unknown)."""
@@ -117,16 +118,20 @@ class Service:
         st = self.ctl.status() or {}
         fresh = bool(st.get("fresh") and st.get("lite_capable"))
         if not fresh:
-            self.governor.stop("engine-unavailable")
-            if self.app: self._end_session("engine-unavailable")
-            self.app=0
-            self._reset_after_game()
-            self.idle=False
-            self.last_policy=None
-            self.coord=PolicyCoordinator(self.ctl, clock=self.clock, journal=self._j("policy"))
+            if not self._engine_unavailable or self.governor.owned or self.governor.restore_pending:
+                self.governor.stop("engine-unavailable")
+            if not self._engine_unavailable:
+                if self.app: self._end_session("engine-unavailable")
+                self.app=0
+                self._reset_after_game()
+                self.idle=False
+                self.last_policy=None
+                self.coord=PolicyCoordinator(self.ctl, clock=self.clock, journal=self._j("policy"))
+                self._engine_unavailable=True
 
             self.snapshot={"game":False,"app":0,"engine":self._engine_view(st),"governor":self.governor.status(),"live":cadence.live_for({},None)}
             return self.snapshot
+        self._engine_unavailable=False
         rates = self.rates.update(st) if fresh else None
         live = cadence.live_for(st if fresh else {}, rates)
         app = int(st.get("app_id") or 0) if fresh else 0

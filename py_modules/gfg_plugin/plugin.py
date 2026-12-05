@@ -56,7 +56,7 @@ class Plugin:
         ensure_dir(self.home / ".config/gfg-extreme/runtime", self.owner, stop=self.home)
         model = GameModelStore(self.data / "game-models.json", owner=self.owner)
         self.service=Service(settings=self.settings,ctl=self.ctl,actuator=actuator,model=model,
-            sensors=HostSensors(),battery=read_battery,book=GameBook(self.data / "game-book.json", save=lambda path, value: write_json_atomic(path, value, self.owner)),
+            sensors=HostSensors(include_battery=False),battery=read_battery,book=GameBook(self.data / "game-book.json", save=lambda path, value: write_json_atomic(path, value, self.owner)),
             journal=lambda src,kind,**f:self.log.record(src,kind,**f))
         self.lock = asyncio.Lock()
         self._installer_lock = asyncio.Lock()
@@ -94,16 +94,23 @@ class Plugin:
                 async with self.lock:
                     if self.stopping:
                         return
-                    if (await self._worker(self._gate)).get("state") == "ready":
-                        self.state = await self._worker(self.service.tick)
-                        await self._worker(self.hud.tick, self.settings.data["hud"], self.state)
-                    else:
-                        await self._worker(self.service.governor.stop, "runtime-not-ready")
-                        self.state = {}
-                        await self._worker(self.hud.hide)
+                    self.state = await self._worker(self._control_tick)
             except Exception as error:
                 decky.logger.warning(f"tick: {error}")
             await asyncio.sleep(max(0.2, 1.0 - (time.monotonic() - started)))
+
+    def _control_tick(self):
+        """One executor dispatch per tick; preserve order and the full 1 Hz control cadence."""
+        if self._gate().get("state") == "ready":
+            state = self.service.tick()
+            self.hud.tick(self.settings.data["hud"], state)
+            return state
+        governor = self.service.governor
+        if governor.owned or governor.restore_pending or governor.key:
+            governor.stop("runtime-not-ready")
+        if self.hud.shown:
+            self.hud.hide()
+        return {}
 
     async def _installer_worker(self, fn, *args, **kwargs):
         # Installation and boot confirmation mutate the same mount/rollback
