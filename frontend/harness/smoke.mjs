@@ -35,7 +35,10 @@ var callable = (n) => async (...a) => { window.__calls.push([n, a]); return ({ g
  else if (tech === "focus") engine.sr_focus = on;
  else if (tech === "sr_light" || tech === "sr_ultra") { const was = engine.super_resolution; engine.sr_light = tech === "sr_light"; engine.super_resolution = on; if (on && !was) engine.sr_focus = true; }
  else { engine[tech] = on; if (tech === "super_resolution" && on) engine.sr_focus = true; }
- return {requested:on}; }, get_catalog: () => __cat, diagnose: () => ({ checks: [{ key: "a", ok: true, text: "Gamescope KEDAVRA 3.0.0 installed" }, { key: "b", ok: true, text: "Running after reboot (confirmed)" }, { key: "c", ok: true, text: "Libraries found on this SteamOS" }] }) }[n] || (() => ({})))(...a); };
+ if(key==="default" && !engine.super_resolution && (tech==="super_resolution" || tech==="sr_light" || tech==="sr_ultra")) {
+  for(const [k,p] of Object.entries(window.__state.settings.profiles)) if(k!=="default" && p.core?.super_resolution===true) p.core.super_resolution=false;
+ }
+ return {requested:on,settings:structuredClone(window.__state.settings)}; }, get_catalog: () => __cat, diagnose: () => ({ checks: [{ key: "a", ok: true, text: "Gamescope KEDAVRA 3.0.0 installed" }, { key: "b", ok: true, text: "Running after reboot (confirmed)" }, { key: "c", ok: true, text: "Libraries found on this SteamOS" }] }) }[n] || (() => ({})))(...a); };
 var definePlugin = (f) => f; window.__toasts = []; var toaster = { toast: (t) => window.__toasts.push(t) };`;
 const b = await chromium.launch({ args: ["--no-sandbox"], ...(process.env.GFG_CHROMIUM ? { executablePath: process.env.GFG_CHROMIUM } : {}) });
 const page = await b.newPage({ viewport: { width: 330, height: 1400 }, deviceScaleFactor: 2, hasTouch:true });
@@ -123,8 +126,10 @@ const launchCalls = await page.evaluate(async () => {
   window.__state.settings.engine.super_resolution = false;
   await new Promise(resolve => setTimeout(resolve, 2200));
   if (window.__resolution !== "Default" || window.__internal) throw new Error("Restore failed");
+  const beforeOffRun = window.__steamCalls.length;
   window.SteamClient.Apps.RunGame('42', '', 0, 0);
-  if (window.__steamCalls.at(-1)[1] !== "Default") throw new Error("Off launch changed Steam settings");
+  await new Promise(resolve => setTimeout(resolve,150));
+  if (window.__steamCalls.length!==beforeOffRun+1 || window.__steamCalls.at(-1)[0]!=="run" || window.__steamCalls.at(-1)[1]!=="Default") throw new Error("Off launch changed Steam settings");
   window.__state.settings.engine.super_resolution = true;
   await new Promise(resolve => setTimeout(resolve, 1250));
   window.SteamClient.Apps.RunGame('42', '', 0, 0);
@@ -164,17 +169,19 @@ await page.waitForFunction(() => window.__resolution === "Default" && !window.__
   JSON.parse(localStorage.getItem('gfg.sr2.resolution.' + window.App.m_CurrentUser.strSteamID) || "[]").length === 0,
   null, {timeout:5000});
 await page.evaluate(() => window.__defaultRestorePlugin.onDismount());
-// Global SR must update all game properties before any launch, and undo them on OFF.
+// Regression: OFF must never force 640p, including a stale cache, previous
+// journal entries, and a delayed native setter. Global ON is launch-only.
 await page.evaluate(() => {
   window.__state.settings.engine.super_resolution = false;
   window.__state.profiles.active = "default";
   window.__state.live.game = false;
   window.appStore.allApps = [{appid:101,app_type:1},{appid:102,app_type:1},{appid:103,app_type:4}];
   window.__libraryModes = {101:{resolution:"Default",internal:false},102:{resolution:"Native",internal:true},103:{resolution:"Default",internal:false}};
+  window.__writes=[];
   const a = window.SteamClient.Apps;
   a.GetResolutionOverrideForApp = async id => window.__libraryModes[id].resolution;
   a.RegisterForAppDetails = (id, cb) => {cb({bOverrideInternalResolution:window.__libraryModes[id].internal});return {unregister(){}}};
-  a.SetAppResolutionOverride = (id, value) => {window.__libraryModes[id].resolution=value};
+  a.SetAppResolutionOverride = (id, value) => {window.__writes.push([id,value]);window.__libraryModes[id].resolution=value};
   a.ToggleOverrideResolutionForInternalDisplay = id => {
     window.__libraryModes[id].internal=!window.__libraryModes[id].internal;
     window.__libraryModes[id].resolution="Default";
@@ -183,32 +190,53 @@ await page.evaluate(() => {
 });
 await page.waitForFunction(() => document.querySelector(".core-key.super_resolution")?.getAttribute("aria-pressed") === "false");
 await page.locator(".core-key.super_resolution").click();
-await page.waitForFunction(() => [101,102].every(id => window.__libraryModes[id].resolution==="1024x640" && window.__libraryModes[id].internal));
-if (await page.evaluate(() => window.__libraryModes[103].resolution!=="Default")) errors.push("Global SR modified a tool");
 await page.waitForFunction(() => document.querySelector(".core-key.super_resolution")?.getAttribute("aria-pressed") === "true");
+await page.waitForTimeout(2300);
+if(await page.evaluate(()=>window.__writes.length!==0)) errors.push("Global ON wrote unrelated library properties");
+await page.evaluate(()=>window.SteamClient.Apps.RunGame("101","","",0));
+await page.waitForFunction(()=>window.__libraryModes[101].resolution==="1024x640"&&window.__libraryModes[101].internal);
+if(await page.evaluate(()=>window.__libraryModes[102].resolution!=="Native"||window.__libraryModes[103].resolution!=="Default")) errors.push("Launch modified unrelated app");
 await page.locator(".core-key.super_resolution").click();
-await page.waitForFunction(() => window.__libraryModes[101].resolution==="Default" && !window.__libraryModes[101].internal &&
-  window.__libraryModes[102].resolution==="Native" && window.__libraryModes[102].internal);
-// Cancel an in-flight global preparation while the native setter is delayed.
-await page.evaluate(() => {
+await page.waitForFunction(()=>window.__libraryModes[101].resolution==="Default"&&!window.__libraryModes[101].internal);
+await page.evaluate(()=>{
+  window.__libraryModes[101].resolution="1280x800";
+  window.__writes=[];
+  window.SteamClient.Apps.RunGame("101","","",0);
+  window.__launch(1,"101","LaunchApp");
+});
+await page.waitForTimeout(2400);
+if(await page.evaluate(()=>window.__libraryModes[101].resolution!=="1280x800"||window.__writes.length)) errors.push("OFF overwrote manual 800p");
+// A positive cached state cannot authorize a launch after backend OFF.
+await page.evaluate(async()=>{
+  window.__state.settings.engine.super_resolution=true;
+  await new Promise(r=>setTimeout(r,1200));
+  window.__state.settings.engine.super_resolution=false;
+  window.SteamClient.Apps.RunGame("101","","",0);
+});
+await page.waitForTimeout(300);
+if(await page.evaluate(()=>window.__libraryModes[101].resolution!=="1280x800"||window.__writes.length)) errors.push("Stale ON cache authorized 640p");
+// A native setter resolving after the previous 1s timeout must still be rolled back.
+await page.evaluate(()=>{
   const a=window.SteamClient.Apps;
   const set=a.SetAppResolutionOverride;
   window.__pendingSet=false;
   a.SetAppResolutionOverride=async (id,value)=>{
     if(value==="1024x640") {
       window.__pendingSet=true;
-      await new Promise(resolve=>setTimeout(resolve,400));
+      await new Promise(resolve=>setTimeout(resolve,1450));
     }
     set(id,value);
   };
   window.__state.settings.engine.super_resolution=true;
+  window.SteamClient.Apps.RunGame("101","","",0);
 });
 await page.waitForFunction(()=>window.__pendingSet);
 await page.evaluate(()=>{window.__state.settings.engine.super_resolution=false;});
-await page.waitForFunction(()=>[101,102].every(id=>window.__libraryModes[id].resolution===(id===101?"Default":"Native") &&
-  window.__libraryModes[id].internal===(id===102)));
+await page.waitForTimeout(2500);
+await page.waitForFunction(()=>window.__libraryModes[101].resolution==="1280x800"&&!window.__libraryModes[101].internal);
+await page.evaluate(()=>{window.__writes=[];window.SteamClient.Apps.RunGame("101","","",0);});
 await page.waitForTimeout(2300);
-if((await page.locator("body").innerText()).includes("Steam resolution preparation interrupted")) errors.push("Expected SR cancellation surfaced as an error");
+if(await page.evaluate(()=>window.__libraryModes[101].resolution!=="1280x800"||window.__writes.length)) errors.push("Late write survived OFF");
 await page.evaluate(() => {window.__globalPlugin.onDismount();window.appStore.allApps=[]});
 // Exercise the Decky callback contract as well as native keyboard and touch.
 await page.evaluate(() => {
