@@ -14,6 +14,8 @@ Install never modifies the read-only system image:
 """
 import json
 import ctypes
+import errno
+import stat
 import os
 import shutil
 import subprocess
@@ -140,7 +142,9 @@ class Installer:
             folder = runtime / directory
             folder.chmod(0o755)
             for path in folder.iterdir():
-                path.chmod(0o755 if directory == "bin" or path.name == LOADER else 0o644)
+                mode = 0o755 if directory == "bin" or path.name == LOADER else 0o644
+                if stat.S_IMODE(path.stat().st_mode) != mode:
+                    path.chmod(mode)
 
     def _missing_libs(self, runtime):
         runtime = Path(runtime)
@@ -206,6 +210,44 @@ class Installer:
 
     # ------------------------------------------------------------------ actions
 
+    def _stage_runtime(self, tmp):
+        """Share byte-identical installed libraries. Keep binaries and capabilities private."""
+        copies = []
+        tmp.mkdir()
+        for source in self.bundle.rglob("*"):
+            relative = source.relative_to(self.bundle)
+            dest = tmp / relative
+            if source.is_dir():
+                dest.mkdir(exist_ok=True)
+                continue
+            installed = self.runtime / relative
+            if relative.parent == Path("lib") and not self.runtime.is_symlink() and not installed.parent.is_symlink():
+                mode = 0o755 if relative.name == LOADER else 0o644
+                try:
+                    info = installed.lstat()
+                    if (stat.S_ISREG(info.st_mode) and info.st_uid == os.geteuid()
+                            and stat.S_IMODE(info.st_mode) == mode and info.st_size == source.stat().st_size):
+                        with source.open("rb") as a, installed.open("rb") as b:
+                            if all(chunk == b.read(len(chunk)) for chunk in iter(lambda: a.read(262144), b"")):
+                                os.link(installed, dest)
+                                continue
+                except FileNotFoundError:
+                    pass
+                except OSError as exc:
+                    if exc.errno not in (errno.EXDEV, errno.EMLINK, errno.EPERM, errno.EOPNOTSUPP):
+                        raise
+            copies.append((source, dest))
+        fs = os.statvfs(tmp)
+        block = fs.f_frsize or fs.f_bsize
+        required = sum(((src.stat().st_size + block - 1) // block) * block for src, _ in copies)
+        required += 64 * 1024  # activation scripts and metadata
+        free = fs.f_bavail * block
+        if required > free:
+            raise RuntimeError(f"Insufficient space on {self.var}: need {(required+1048575)//1048576} MiB, "
+                               f"available {free//1048576} MiB. Free space on this filesystem and retry.")
+        for source, dest in copies:
+            shutil.copy2(source, dest)
+
     def install(self):
         if not (self.bundle / "bin/gamescope").exists():
             raise RuntimeError("the plugin zip has no runtime/bin/gamescope")
@@ -215,20 +257,29 @@ class Installer:
         tmp = self.var / "runtime.new"
         if tmp.exists():
             shutil.rmtree(tmp)
-        shutil.copytree(self.bundle, tmp)
-        self._fix_modes(tmp)
-        missing = self._missing_libs(tmp)
-        if missing:
-            shutil.rmtree(tmp)
-            raise RuntimeError("Gamescope KEDAVRA would not start, missing libraries: " + "; ".join(missing[:6]))
-        rc, out = self.run(self._loader(tmp, tmp / "bin/gamescope", "--version"), env={**clean_env(), "LD_BIND_NOW": "1"})
-        if rc != 0:
-            shutil.rmtree(tmp)
-            raise RuntimeError("Gamescope KEDAVRA --version failed: " + out.strip()[-400:])
-        rc, out = self.run(["setcap", "cap_sys_nice=eip", str(tmp / "bin/gamescope")])
-        if rc != 0:
-            shutil.rmtree(tmp)
-            raise RuntimeError("setcap: " + out.strip()[-300:])
+        try:
+            self._stage_runtime(tmp)
+        except Exception as exc:
+            if tmp.exists():
+                shutil.rmtree(tmp)
+            if isinstance(exc, OSError) and exc.errno == errno.ENOSPC:
+                raise RuntimeError(f"No free blocks or inodes on {self.var}. Free space there and retry.") from exc
+            raise
+        try:
+            self._fix_modes(tmp)
+            missing = self._missing_libs(tmp)
+            if missing:
+                raise RuntimeError("Gamescope KEDAVRA would not start, missing libraries: " + "; ".join(missing[:6]))
+            rc, out = self.run(self._loader(tmp, tmp / "bin/gamescope", "--version"), env={**clean_env(), "LD_BIND_NOW": "1"})
+            if rc != 0:
+                raise RuntimeError("Gamescope KEDAVRA --version failed: " + out.strip()[-400:])
+            rc, out = self.run(["setcap", "cap_sys_nice=eip", str(tmp / "bin/gamescope")])
+            if rc != 0:
+                raise RuntimeError("setcap: " + out.strip()[-300:])
+        except Exception:
+            if tmp.exists():
+                shutil.rmtree(tmp)
+            raise
         previous = self.runtime.exists()
         scripts = (self.boot, self.tune, self.untune, self.unit)
         backup = {p: p.read_bytes() if p.exists() else None for p in scripts}

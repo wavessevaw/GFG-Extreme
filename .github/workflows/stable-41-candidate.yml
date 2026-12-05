@@ -1,0 +1,57 @@
+name: 4.1.0 stable candidate
+on:
+  push:
+    branches: [test/4.1.0-rc.1]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Backend and virtual Deck regression
+        run: |
+          mkdir -p evidence
+          python3 -m unittest discover -s tests -p 'test_*.py'
+          python3 -m sandbox.run --report evidence/sandbox.md
+      - name: Retrieve exact Audit.2 runtime and package RC
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y libegl1 libgles2 libgbm1 libpulse0 libpipewire-0.3-0 mesa-vulkan-drivers
+          curl -fsSL --retry 3 https://raw.githubusercontent.com/wavessevaw/GFG-Extreme/4b80b4b2a64cea995dd204cf3a84b9e10ceca3e0/test-builds/GFG-Extreme-v4_1_0-audit_2.zip -o before.zip
+          echo 'b895f8994d8c440e2a81f5b9dba67be3f1bae69cca198aafd8061a43b472a42e  before.zip' | sha256sum -c
+          unzip -q before.zip -d previous
+          p="$PWD/previous/GFG-Extreme"
+          echo kedavra-4.1.0-rc.1 > "$p/runtime/VERSION"
+          for directory in out verify; do
+            bash scripts/build_release.sh 4.1.0-rc.1 "$p/runtime" "$directory" "$p/bench"
+          done
+          cmp out/*.zip verify/*.zip
+          python3 tools/audit41/validate_zip.py out/*.zip before.zip | tee evidence/upgrade.json
+          python3 - <<'PY'
+          import zipfile, hashlib, json
+          from pathlib import Path
+          with zipfile.ZipFile("before.zip") as a, zipfile.ZipFile(next(Path("out").glob("*.zip"))) as b:
+              names = [n for n in a.namelist() if not n.endswith("/") and (n.startswith("GFG-Extreme/runtime/") and not n.endswith("/VERSION") or n.startswith("GFG-Extreme/bench/") or n in ("GFG-Extreme/dist/index.js", "GFG-Extreme/py_modules/gfg_plugin/governor.py", "GFG-Extreme/py_modules/gfg_plugin/autopilot.py", "GFG-Extreme/py_modules/gfg_plugin/service.py"))]
+              assert all(a.read(n)==b.read(n) for n in names)
+              Path("evidence/identity.json").write_text(json.dumps({n:hashlib.sha256(b.read(n)).hexdigest() for n in names},indent=2))
+          PY
+      - name: Packaged Vulkan regression
+        run: |
+          unzip -q out/*.zip 'GFG-Extreme/bench/*' -d shipping
+          b="$PWD/shipping/GFG-Extreme/bench"
+          chmod +x "$b"/kfg_*test
+          export VK_ICD_FILENAMES
+          VK_ICD_FILENAMES=$(find /usr/share/vulkan/icd.d -name '*lvp*.json' -print -quit)
+          test -f "$VK_ICD_FILENAMES"
+          "$b/kfg_vktest" --spv "$b" | tee evidence/vulkan.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Stable-RC-QA
+          path: evidence
+      - uses: actions/upload-artifact@v4
+        with:
+          name: GFG-Extreme-4.1.0-rc.1-Decky
+          path: out

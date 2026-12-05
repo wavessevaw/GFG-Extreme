@@ -1,4 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+import errno
+from unittest.mock import patch
 import os
 import shutil
 import subprocess
@@ -135,6 +137,43 @@ class InstallerTest(unittest.TestCase):
         self.assertEqual(self.inst.installed_version(), "kedavra-test")
         self.assertEqual(self.inst.boot.read_text(), "original")
         self.inst.run = self.sys
+        self.inst.install()
+        self.assertEqual(self.inst.installed_version(), "candidate")
+
+    def test_low_space_upgrade_reuses_only_identical_installed_libraries(self):
+        lib = self.inst.bundle / "lib"
+        (lib / "changed").write_bytes(b"old")
+        self.inst.install()
+        loader = self.inst.runtime / "lib" / kedavra_install.LOADER
+        inode = loader.stat().st_ino
+        (lib / "changed").write_bytes(b"new")
+        stale = self.inst.var / "runtime.new"
+        stale.mkdir()
+        (stale / "leftover").write_bytes(b"incomplete")
+        self.inst.install()
+        self.assertEqual(inode, loader.stat().st_ino)
+        self.assertEqual((self.inst.runtime / "lib/changed").read_bytes(), b"new")
+        self.assertFalse(stale.exists())
+
+    def test_enospc_during_copy_preserves_previous_and_cleans_stage(self):
+        self.inst.install()
+        (self.inst.bundle / "VERSION").write_text("update")
+        with patch.object(shutil, "copy2", side_effect=OSError(errno.ENOSPC, "full")):
+            with self.assertRaisesRegex(RuntimeError, "No free blocks or inodes"):
+                self.inst.install()
+        self.assertEqual(self.inst.installed_version(), "kedavra-test")
+        self.assertFalse((self.inst.var / "runtime.new").exists())
+        self.inst.install()
+        self.assertEqual(self.inst.installed_version(), "update")
+
+    def test_preflight_exception_preserves_runtime_and_cleans_stage(self):
+        self.inst.install()
+        (self.inst.bundle / "VERSION").write_text("candidate")
+        with patch.object(self.inst, "_missing_libs", side_effect=OSError(errno.EIO, "read error")):
+            with self.assertRaises(OSError):
+                self.inst.install()
+        self.assertEqual(self.inst.installed_version(), "kedavra-test")
+        self.assertFalse((self.inst.var / "runtime.new").exists())
         self.inst.install()
         self.assertEqual(self.inst.installed_version(), "candidate")
 
