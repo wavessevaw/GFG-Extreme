@@ -1,0 +1,171 @@
+name: Blade.2 SEP6-calibrated candidate
+on:
+  push:
+    branches: [fix/4.1.0-sep6-blade]
+    paths: ['.github/workflows/sep6-blade-candidate.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+  actions: read
+concurrency:
+  group: sep6-blade-candidate
+  cancel-in-progress: false
+jobs:
+  package:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Backend, sandbox and three-control UI regressions
+        run: |
+          set -euxo pipefail
+          mkdir -p evidence
+          python3 -m unittest discover -s tests -p 'test_*.py'
+          python3 -m sandbox.run --report evidence/sandbox.md
+          npm ci
+          npm run build
+          npx playwright-core install --with-deps chromium
+          node frontend/harness/smoke.mjs evidence | tee evidence/ui.json
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add dist/index.js
+          if ! git diff --cached --quiet; then git commit -m "Build verified Blade live candidate frontend"; git push origin HEAD:refs/heads/fix/4.1.0-sep6-blade; fi
+          git rev-parse HEAD | tee evidence/source-commit.txt
+      - uses: actions/checkout@v4
+        with:
+          repository: wavessevaw/GSF_Kedavra
+          ref: 096007f831df8c074d5260cf3c90fbba218bd2e5
+          path: engine
+      - name: Require completed native build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run watch 47504680563 --repo "$GITHUB_REPOSITORY" --exit-status --interval 10
+      - uses: actions/download-artifact@v4
+        with:
+          name: dual-sr-runtime
+          run-id: 47504680563
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: GFG-Extreme-4.1.1-blade.1-Decky
+          run-id: 47502563246
+          github-token: ${{ github.token }}
+          path: previous
+      - name: Validate single-model runtime and exact shader identity
+        run: |
+          set -euxo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y build-essential libvulkan-dev mesa-vulkan-drivers libegl1 libgles2 libgbm1 libpulse0 libpipewire-0.3-0 spirv-tools python3-numpy python3-pil
+          (cd previous && sha256sum -c SHA256SUMS.txt)
+          cp previous/*.zip reference.zip
+          unzip -q reference.zip -d ref
+          tar -xzf engine-input.tar.gz
+          python3 - <<'PY'
+          from pathlib import Path
+          import hashlib,json
+          old=Path("ref/GFG-Extreme/bench")
+          new=Path("bench")
+          assert {p.name for p in new.glob("*.spv")}=={p.name for p in old.glob("*.spv")}
+          assert len(list(new.glob("*.spv")))==13
+          changed=[p.name for p in old.glob("*.spv") if p.read_bytes()!=(new/p.name).read_bytes()]
+          assert changed==["kfg_post.spv"], changed
+          assert Path("py_modules/gfg_plugin/governor.py").read_bytes()==Path("ref/GFG-Extreme/py_modules/gfg_plugin/governor.py").read_bytes()
+          src=Path("engine/kedavra/gamescope/src/kfg/kfg.cpp").read_text()
+          gate=src.split("static bool CanSrCascade")[1].split("static void RecordSrCascade")[0]
+          dispatch=src.split("static void RecordSrCascade")[1].split("static std::string JsonSafe")[0]
+          assert "srBudget" not in src and "bQueryUnsupported" not in gate
+          assert "SHADER_TYPE_KFG_SEP6" in dispatch and "SHADER_TYPE_KFG_SR_MERGE" not in dispatch
+          assert "kfg_sr_light" not in src and "cv_kfg_sr_pg2" not in src
+          assert "cv_kfg_blade.Get() != g_State.bladeRequested" in src
+          assert 's.bladePathReason="active"' in src
+          assert "s.bladePresented=bPresented && s.bladeRecorded && s.bladeRequested" in src
+          assert "WriteStatus(s,get_time_in_nanos())" in src
+          assert "s.bladePresented && s.lastBladeApp" in src
+          Path("evidence/shader-identity.json").write_text(json.dumps({p.name:hashlib.sha256(p.read_bytes()).hexdigest() for p in new.glob("*.spv")},indent=2))
+          PY
+          for p in bench/*.spv; do spirv-val --target-env vulkan1.3 --scalar-block-layout "$p"; done
+          bash tools/audit41/build_bench.sh engine bench
+      - name: Reproducible package and upgrade validation
+        run: |
+          set -euxo pipefail
+          for dir in out verify; do bash scripts/build_release.sh 4.1.1-blade.2 "$PWD/runtime" "$PWD/$dir" "$PWD/bench"; done
+          cmp out/*.zip verify/*.zip
+          (cd out && sha256sum -c SHA256SUMS.txt)
+          python3 tools/audit41/validate_zip.py out/*.zip reference.zip | tee evidence/upgrade-test.json
+      - name: Vulkan regression and identical reconstruction
+        run: |
+          set -euxo pipefail
+          export VK_ICD_FILENAMES=$(find /usr/share/vulkan/icd.d -name '*lvp*.json' -print -quit)
+          unzip -q out/*.zip 'GFG-Extreme/bench/*' -d shipping
+          b="$PWD/shipping/GFG-Extreme/bench"
+          chmod +x "$b"/kfg_*test ref/GFG-Extreme/bench/kfg_stacktest ref/GFG-Extreme/bench/kfg_bladetest
+          "$b/kfg_vktest" --spv "$b" | tee evidence/vulkan.txt
+          /usr/bin/python3 - <<'PY'
+          import numpy as np,subprocess,json
+          from pathlib import Path
+          from PIL import Image
+          new=Path("shipping/GFG-Extreme/bench").resolve()
+          old=Path("ref/GFG-Extreme/bench").resolve()
+          def run(folder,tool,opts,data):
+              r=subprocess.run([str(folder/tool),str(folder),*opts],input=data,capture_output=True,check=True)
+              return r.stdout
+          def pix(raw): return np.frombuffer(raw,np.uint8).reshape(800,1280,4)
+          def lum(a): return a[...,:3].astype(np.float32)@np.array([.2126,.7152,.0722],np.float32)
+          def lap(y): return 4*y[1:-1,1:-1]-y[:-2,1:-1]-y[2:,1:-1]-y[1:-1,:-2]-y[1:-1,2:]
+          def err(raw,target): return float(np.sqrt(np.mean((lap(lum(pix(raw)))-lap(target))**2)))
+          rows=[]
+          for path in sorted(Path("docs/blade3").glob("*/Native 800p.png")):
+              im=Image.open(path).convert("RGBA")
+              assert im.size==(1280,800)
+              raw=im.resize((1024,640),Image.Resampling.LANCZOS).tobytes()
+              target=lum(np.asarray(im))
+              native=im.tobytes()
+              old_standalone=run(old,"kfg_bladetest",["0"],native)
+              new_standalone=run(new,"kfg_bladetest",["0"],native)
+              assert old_standalone==new_standalone
+              assert old_standalone!=native
+              for focus in (False,True):
+                  opts=[] if focus else ["--no-focus"]
+                  base=run(old,"kfg_stacktest",opts+["--no-blade"],raw)
+                  assert base==run(new,"kfg_stacktest",opts+["--no-blade"],raw)
+                  prior=run(old,"kfg_stacktest",opts,raw)
+                  actual=run(new,"kfg_stacktest",opts,raw)
+                  assert actual!=base and actual!=prior
+                  assert np.array_equal(pix(actual)[...,3],pix(base)[...,3])
+                  if path.parent.name=="game":
+                      cycle=run(new,"kfg_stacktest",opts+["--blade-cycle"],raw*4)
+                      assert cycle==base+actual+base+actual, "Blade toggle did not restore or reapply the exact output"
+                  olderr=err(prior,target);newerr=err(actual,target)
+                  oldeff=float(np.mean(np.abs(lum(pix(prior))-lum(pix(base)))))
+                  neweff=float(np.mean(np.abs(lum(pix(actual))-lum(pix(base)))))
+                  row={"scene":path.parent.name,"focus":focus,"baseline_error":err(base,target),"old_error":olderr,"new_error":newerr,"old_effect":oldeff,"new_effect":neweff,"error_ratio":newerr/olderr}
+                  rows.append(row);print(row,flush=True)
+                  Image.frombytes("RGBA",(1280,800),actual).save("evidence/"+path.parent.name+("-focus" if focus else "-sr")+"-blade2.png")
+          assert len(rows)==8
+          for focus in (False,True):
+              group=[x for x in rows if x["focus"]==focus]
+              assert np.mean([x["error_ratio"] for x in group])<1.01, group
+          yy,xx=np.indices((800,1280),dtype=np.int32)
+          gray=85+((xx*3+yy*5+(xx%7)*4)%90)
+          native=np.stack((gray,gray,gray,np.full_like(gray,255)),axis=-1).astype("uint8").tobytes()
+          orig=run(old,"kfg_bladetest",["0"],native)
+          cycle=run(new,"kfg_bladetest",["--cycle"],native*4)
+          assert cycle==native+orig+native+orig
+          Path("evidence/parity.json").write_text(json.dumps(rows,indent=2))
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Blade2-QA
+          path: evidence/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: GFG-Extreme-4.1.1-blade.2-Decky
+          path: out/
+          if-no-files-found: error
