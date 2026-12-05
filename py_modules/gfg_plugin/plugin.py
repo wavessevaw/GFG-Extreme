@@ -24,6 +24,7 @@ from .kedavra.ctl import Control
 from .kedavra.controller import ControllerLease
 from .kedavra.install import Installer
 from .service import Service
+from .lite_hud import Hud
 from .settings import Settings
 from .steamos_tdp import SteamOSManagerTdp
 from .user_files import ensure_dir, home_owner, write_json_atomic
@@ -60,6 +61,8 @@ class Plugin:
         self._installer_lock = asyncio.Lock()
         self._gate_at, self._gate_cache = -1e9, {}
         self.state: Dict[str, Any] = {}
+        self.hud = Hud()
+        await self._worker(self.hud.hide)
         self.stopping = False
         loop = asyncio.get_event_loop()
         self.tasks = [loop.create_task(self._loop()), loop.create_task(self._health())]
@@ -92,9 +95,11 @@ class Plugin:
                         return
                     if (await self._worker(self._gate)).get("state") == "ready":
                         self.state = await self._worker(self.service.tick)
+                        await self._worker(self.hud.tick, self.settings.data["hud"], self.state)
                     else:
                         await self._worker(self.service.governor.stop, "runtime-not-ready")
                         self.state = {}
+                        await self._worker(self.hud.hide)
             except Exception as error:
                 decky.logger.warning(f"tick: {error}")
             await asyncio.sleep(max(0.2, 1.0 - (time.monotonic() - started)))
@@ -130,6 +135,7 @@ class Plugin:
             task.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
         async with self.lock:
+            await self._worker(self.hud.hide)
             await self._worker(self.service.stop)
         if hasattr(self, "controller_lease"):
             await self._worker(self.controller_lease.release)
@@ -154,7 +160,7 @@ class Plugin:
         return self._gate_cache
 
     async def get_state(self):
-        return {"version": paths.VERSION, "mode": self.settings.data["mode"],
+        return {"version": paths.VERSION, "mode": self.settings.data["mode"], "hud": self.settings.data["hud"],
                 "gate": await self._worker(self._gate), "live": self.state}
 
     async def set_mode(self, mode):
@@ -168,12 +174,22 @@ class Plugin:
                     await self._worker(self.service._disable_generation)
             return {"ok": True, "mode": mode}
 
+    async def set_hud(self, enabled):
+        async with self.lock:
+            if self.stopping:
+                return {"ok": False, "error": "Plugin is stopping"}
+            await self._worker(self.settings.set_hud, enabled)
+            if not enabled:
+                await self._worker(self.hud.hide)
+            return {"ok": True, "hud": enabled}
+
     # ------------------------------------------------------------------ engine
     async def engine_install(self) -> Dict[str, Any]:
         async with self.lock:
             if self.stopping:
                 return {"ok": False, "error": "Plugin is stopping"}
             try:
+                await self._worker(self.hud.hide)
                 await self._worker(self.service.governor.stop, "install")
                 result = await self._installer_worker(self.inst.install)
             except Exception as err:
