@@ -1,0 +1,174 @@
+name: 4.1.0 RC.2 integrated candidate
+on:
+  push:
+    branches: [test/4.1.0-rc.2]
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: rc2-candidate-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  ENGINE_SHA: a945affff0a95327eb5278ac25521213b745dc08
+jobs:
+  controls:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - shell: bash
+        run: |
+          mkdir -p evidence
+          python3 -m unittest discover -s tests -p 'test_*.py'
+          python3 -m sandbox.run --report evidence/sandbox.md
+          npm ci
+          npm run build
+          git diff --exit-code -- dist/index.js
+          npx playwright-core install --with-deps chromium
+          node frontend/harness/smoke.mjs evidence | tee evidence/ui.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: RC2-control-QA
+          path: evidence/
+  runtime:
+    runs-on: ubuntu-24.04
+    container: archlinux:base-devel
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Install build toolchain
+        run: |
+          pacman -Syu --noconfirm --needed base-devel git meson ninja cmake glslang vulkan-headers \
+            wayland wayland-protocols libx11 libxcomposite libxdamage libxext libxfixes libxkbcommon \
+            libxmu libxrender libxres libxtst libxxf86vm libxcursor libxi libdrm libinput seatd sdl2 \
+            libdecor luajit libavif libcap pipewire libei hwdata lcms2 glm benchmark pixman \
+            vulkan-icd-loader xcb-util-errors xcb-util-wm xorg-xwayland libdisplay-info libliftoff \
+            licenses libsamplerate libpulse libxss libglvnd python patchelf curl zip
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: wavessevaw/GSF_Kedavra
+          ref: ${{ env.ENGINE_SHA }}
+          path: engine
+      - name: Build pinned Gamescope
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          pin=$(sed -n 's/^GAMESCOPE_COMMIT=//p' engine/kedavra/gamescope/apply.sh)
+          git init -q gamescope
+          git -C gamescope fetch -q --depth 1 https://github.com/ValveSoftware/gamescope.git "$pin"
+          git -C gamescope checkout -q FETCH_HEAD
+          git -C gamescope submodule update --init --depth 1 --recursive
+          sh engine/kedavra/gamescope/apply.sh gamescope
+          meson setup gamescope/build gamescope --prefix=/usr --buildtype=release -Dpipewire=enabled -Denable_openvr_support=false -Denable_tests=false -Denable_gamescope_wsi_layer=false
+          ninja -C gamescope/build -j2 src/gamescope src/gamescopectl
+      - name: Stage native SDL2 and license notices
+        run: |
+          mkdir -p sdl notices/licenses out
+          curl --fail --location --retry 3 -o sdl/native.deb 'https://deb.debian.org/debian/pool/main/libs/libsdl2/libsdl2-2.0-0_2.32.4+dfsg-1_amd64.deb'
+          (cd sdl && ar x native.deb && tar -xf data.tar.*)
+          SDL="$PWD/sdl/usr/lib/x86_64-linux-gnu/libSDL2-2.0.so.0"
+          echo "ee3ccdd9b5fead3ea6b55622df02b962ef7f0afd6dc193139e5b9c088f56a43f  $SDL" | sha256sum -c
+          echo "KFG_NATIVE_SDL2=$SDL" >> "$GITHUB_ENV"
+          cp gamescope/LICENSE notices/licenses/Gamescope
+          cp engine/LICENSE.md notices/licenses/GSF-Kedavra.md
+          cp engine/kedavra/shaders/THIRD_PARTY.md notices/licenses/
+          cp sdl/usr/share/doc/libsdl2-2.0-0/copyright notices/licenses/native-SDL2
+          # Container images exclude some documentation targeted by license symlinks.
+          # Include available license texts and retain a list of the unavailable targets.
+          (cd /usr/share/licenses && find -L . -type f -print0 | sort -z | tar --null -T - -chf -) | (mkdir -p notices/licenses/arch && tar -xf - -C notices/licenses/arch)
+          find -L /usr/share/licenses -type l | sort > notices/unresolved-system-license-links.txt
+          pacman -Q > notices/packages.txt
+      - name: Stage engine and extract embedded shaders
+        run: |
+          make -C engine/kedavra test-sched
+          version=$(python3 -c 'import json; print(json.load(open("package.json"))["version"])')
+          sh engine/kedavra/gamescope/bundle.sh gamescope/build runtime "kedavra-$version"
+          cp -R notices runtime/share
+          mkdir -p bench
+          python3 tools/audit41/extract.py gamescope/build/src/gamescope.p runtime/bin/gamescope bench
+          tar -czf engine-input.tar.gz runtime bench
+      - uses: actions/upload-artifact@v4
+        with:
+          name: candidate-runtime
+          path: engine-input.tar.gz
+  decky:
+    needs: [controls, runtime]
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: wavessevaw/GSF_Kedavra
+          ref: ${{ env.ENGINE_SHA }}
+          path: engine
+      - uses: actions/download-artifact@v4
+        with:
+          name: candidate-runtime
+      - uses: actions/download-artifact@v4
+        with:
+          name: GFG-Extreme-4.1.0-rc.1-Decky
+          run-id: 47457458858
+          github-token: ${{ github.token }}
+          path: rc1
+      - uses: actions/checkout@v4
+        with:
+          ref: e3333269211684bba61e93af465fb2a2adbe6b0d
+          path: fixtures-source
+          sparse-checkout: tools/unified/fixtures
+      - name: Package Decky and verify reproducibility
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y build-essential libvulkan-dev mesa-vulkan-drivers libegl1 libgles2 libgbm1 libpulse0 libpipewire-0.3-0 python3-numpy python3-pil
+          tar -xzf engine-input.tar.gz
+          bash tools/audit41/build_bench.sh engine bench
+          version=$(python3 -c 'import json; print(json.load(open("package.json"))["version"])')
+          for directory in out verify; do
+            bash scripts/build_release.sh "$version" "$PWD/runtime" "$PWD/$directory" "$PWD/bench"
+          done
+          cmp out/*.zip verify/*.zip
+          (cd out && sha256sum -c SHA256SUMS.txt)
+          (cd rc1 && sha256sum -c SHA256SUMS.txt)
+          mkdir -p evidence
+          python3 tools/audit41/validate_zip.py out/*.zip rc1/*.zip | tee evidence/upgrade-rc1.json
+          curl -fsSL --retry 3 https://raw.githubusercontent.com/wavessevaw/GFG-Extreme/4b80b4b2a64cea995dd204cf3a84b9e10ceca3e0/test-builds/GFG-Extreme-v4_1_0-audit_2.zip -o before.zip
+          echo 'b895f8994d8c440e2a81f5b9dba67be3f1bae69cca198aafd8061a43b472a42e  before.zip' | sha256sum -c
+          python3 tools/audit41/validate_zip.py out/*.zip before.zip | tee evidence/upgrade-audit2.json
+          unzip -q before.zip 'GFG-Extreme/bench/*' -d old
+          python3 - <<'PY'
+          import hashlib, json
+          from pathlib import Path
+          old = Path("old/GFG-Extreme/bench")
+          new = Path("bench")
+          assert {p.name for p in old.glob("*.spv")} == {p.name for p in new.glob("*.spv")}
+          assert all(p.read_bytes() == (new/p.name).read_bytes() for p in old.glob("*.spv"))
+          Path("evidence/shader-identity.json").write_text(json.dumps({p.name:hashlib.sha256(p.read_bytes()).hexdigest() for p in new.glob("*.spv")},indent=2))
+          PY
+      - name: Run packaged Vulkan tools on Mesa software Vulkan
+        run: |
+          unzip -q out/*.zip 'GFG-Extreme/bench/*' -d shipping
+          b="$PWD/shipping/GFG-Extreme/bench"
+          export VK_ICD_FILENAMES
+          VK_ICD_FILENAMES=$(find /usr/share/vulkan/icd.d -name '*lvp*.json' -print -quit)
+          test -f "$VK_ICD_FILENAMES"
+          mkdir -p evidence
+          "$b/kfg_vktest" --spv "$b" | tee evidence/vulkan.txt
+          "$b/kfg_stacktest" "$b" --benchmark | tee evidence/stack.json
+          chmod +x "$b/kfg_stacktest"
+          cc -std=c11 -O2 -Iengine/kedavra/engine tools/stable41/stack_modes.c engine/kedavra/engine/kfg_vk.c -lvulkan -lm -o stack_modes
+          /usr/bin/python3 tools/stable41/image_regression.py ./stack_modes old/GFG-Extreme/bench "$b" fixtures-source/tools/unified/fixtures evidence
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: RC2-Vulkan-QA
+          path: evidence/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: GFG-Extreme-4.1.0-rc.2-Decky
+          path: out/

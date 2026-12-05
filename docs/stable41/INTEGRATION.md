@@ -1,8 +1,8 @@
-# RC.2 integration staging
+# RC.2 integrated candidate
 
-RC.1 base: 4d3f4a1d54fe6e5e9296352ef9f0bc4721d80d57 (global Steam resolution change).
-Backend review: 7040feab03dca47d116ff95fc7ff05daed10ed0c (CI success, run 47457752111).
-The branches have no overlapping changed paths relative to 2cb600a72e71f1abcb960f98f3f51cb9fa8435e1.
-Engine candidate: 8379cbec4ea6cbfa61832aadba64514479c1c27d (full build pending, run 47459747132).
-
-This branch is integration staging only. Package version remains RC.1 until the new engine has passed validation and an RC.2 packaging workflow is added. Do not publish a stable release from this branch. Existing RC.1 remains unchanged. Next gates: combined frontend/backend CI, engine runtime verification and baseline pixel/FG regressions, physical Steam Deck acceptance. No shader changes or new power strategy.
+- RC.1 baseline (global Steam resolution): 4d3f4a1d54fe6e5e9296352ef9f0bc4721d80d57.
+- Backend review integrated and tested: 7040feab03dca47d116ff95fc7ff05daed10ed0c, subsequent lifecycle fixes 0b3dafde01d4791e5b9cdd9a7835754fdb09674e (CI 47460701105 success).
+- Engine: a945affff0a95327eb5278ac25521213b745dc08 (Gamescope build and unit tests successful, run 47460852937).
+- New candidate uses unchanged original shader source and checks all embedded shader bytes against Audit.2; also replays 60 paired image/mode combinations.
+- Packaging gates: full backend and frontend tests, repeatable ZIP, real loader checks, simulated system-service upgrades from RC.1/Audit.2, software Vulkan, pixel identity. No release publication.
+- Physical Deck: actual TDP behavior, latency, sleep/resume, full-duration memory stress, image and Steam API behavior still require verification. Software Vulkan timings are not Deck performance measurements.
