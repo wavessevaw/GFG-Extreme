@@ -14,7 +14,7 @@ const state = { version: "3.0.0", codename: "Independence", device: "Steam Deck 
   migration: { from: "2.1.6", steps: ["Settings moved (backup kept)", "MAKO removed, system restored"] }, coexist: { standalone: false }, capture: {},
   live: { game: true, app: 1245620, refresh: 90, objective: "balanced", live: { fps: 90, real: 30, pace: 0.998 },
     pilot: { phase: "locked", point: 30, reason: "point 30 holds: locked" }, policy: { state: "confirmed", epoch: 412 },
-    engine: { fresh: true, sr_capable: true, blade_capable: true, state: "active", multiplier: 3, cap_fps: 30, auto: true, auto_floor: 24, gpu_us_avg: 2100, transfer: "sdr" },
+    engine: { fresh: true, sr_capable: true, sr_single_capable: true, blade_capable: true, state: "active", multiplier: 3, cap_fps: 30, auto: true, auto_floor: 24, gpu_us_avg: 2100, transfer: "sdr" },
     governor: { tdp_w: 9.5, ceiling_w: 15, draw_w: 10.8, owned: true }, sensors: { temp_c: 68, cpu_top_core_pct: 41, gpu_busy_pct: 96, gpu_clock_mhz: 1600, fan_rpm: 3900 },
     split: { phase: "hold", cap_khz: 1800000, max_khz: 3500000, measured: true, pairs: 3, gain_pct: 6.8 }, gpu_clock: { phase: "observe" } } };
 const catalog = { presets: [["off","Off"],["sharp","Sharp"],["vivid","Vivid"],["hdr","HDR look"],["cinema","Cinema"],["noir","Noir"],["retro","Retro"],["smooth","Smooth"]].map(([id,name]) => ({ id, name, filters: id === "vivid" ? { effects: ["vibrance"], sharpen: "cas", aa: "none" } : {} })),
