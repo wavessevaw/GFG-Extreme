@@ -1,0 +1,85 @@
+name: Export verified Dash-only Lite
+on:
+  push:
+    branches: [test/4.1.0-lite-dash]
+    paths: ['.github/workflows/lite-dash-export.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  export:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          name: lite-runtime
+          run-id: 47510226965
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: GFG-Extreme-4.1.0-Pro-Decky
+          run-id: 47505872745
+          github-token: ${{ github.token }}
+          path: pro
+      - uses: actions/checkout@v4
+        with:
+          repository: wavessevaw/GSF_Kedavra
+          ref: fb5ec383b339555bdc9a9d2fef581071541736ee
+          path: engine-src
+      - name: Confirm prior frontend QA and run retained regression tests
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euxo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/jobs/145643686707" | jq -e '.conclusion=="success"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/47507972237" | jq -e '.conclusion=="success"'
+          python -m compileall -q py_modules
+          python -m unittest discover -s tests -p 'test_*.py'
+      - name: Validate clean package and exact FG shader parity
+        run: |
+          set -euxo pipefail
+          tar xzf engine-input.tar.gz
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq mesa-vulkan-drivers libvulkan-dev spirv-tools
+          cc -O2 -std=c11 -Iengine-src/kedavra/engine engine-src/kedavra/engine/kfg_vktest.c engine-src/kedavra/engine/kfg_vk.c -lvulkan -lm -o bench/kfg_vktest
+          for p in bench/*.spv; do spirv-val --target-env vulkan1.2 "$p"; done
+          python - <<'PY'
+          import zipfile,pathlib,ast
+          with zipfile.ZipFile(next(pathlib.Path("pro").rglob("*.zip"))) as z:
+              mods=list(pathlib.Path("bench").glob("*.spv"))
+              assert len(mods)==6
+              for f in mods: assert z.read("GFG-Extreme/bench/"+f.name)==f.read_bytes(),f
+              b=pathlib.Path("runtime/bin/gamescope").read_bytes()
+              for f in mods: assert f.read_bytes() in b
+              for name in (b"kfg_post",b"kfg_blade",b"kfg_sr",b"kfg_smaa",b"kfg_trace",b"kfg_debug_marker",b"kfg_hud"):
+                  assert name not in b,name
+              assert z.read("GFG-Extreme/py_modules/gfg_plugin/governor_power.py")==pathlib.Path("py_modules/gfg_plugin/governor_power.py").read_bytes()
+          mod=ast.parse(pathlib.Path("py_modules/gfg_plugin/plugin.py").read_text())
+          cls=next(n for n in mod.body if isinstance(n,ast.ClassDef) and n.name=="Plugin")
+          assert {n.name for n in cls.body if isinstance(n,ast.AsyncFunctionDef) and not n.name.startswith("_")}=={"get_state","set_mode","engine_install","reboot"}
+          PY
+          # Original 1280x800 regression suite passed on byte-identical six modules in run 47507972237.
+          # The exploratory 640x400 suite in run 47510270596 did not meet ten image-quality thresholds.
+          bench/kfg_vktest --spv bench --size 1280x800 --scene pan --no-temporal
+          bash scripts/build_lite.sh runtime out
+          bash scripts/build_lite.sh runtime out2
+          cmp out/*.zip out2/*.zip
+          python - <<'PY'
+          import zipfile,pathlib,json
+          with zipfile.ZipFile(next(pathlib.Path("out").glob("*.zip"))) as z:
+              assert z.testzip() is None
+              assert json.loads(z.read("GFG-Extreme/plugin.json"))["name"]=="GFG Extreme Lite"
+              assert z.read("GFG-Extreme/runtime/VERSION").strip()==b"kedavra-4.1.0-Lite.2"
+              for n in z.namelist():
+                  assert not n.startswith(("GFG-Extreme/bench/","GFG-Extreme/bin/")),n
+                  assert not any(n.endswith("/"+x+".py") for x in ("boost","filters","resolution","benchmark","benchmark_session","gpu_clock","split_control","resource_optimizer","system_profile","hud","hud_font","hud_logo","lite_hud","stats")),n
+              print("Dash-only archive validated")
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: GFG-Extreme-4.1.0-Lite.2-Dash
+          path: out/

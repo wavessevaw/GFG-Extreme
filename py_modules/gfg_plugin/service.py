@@ -1,7 +1,7 @@
 """GFG Extreme 3.0 service: one tick a second that ties everything together.
 
   engine status -> rates -> profile -> objective (Autopilot) -> point (pilot) -> policy
-  (Coordinator, confirmed by the engine) -> TDP (Governor) -> HUD -> telemetry
+  (Coordinator, confirmed by the engine) -> TDP (Governor) -> Dash telemetry
 
 Everything that touches the Deck is injected (engine control, TDP actuator, sensors,
 battery), so the sandbox runs this same code against a virtual Deck.
@@ -67,7 +67,7 @@ class Service:
         self.cur = (0, 90, False)          # (app, refresh, dock) of the running session, for the book
         self.noted_point: Optional[tuple] = None
         self.light_dropped = False
-        self.last_req: Optional[Dict[str, Any]] = None
+
         self.idle = False          # reset after the last game and idling: the light tick runs
         self.idle_rev: Any = None  # settings revision the idle snapshot was made with
         self.idle_sensors_at = -1e9
@@ -196,7 +196,7 @@ class Service:
             "warm":gov.warm,"at_ceiling":gov.at_ceiling(),
             "settling":bool(gov.search_probe or gov.acquisition_restore is not None or gov.restore_pending),
         })
-        self.last_req = req if game else None
+
         if game and self.pilot.measured:
             self.book.note_measure(self.app, refresh, dock, self.pilot.measured, ladder(refresh))
         self.pilot.measured = 0

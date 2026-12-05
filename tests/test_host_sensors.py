@@ -20,10 +20,11 @@ class HostSensorsTest(unittest.TestCase):
                 for f, v in files.items():
                     (h / f).write_text(v + "\n")
             t = [0.0]
-            s = HostSensors(hwmon_root=root / "hwmon", drm_root=root / "drm", power_supply_root=root / "ps",
+            s = HostSensors(hwmon_root=root / "hwmon", drm_root=root / "drm",
                             proc_stat=root / "stat", clock=lambda: t[0])
             v = s.sample()
-            self.assertEqual((v["temp_c"], v["fan_rpm"]), (61.5, 3100.0))
+            self.assertEqual(v["temp_c"], 61.5)
+            self.assertEqual(set(v), {"temp_c","gpu_busy_pct","cpu_total_pct","cpu_top_core_pct"})
             (root / "hwmon/hwmon2/temp1_input").write_text("70000\n")
             (root / "hwmon/hwmon2/name").write_text("renamed\n")  # names are not read again until rediscovery
             t[0] = 3.0
@@ -40,7 +41,7 @@ class HostSensorsTest(unittest.TestCase):
             (h/"temp1_input").write_text("nan")
             (root/"stat").write_text("cpu 1 2\ncpu0 1 2\n")
             s = HostSensors(hwmon_root=root/"hwmon", drm_root=root/"drm",
-                            power_supply_root=root/"ps", proc_stat=root/"stat")
+                            proc_stat=root/"stat")
             v = s.sample()
             self.assertIsNone(v["temp_c"])
             self.assertIsNone(v["cpu_total_pct"])

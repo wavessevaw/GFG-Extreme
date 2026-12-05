@@ -1,4 +1,4 @@
-"""Cheap, read-only host sensors for the Governor: temperature, GPU/CPU load, fan, battery draw.
+"""Cheap, read-only host sensors for the Governor: temperature and GPU/CPU load.
 
 Everything is read from sysfs/procfs without privileges or subprocesses, every path is optional,
 and a missing sensor is reported as ``None`` rather than guessed.  ``HostSensors.sample`` is
@@ -9,9 +9,8 @@ from __future__ import annotations
 
 import math
 import time
-from collections import deque
 from pathlib import Path
-from typing import Any, Deque, Dict, Optional, Tuple
+from typing import Any, Dict, Optional, Tuple
 
 
 def _read(path: Path) -> Optional[str]:
@@ -35,25 +34,21 @@ def _num(path: Path) -> Optional[float]:
 class HostSensors:
     MIN_INTERVAL = 2.0
     DISCOVER_S = 60.0
-    SLOPE_WINDOW_S = 120.0
-    THROTTLE_C = 90.0
 
     def __init__(
         self,
         *,
         hwmon_root: Path = Path("/sys/class/hwmon"),
         drm_root: Path = Path("/sys/class/drm"),
-        power_supply_root: Path = Path("/sys/class/power_supply"),
         proc_stat: Path = Path("/proc/stat"),
         clock=time.monotonic,
     ) -> None:
         self.hwmon_root, self.drm_root = Path(hwmon_root), Path(drm_root)
-        self.power_supply_root, self.proc_stat = Path(power_supply_root), Path(proc_stat)
+        self.proc_stat = Path(proc_stat)
         self.clock = clock
         self._last: Dict[str, Any] = {}
         self._last_at = -1e9
         self._cpu_prev: Optional[Tuple[int, int, Dict[str, Tuple[int, int]]]] = None
-        self._temps: Deque[Tuple[float, float]] = deque(maxlen=120)
         self._hw: Optional[Tuple[float, list]] = None
 
     # ------------------------------------------------------------------ public
@@ -65,12 +60,8 @@ class HostSensors:
         temp = self._temperature()
         value: Dict[str, Any] = {
             "temp_c": temp,
-            "temp_slope_c_per_min": self._slope(now, temp),
-            "thermal_headroom_c": round(self.THROTTLE_C - temp, 1) if temp is not None else None,
-            "fan_rpm": self._fan(),
             **self._gpu(),
             **self._cpu(),
-            **self._battery(),
         }
         self._last = value
         return value
@@ -103,27 +94,9 @@ class HostSensors:
             best = round(value, 1)
         return best
 
-    def _slope(self, now: float, temp: Optional[float]) -> Optional[float]:
-        if temp is None:
-            return None
-        self._temps.append((now, temp))
-        while self._temps and now - self._temps[0][0] > self.SLOPE_WINDOW_S:
-            self._temps.popleft()
-        first = self._temps[0]
-        if now - first[0] < 20.0:
-            return None  # not enough history to call it a trend
-        return round((temp - first[1]) / ((now - first[0]) / 60.0), 2)
-
-    def _fan(self) -> Optional[float]:
-        for hwmon, _name in self._hwmons():
-            rpm = _num(hwmon / "fan1_input")
-            if rpm is not None:
-                return rpm
-        return None
-
     # --------------------------------------------------------------------- GPU
     def _gpu(self) -> Dict[str, Any]:
-        out: Dict[str, Any] = {"gpu_busy_pct": None, "gpu_clock_mhz": None}
+        out: Dict[str, Any] = {"gpu_busy_pct": None}
         try:
             devices = sorted(self.drm_root.glob("card*/device"))
         except OSError:
@@ -133,14 +106,6 @@ class HostSensors:
             if busy is None:
                 continue
             out["gpu_busy_pct"] = busy
-            sclk = _read(device / "pp_dpm_sclk")
-            if sclk:
-                for line in sclk.splitlines():
-                    if line.rstrip().endswith("*"):
-                        try:
-                            out["gpu_clock_mhz"] = float(line.split(":")[1].strip().split("Mhz")[0].strip().rstrip("*"))
-                        except (IndexError, ValueError):
-                            pass
             break
         return out
 
@@ -186,64 +151,3 @@ class HostSensors:
         out["cpu_top_core_pct"] = max(tops) if tops else None
         return out
 
-    # ----------------------------------------------------------------- battery
-    def _battery(self) -> Dict[str, Any]:
-        out: Dict[str, Any] = {"battery_pct": None, "battery_status": None, "battery_discharge_w": None}
-        try:
-            supplies = sorted(self.power_supply_root.glob("BAT*"))
-        except OSError:
-            supplies = []
-        for supply in supplies:
-            out["battery_pct"] = _num(supply / "capacity")
-            out["battery_status"] = _read(supply / "status")
-            power = _num(supply / "power_now")
-            if power is None:
-                current, voltage = _num(supply / "current_now"), _num(supply / "voltage_now")
-                power = current * voltage / 1e6 if current is not None and voltage is not None else None
-            charging = str(out["battery_status"] or "").lower() in ("charging", "full")
-            if power is not None and not charging:  # a charging battery's power is not the game's draw
-                out["battery_discharge_w"] = round(abs(power) / 1e6, 2)  # power is in µW here
-            break
-        return out
-
-
-def diagnose(sensors: Dict[str, Any], *, cap_w: Optional[float] = None, draw_w: Optional[float] = None,
-             frametime: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
-    """One plain-language verdict: what limits the game and whether the machine is healthy."""
-    gpu, top = sensors.get("gpu_busy_pct"), sensors.get("cpu_top_core_pct")
-    if cap_w and draw_w is not None and draw_w >= 0.97 * cap_w:
-        bottleneck = "power"
-    elif gpu is not None and gpu >= 90:
-        bottleneck = "gpu"
-    elif top is not None and top >= 90 and (gpu is None or gpu < 80):
-        bottleneck = "cpu"
-    elif gpu is None and top is None:
-        bottleneck = "unknown"
-    else:
-        bottleneck = "none"
-    headroom, slope = sensors.get("thermal_headroom_c"), sensors.get("temp_slope_c_per_min")
-    if headroom is not None and headroom < 8:
-        thermal = "hot"
-    elif slope is not None and slope > 1.5 and (sensors.get("temp_c") or 0) > 70:
-        thermal = "heating"
-    else:
-        thermal = "ok" if headroom is not None else "unknown"
-    stutter = (frametime or {}).get("stutter_ratio")
-    smooth = "unknown" if stutter is None else ("stuttering" if stutter > 0.05 else "smooth")
-    return {"bottleneck": bottleneck, "thermal": thermal, "smoothness": smooth}
-
-
-def device_name(dmi: Path = Path("/sys/class/dmi/id"), drm: Path = Path("/sys/class/drm")) -> str:
-    """Steam Deck OLED, Steam Deck LCD or Dock (an external display is connected)."""
-    try:
-        for status in drm.glob("card*-*/status"):
-            name = status.parent.name
-            if ("-DP-" in name or "-HDMI-" in name) and status.read_text().strip() == "connected":
-                return "Dock"
-    except OSError:
-        pass
-    try:
-        product = (dmi / "product_name").read_text().strip()
-    except OSError:
-        product = ""
-    return {"Galileo": "Steam Deck OLED", "Jupiter": "Steam Deck LCD"}.get(product, "Steam Deck" if not product else product)

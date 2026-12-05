@@ -25,8 +25,6 @@ from pathlib import Path
 
 UNIT_NAME = "kedavra-gamescope.service"
 LOADER = "ld-linux-x86-64.so.2"
-SYS_NICE_BIT = 23
-DISPLAY_SCRIPTS = b"/usr/share/gamescope/scripts"
 
 BOOT_SH = """#!/bin/sh
 # KEDAVRA boot step (written by the Decky plugin). Bind-mounts the patched Gamescope
@@ -157,37 +155,6 @@ class Installer:
     def _mounted(self):
         rc, out = self.run(["findmnt", "-n", "-o", "SOURCE", str(self.target)])
         return rc == 0 and out.strip() != ""
-
-    def _gamescope_procs(self):
-        procs = []
-        proc = self.root / "proc"
-        try:
-            entries = list(proc.iterdir())
-        except OSError:
-            return procs
-        for d in entries:
-            if not d.name.isdigit():
-                continue
-            try:
-                if (d / "comm").read_text().strip() not in ("gamescope", "gamescope-wl"):
-                    continue
-                st = os.stat(d / "exe")
-                cap = 0
-                for line in (d / "status").read_text().splitlines():
-                    if line.startswith("CapEff:"):
-                        cap = int(line.split()[1], 16)
-                procs.append({"pid": int(d.name), "dev": st.st_dev, "ino": st.st_ino,
-                              "sys_nice": bool(cap >> SYS_NICE_BIT & 1)})
-            except (OSError, ValueError):
-                continue
-        return procs
-
-    def _ours(self, p):
-        try:
-            st = os.stat(self.runtime / "bin/gamescope")
-        except OSError:
-            return False
-        return p["dev"] == st.st_dev and p["ino"] == st.st_ino
 
     def status_age(self):
         try:
