@@ -201,14 +201,14 @@ class Service:
             self.app = 0
             self._reset_after_game()
         core = self.settings.core_for(self.app)
-        sr_mode = ("light" if core["sr_light"] else "ultra") if core["super_resolution"] else "off"
+        sr_mode = "light" if core["super_resolution"] else "off"  # historical SEP6 measurement key
         sr_light = sr_mode == "light"
         # A selected model is not a measured model. Do not seed or learn a
         # power point from a fallback or from the previous pipeline.
         sr_pending = bool(game and (
-            (st.get("sr_model_active") != sr_mode or not st.get("sr_active"))
+            (not st.get("sr_single_capable") or st.get("sr_model_active") != "sep6" or not st.get("sr_active"))
             if sr_mode != "off" else
-            (st.get("sr_model_active") in ("light", "ultra") or st.get("sr_active") is True)))
+            (st.get("sr_model_active") in ("sep6", "light", "ultra") or st.get("sr_active") is True)))
         sr_changed = sr_mode != self.sr_mode
         if sr_changed:
             if game:
@@ -222,11 +222,6 @@ class Service:
                 if self.split: self.split.stop()
                 if self.gclock: self.gclock.stop()
             self.sr_mode = sr_mode
-        if fresh and st.get("sr_dual_capable") and type(st.get("sr_light")) is bool and st["sr_light"] != sr_light:
-            try:
-                self.ctl.set_var("kfg_sr_light", int(sr_light))
-            except (RuntimeError, OSError) as exc:
-                if self.journal: self.journal("service", "sr-model", error=str(exc))
         if sr_pending or sr_changed:
             self.rates.prev = None
             rates = None
@@ -515,7 +510,7 @@ class Service:
 
     @staticmethod
     def _engine_view(st: Dict[str, Any]) -> Dict[str, Any]:
-        keys = ("sr_dual_capable", "sr_light", "sr_model_active", "sr_path_reason", "sr_light_frames", "sr_ultra_frames", "sr_gpu_over_budget", "gpu_sr_us_last", "gpu_focus_chain_us_last", "gpu_blade_us_last", "sr_active", "focus_active", "filtered_reuse", "flip_real","flip_gen","flip_repeat","flip_cut","flip_unknown","flip_missed","flip_uneven","over_budget","degrade","ring_miss","bypass","source_late","blade_capable", "blade_active", "blade_enabled", "blade_frames", "sr_capable", "sr_selected", "sr_cascade_active", "sr_cascade_frames", "sr_inverse_active", "sr_inverse_frames", "sr_history_frames", "sr_gpu_limited", "sr_cache_builds", "sr_width", "sr_height", "sr_output_width", "sr_output_height",
+        keys = ("sr_single_capable", "sr_model_active", "sr_path_reason", "sr_reconstruction_frames", "sr_gpu_over_budget", "gpu_sr_us_last", "gpu_focus_chain_us_last", "gpu_blade_us_last", "sr_active", "focus_active", "filtered_reuse", "flip_real","flip_gen","flip_repeat","flip_cut","flip_unknown","flip_missed","flip_uneven","over_budget","degrade","ring_miss","bypass","source_late","blade_capable", "blade_active", "blade_enabled", "blade_frames", "sr_capable", "sr_selected", "sr_cascade_active", "sr_cascade_frames", "sr_inverse_active", "sr_inverse_frames", "sr_history_frames", "sr_gpu_limited", "sr_cache_builds", "sr_width", "sr_height", "sr_output_width", "sr_output_height",
                 "sr_managed_app", "sr_virtual_width", "sr_virtual_height", "engine", "fresh", "state", "multiplier", "cap_fps", "base_fps", "auto", "auto_floor",
                 "focus_status", "focus_frames", "post", "post_active", "post_error", "gpu_us_avg", "gpu_post_us_avg", "gpu_analysis_us_avg", "analysis_pairs", "last_problem",
                 "steam_ui", "width", "height", "message", "trace", "transfer", "hdr_enabled", "post_hdr_limited")
