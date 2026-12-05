@@ -103,3 +103,25 @@ class AdaptivePowerSearchTest(unittest.TestCase):
         self.assertNotIn(30, self.g.search_failures)
         self.assertEqual(self.g.search_at[30], self.clock()+8)
         self.g._write.assert_not_called()
+
+    def test_virtual_capped_game_rechecks_high_stable_limit(self):
+        from sandbox.vdeck import VPower
+        power = VPower(user_tdp=15.0)
+        clock = Clock()
+        events = []
+        g = PowerGovernor(power, None, clock=clock, journal=lambda kind, **kw: events.append((kind, kw)))
+        g._start("game", "autopilot")
+        g.cap, g.epoch = 30, 1
+        g.stable, g.stable_cap, g.stable_tdp = True, 30, 15.0
+        g.window_start = clock()
+        for _ in range(260):
+            clock.t += 1
+            power.draw = power.tdp - .2
+            holds = power.tdp >= 9.0
+            g.tick({"game": True, "key": "game", "objective": "autopilot",
+                    "cap": 30, "epoch": 1, "real": 30 if holds else 24,
+                    "pace": 1.0 if holds else .8, "draw_w": power.draw, "temp_c": 60})
+        self.assertEqual(power.tdp, 9.0)
+        accepted = [kw["tdp_w"] for kind, kw in events if kind == "governor-search-accepted"]
+        self.assertEqual(accepted, [14, 13, 12, 11, 10, 9])
+        self.assertTrue(any(kind == "governor-search-rejected" for kind, _ in events))
