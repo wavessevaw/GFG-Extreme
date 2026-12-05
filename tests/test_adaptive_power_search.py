@@ -69,7 +69,37 @@ class AdaptivePowerSearchTest(unittest.TestCase):
         self.assertEqual(self.g.probe_from, 9.0)
 
     def test_profile_bounds(self):
-        for mode, first, maximum in (("battery",8,180),("autopilot",10,240),("balanced",30,300),("quality",300,1800)):
+        for mode, first, maximum in (("battery",8,180),("autopilot",10,240),("balanced",300,1800),("quality",300,1800)):
             with self.subTest(mode=mode):
                 self.assertEqual(search_backoff(mode,1), first)
                 self.assertEqual(search_backoff(mode,1000000), maximum)
+
+    def test_quality_and_balance_keep_original_policy(self):
+        self.g.search_probe = False
+        self.g.probe_from = None
+        self.g.stable = True
+        self.g._limits = Mock(return_value={"low": 4.0})
+        self.g.search_at[30] = self.clock()-1
+        for mode in ("balanced", "quality"):
+            self.g.objective = mode
+            self.g._maybe_search(self.clock(), 5.0)
+        self.g._write.assert_not_called()
+
+    def test_thermal_cancel_never_restores_power(self):
+        self.g._cancel_search(self.clock(), "thermal")
+        self.assertFalse(self.g.search_probe)
+        self.assertIsNone(self.g.probe_from)
+        self.g._write.assert_not_called()
+
+    def test_accepted_step_keeps_new_stable_point(self):
+        self.g.stable = True
+        self.g.search_failures[30] = 4
+        self.g.floors[30] = (9.0, self.clock()+300, 1)
+        self.assertTrue(self.g._finish_search(self.clock(), True))
+        self.assertEqual(self.g.stable_tdp, 9.0)
+        self.assertTrue(self.g.stable)
+        self.assertFalse(self.g.search_probe)
+        self.assertNotIn(30, self.g.floors)
+        self.assertNotIn(30, self.g.search_failures)
+        self.assertEqual(self.g.search_at[30], self.clock()+8)
+        self.g._write.assert_not_called()
