@@ -549,7 +549,7 @@ class PowerGovernor:
         low = self._limits()["low"] or MIN_TDP_W
         below = (f is not None and self.clock() < f[1] and self.tdp is not None and f[0] >= self.tdp - STABLE_FLOOR_W) or (
             self.tdp is not None and self.tdp <= low + 0.05)
-        if self.same_windows >= STABLE_WINDOWS and below and not lighter:
+        if self.same_windows >= (1 if self.objective in SEARCH_BACKOFF and f is not None else STABLE_WINDOWS) and below and not lighter:
             self.stable = True
             self.stable_cap, self.stable_tdp = self.cap, self.tdp
             self.lighter_windows = 0
@@ -758,7 +758,7 @@ class PowerGovernor:
         floor = self._floor(self.cap) or self._limits()["low"] or MIN_TDP_W
         step = STEP_DOWN_W if self.objective in SEARCH_BACKOFF else (FAST_STEP_W if self.fast or self.objective in BOLD else STEP_DOWN_W)
         target = self.tdp - step
-        if self.objective not in SEARCH_BACKOFF and isinstance(draw, (int, float)) and self.tdp - draw >= DRAW_JUMP_W:
+        if isinstance(draw, (int, float)) and self.tdp - draw >= DRAW_JUMP_W and (self.objective not in SEARCH_BACKOFF or self.fast):
             # The game uses clearly less than the limit: the limit goes to what it draws.
             target = min(target, draw + DRAW_MARGIN_W)
         target = max(target, floor)
