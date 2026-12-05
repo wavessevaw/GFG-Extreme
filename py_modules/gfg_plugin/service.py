@@ -89,6 +89,7 @@ class Service:
         self.dock_at = -1e9
         self.cur = (0, 90, False)          # (app, refresh, dock) of the running session, for the book
         self.noted_point: Optional[tuple] = None
+        self.sr_mode = 'off'
         self.light_dropped = False
         self.boost = boost
         if boost is not None:
@@ -103,7 +104,8 @@ class Service:
         """The point the Governor locked as stable for this game last time (None: unknown)."""
         model = self.governor.model
         try:
-            entry = model.get(f"app:{self.app}|{refresh}|stable") if model else None
+            key = f"app:{self.app}|{refresh}" + ("|sr-light" if self.sr_mode == "light" else "")
+            entry = model.get(f"{key}|stable") if model else None
             return int(entry["point"]) if entry and entry.get("point") is not None else None
         except (TypeError, ValueError, KeyError):
             return None
@@ -199,6 +201,28 @@ class Service:
             self.app = 0
             self._reset_after_game()
         core = self.settings.core_for(self.app)
+        sr_mode = ("light" if core["sr_light"] else "ultra") if core["super_resolution"] else "off"
+        sr_light = sr_mode == "light"
+        sr_pending = bool(game and core["super_resolution"] and (st.get("sr_light") is not sr_light if st.get("sr_dual_capable") else sr_light))
+        if sr_mode != self.sr_mode:
+            if game:
+                self._end_session("sr-model-change")
+                self.stats.start(self.app, now)
+                self.pilot.reset()
+                self.last_req = None
+                self.noted_point = None
+                self.rates.prev = None
+                if self.boost: self.boost.stop()
+                if self.split: self.split.stop()
+                if self.gclock: self.gclock.stop()
+            self.sr_mode = sr_mode
+        if fresh and st.get("sr_dual_capable") and type(st.get("sr_light")) is bool and st["sr_light"] != sr_light:
+            try:
+                self.ctl.set_var("kfg_sr_light", int(sr_light))
+            except (RuntimeError, OSError) as exc:
+                if self.journal: self.journal("service", "sr-model", error=str(exc))
+        if sr_pending:
+            live = {**live, "real": None, "pace": None}
         if fresh and st.get("blade_capable") and "blade_enabled" in st:
             desired = core["blade"]
             if bool(st["blade_enabled"]) != desired:
@@ -262,8 +286,8 @@ class Service:
                               data["hud"]["position"], data["hud"]["detail"])
             self.snapshot = {**self.snapshot, "optimizer": self.optimizer.status if self.optimizer else {}, "engine": self._engine_view(st), "benchmark": self.benchmark.status(), "live": live}
             return self.snapshot
-        gp = self.book.profile(self.app, refresh, dock) if game else {"class": None, "source": None}
-        bench_key=f"{self.app}:{objective}:{refresh}:{int(dock)}:{power.get('external_power')}"
+        gp = self.book.profile(self.app, refresh, dock, self.sr_mode) if game else {"class": None, "source": None}
+        bench_key=f"{self.app}:{objective}:{refresh}:{int(dock)}:{power.get('external_power')}" + (":sr-light" if sr_light else "")
         seed=self.settings.data.get("benchmarks",{}).get(bench_key,{})
         seed_ctx = seed.get("context") or {}
         accepted = bool(seed.get("user_accepted") and seed.get("applicable"))
@@ -275,6 +299,7 @@ class Service:
         same_image = (seed_ctx.get("post")==filters.to_post(profile['filters'])
                       and seed_ctx.get("hdr")==st.get("transfer")
                       and seed_ctx.get("sr") is core["super_resolution"]
+                      and bool(seed_ctx.get("sr_light")) == sr_light and not sr_pending
                       and seed_ctx.get("blade") is core["blade"]
                       and seed_ctx.get("fg")==profile["fg"])
         point=seed.get("target")
@@ -290,7 +315,7 @@ class Service:
         if game:
             self.cur = (self.app, refresh, dock)
 
-        confirmed = self.coord.engine_runs(self.last_policy, st)
+        confirmed = self.coord.engine_runs(self.last_policy, st) and not sr_pending
         gov = self.governor
         # A camera-turn boost (3.1.1) and the 2 s after it are not the point's readings: the pilot
         # and the Governor keep what they had.
@@ -317,10 +342,10 @@ class Service:
         })
         self.last_req = req if game else None
         if game and self.pilot.measured:
-            self.book.note_measure(self.app, refresh, dock, self.pilot.measured, ladder(refresh))
+            self.book.note_measure(self.app, refresh, dock, self.pilot.measured, ladder(refresh), self.sr_mode)
         self.pilot.measured = 0
         if game and self.pilot.light_failed and gp.get("class") == "light" and not self.light_dropped:
-            self.book.not_light(self.app, refresh, dock)
+            self.book.not_light(self.app, refresh, dock, self.sr_mode)
             self.light_dropped = True
         # Reduce optional GPU passes only when they are in use. Keep the selected look.
         cfg = profile["filters"]
@@ -365,10 +390,10 @@ class Service:
                 "menu": bool(st.get("steam_ui")), "point": req["point"], "real": live.get("real"),
                 "sensors": sensors, "draw_w": gs.get("draw_w")})
         sample = {
-            "game": game, "key": f"app:{self.app}|{refresh}", "objective": objective,
-            "cap": req["point"] if locked else 0, "hold_ceiling": req["hold_ceiling"],
+            "game": game, "key": f"app:{self.app}|{refresh}" + ("|sr-light" if sr_light else ""), "objective": objective,
+            "cap": req["point"] if locked else 0, "hold_ceiling": req["hold_ceiling"] or sr_pending,
             # A CPU clock change (Power Split) restarts the TDP windows like a new policy does.
-            "epoch": (coord["epoch"], self.split.changes if self.split else 0, self.gclock.changes if self.gclock else 0),
+            "epoch": (coord["epoch"], self.split.changes if self.split else 0, self.gclock.changes if self.gclock else 0, sr_mode, sr_pending),
             "real": live.get("real"), "pace": live.get("pace"),
             "pace_required": fresh and st.get("state") == "active" and not st.get("steam_ui"),
             "probe_active": bool((self.split and self.split.settling()) or (self.gclock and self.gclock.settling())),
@@ -384,11 +409,11 @@ class Service:
         if rates is not None:
             sample["ring_miss"] = rates.get("ring_miss", 0.0)
         g = gov.status() if boosting else gov.tick(sample)
-        if game and g.get("stable") and req["point"]:
+        if game and not sr_pending and g.get("stable") and req["point"]:
             mark = (self.app, refresh, dock, req["point"], g.get("tdp_w"))
             if mark != self.noted_point:
                 self.noted_point = mark
-                self.book.note_point(self.app, refresh, dock, req["point"], g.get("tdp_w"), ladder(refresh)[-1])
+                self.book.note_point(self.app, refresh, dock, req["point"], g.get("tdp_w"), ladder(refresh)[-1], self.sr_mode)
         lease = self.lease.observe({"tdp": bool(g.get("probing")) and game,
                                     "cpu": bool(self.split and self.split.settling()),
                                     "gpu": bool(self.gclock and self.gclock.settling())})
@@ -482,7 +507,7 @@ class Service:
 
     @staticmethod
     def _engine_view(st: Dict[str, Any]) -> Dict[str, Any]:
-        keys = ("sr_active", "focus_active", "filtered_reuse", "flip_real","flip_gen","flip_repeat","flip_cut","flip_unknown","flip_missed","flip_uneven","over_budget","degrade","ring_miss","bypass","source_late","blade_capable", "blade_active", "blade_enabled", "blade_frames", "sr_capable", "sr_selected", "sr_cascade_active", "sr_cascade_frames", "sr_inverse_active", "sr_inverse_frames", "sr_history_frames", "sr_gpu_limited", "sr_cache_builds", "sr_width", "sr_height", "sr_output_width", "sr_output_height",
+        keys = ("sr_dual_capable", "sr_light", "sr_active", "focus_active", "filtered_reuse", "flip_real","flip_gen","flip_repeat","flip_cut","flip_unknown","flip_missed","flip_uneven","over_budget","degrade","ring_miss","bypass","source_late","blade_capable", "blade_active", "blade_enabled", "blade_frames", "sr_capable", "sr_selected", "sr_cascade_active", "sr_cascade_frames", "sr_inverse_active", "sr_inverse_frames", "sr_history_frames", "sr_gpu_limited", "sr_cache_builds", "sr_width", "sr_height", "sr_output_width", "sr_output_height",
                 "sr_managed_app", "sr_virtual_width", "sr_virtual_height", "engine", "fresh", "state", "multiplier", "cap_fps", "base_fps", "auto", "auto_floor",
                 "focus_status", "focus_frames", "post", "post_active", "post_error", "gpu_us_avg", "gpu_post_us_avg", "gpu_analysis_us_avg", "analysis_pairs", "last_problem",
                 "steam_ui", "width", "height", "message", "trace", "transfer", "hdr_enabled", "post_hdr_limited")
@@ -491,7 +516,7 @@ class Service:
     def _end_session(self, reason: str) -> None:
         summary = self.stats.finish()
         if summary and self.cur[0] == self.app:
-            self.book.end_session(*self.cur, summary)
+            self.book.end_session(*self.cur, summary, self.sr_mode)
         self.light_dropped = False
         if summary and self.telemetry is not None:
             self.telemetry.session({"app": self.app, "reason": reason, "end": round(time.time()), **summary})
