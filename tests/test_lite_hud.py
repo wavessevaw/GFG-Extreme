@@ -50,3 +50,17 @@ class LiteHudTest(unittest.TestCase):
             self.assertEqual(path.read_bytes(),updated)
             h.tick(False,snap)
             self.assertFalse(path.exists())
+
+    def test_tile_cache_eviction_preserves_pixels_and_hot_ring(self):
+        from gfg_plugin.kedavra import hud_render as r
+        r._TILES.clear()
+        items=items_for(snapshot())
+        expected=r.render(items)
+        for i in range(140):
+            other=[dict(items[0], text=str(i), frac=i/140),items[1]]
+            r.render(other)
+        self.assertLessEqual(len(r._TILES),128)
+        self.assertEqual(expected,r.render(items))
+        self.assertTrue(any(k[5]=="8.5" for k in r._TILES))
+        r._TILES.clear()
+        self.assertEqual(expected,r.render(items))

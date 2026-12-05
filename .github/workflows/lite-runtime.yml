@@ -6,7 +6,7 @@ on:
 permissions:
   contents: read
 env:
-  ENGINE_SHA: d793262f2fa99d61bfce1194c479afbab291a1f1
+  ENGINE_SHA: eaf8edcb409a6d5d23d6311316cf7ddbaaf87afb
 jobs:
   runtime:
     runs-on: ubuntu-24.04
@@ -60,7 +60,11 @@ jobs:
       - name: Stage engine and extract embedded shaders
         run: |
           make -C engine/kedavra test-sched
-          version=4.1.0-Lite.3
+          c++ -std=c++17 -O2 -Iengine/kedavra/gamescope/src/kfg engine/kedavra/sched/test_lite_hud_file.cpp -o /tmp/lite-hud-file
+          /tmp/lite-hud-file
+          c++ -std=c++17 -O2 -Iengine/kedavra/gamescope/src/kfg engine/kedavra/sched/test_native_cadence.cpp -o /tmp/lite-cadence
+          /tmp/lite-cadence
+          version=4.1.0-Lite.4
           sh engine/kedavra/gamescope/bundle.sh gamescope/build runtime "kedavra-$version"
           cp -R notices runtime/share
           mkdir -p bench

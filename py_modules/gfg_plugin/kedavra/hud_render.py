@@ -5,10 +5,9 @@ from __future__ import annotations
 import base64
 import json
 import math
-import os
 import zlib
 from functools import lru_cache
-from pathlib import Path
+from collections import OrderedDict
 from typing import Any, Dict, List, Optional, Tuple
 
 PANEL = (6, 9, 7)
@@ -244,7 +243,8 @@ def _ring_tile(tw: int, th: int, cx: float, cy: float, size: float, width: float
 @lru_cache(maxsize=8)
 def _spans(w: int, h: int, s: float) -> List[Tuple[int, int]]:
     """The panel's opaque span on each row, for one HUD size."""
-    cv = Canvas.plain(w, h)
+    cv = Canvas.__new__(Canvas)
+    cv.w, cv.h = w, h
     cv.px = bytearray(_base(w, h, s))
     return [cv._span(y) for y in range(h)]
 
@@ -260,7 +260,7 @@ def _base(w: int, h: int, s: float) -> bytes:
     return bytes(cv.px)
 
 
-_TILES: Dict[str, bytes] = {}
+_TILES: OrderedDict = OrderedDict()
 
 
 def render(items: List[Dict[str, Any]], scale: float = SCALES[0]) -> Tuple[int, int, bytes]:
@@ -282,13 +282,15 @@ def render(items: List[Dict[str, Any]], scale: float = SCALES[0]) -> Tuple[int, 
         x1, y1 = min(w, math.ceil(x + iw) + 3), h
         tw, th = x1 - x0, y1 - y0
         it = {**it, "frac": ring_frac(it.get("frac"))}
-        key = json.dumps([it.get(k) for k in ("size", "w", "frac", "rgb", "style", "text", "sub", "label")]
-                         + [s, tw, th, x - x0, pad_y + col / 2.0 - y0], default=str)
+        key = (it["size"], it["w"], it["frac"], tuple(it["rgb"]), it["style"], it["text"],
+               it.get("sub"), it["label"], s, tw, th, x-x0, pad_y+col/2.0-y0)
         tile = _TILES.get(key)
         if tile is None:
             if len(_TILES) >= 128:
-                _TILES.clear()
+                _TILES.popitem(last=False)
             tile = _TILES[key] = _item_tile(it, s, tw, th, x - x0, pad_y + col / 2.0 - y0, pad_y + col + 2 * s - y0)
+        else:
+            _TILES.move_to_end(key)
         cv.paste(x0, y0, tw, th, tile, _spans(w, h, s))
         x += iw + gap
     return w, h, bytes(cv.px)

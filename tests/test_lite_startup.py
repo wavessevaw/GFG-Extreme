@@ -47,3 +47,17 @@ class LiteStartupTest(unittest.IsolatedAsyncioTestCase):
                             self.assertEqual((await plugin.get_state())["mode"],"balanced")
                         finally:
                             await plugin._unload()
+
+    async def test_cached_gate_poll_does_not_dispatch_worker(self):
+        from unittest.mock import AsyncMock
+        from gfg_plugin.plugin import Plugin
+        import time
+        p=Plugin()
+        p._gate_cache={"state":"ready"}
+        p._gate_at=time.monotonic()
+        p.settings=type("Settings",(),{"data":{"mode":"quality","hud":True}})()
+        p.device="Steam Deck"
+        p.state={}
+        p._worker=AsyncMock(side_effect=AssertionError("cached gate used executor"))
+        self.assertEqual((await p.get_state())["gate"],{"state":"ready"})
+        p._worker.assert_not_called()

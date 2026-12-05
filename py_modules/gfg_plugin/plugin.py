@@ -159,18 +159,28 @@ class Plugin:
     def _gate(self) -> Dict[str, Any]:
         """First-run gate, re-checked at most every 5 s (findmnt is a subprocess)."""
         now = time.monotonic()
-        if now - self._gate_at < 5.0 and self._gate_cache:
-            return self._gate_cache
-        self._gate_at = now
-        self._gate_cache = engine_gate.gate(self.inst.installed_version(), self.inst.bundled_version(),
+        cached = self._cached_gate(now)
+        if cached is not None:
+            return cached
+        result = engine_gate.gate(self.inst.installed_version(), self.inst.bundled_version(),
                                             self.inst._mounted_ours(), engine_gate.boot_id(),
                                             engine_gate.read_record(self.data / "engine-install.json"),
                                             disabled=(self.inst.state / "disabled").exists())
-        return self._gate_cache
+        self._gate_cache = result
+        self._gate_at = time.monotonic()
+        return result
+
+    def _cached_gate(self, now):
+        result = self._gate_cache
+        return result if result and 0 <= now - self._gate_at < 5.0 else None
 
     async def get_state(self):
+        gate = self._cached_gate(time.monotonic())
+        if gate is None:
+            async with self.lock:
+                gate = await self._worker(self._gate)
         return {"version": paths.VERSION, "device": self.device, "mode": self.settings.data["mode"], "hud": self.settings.data["hud"],
-                "gate": await self._worker(self._gate), "live": self.state}
+                "gate": gate, "live": self.state}
 
     async def set_mode(self, mode):
         async with self.lock:
