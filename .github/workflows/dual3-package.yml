@@ -1,0 +1,133 @@
+name: Dual.3 live SR candidate
+on:
+  push:
+    branches: [test/4.1.1-dual.3]
+    paths: ['.github/workflows/dual3-package.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+  actions: read
+concurrency:
+  group: dual3-package
+  cancel-in-progress: true
+jobs:
+  package:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Backend, sandbox and live-switch UI regressions
+        run: |
+          set -euxo pipefail
+          mkdir -p evidence
+          python3 -m unittest discover -s tests -p 'test_*.py'
+          python3 -m sandbox.run --report evidence/sandbox.md
+          npm ci
+          npm run build
+          npx playwright-core install --with-deps chromium
+          node frontend/harness/smoke.mjs evidence | tee evidence/ui.json
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add dist/index.js
+          if ! git diff --cached --quiet; then git commit -m "Build verified Dual.3 frontend"; git push origin HEAD:refs/heads/test/4.1.1-dual.3; fi
+          git rev-parse HEAD | tee evidence/source-commit.txt
+      - uses: actions/checkout@v4
+        with:
+          repository: wavessevaw/GSF_Kedavra
+          ref: d78456f535b75e99be9e2f9d79ee2910af5de228
+          path: engine
+      - uses: actions/download-artifact@v4
+        with:
+          name: dual-sr-runtime
+          run-id: 47497575805
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: GFG-Extreme-4.1.1-dual.2-Decky
+          run-id: 47494788007
+          github-token: ${{ github.token }}
+          path: previous
+      - name: Verify native runtime and preserve both algorithms
+        run: |
+          set -euxo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y build-essential libvulkan-dev mesa-vulkan-drivers libegl1 libgles2 libgbm1 libpulse0 libpipewire-0.3-0 spirv-tools python3-numpy
+          (cd previous && sha256sum -c SHA256SUMS.txt)
+          cp previous/*.zip reference.zip
+          echo 'e5f77f239285e269a0a270e6b92652ebe5ca264ed99581b3bcddc0bfe8f670d3  reference.zip' | sha256sum -c
+          unzip -q reference.zip -d ref
+          tar -xzf engine-input.tar.gz
+          python3 - <<'PY'
+          from pathlib import Path
+          import hashlib,json
+          old=Path("ref/GFG-Extreme/bench")
+          new=Path("bench")
+          assert {p.name for p in new.glob("*.spv")}=={p.name for p in old.glob("*.spv")}
+          assert len(list(new.glob("*.spv")))==13
+          assert all(p.read_bytes()==(new/p.name).read_bytes() for p in old.glob("*.spv"))
+          assert Path("py_modules/gfg_plugin/governor.py").read_bytes()==Path("ref/GFG-Extreme/py_modules/gfg_plugin/governor.py").read_bytes()
+          Path("evidence/shader-identity.json").write_text(json.dumps({p.name:hashlib.sha256(p.read_bytes()).hexdigest() for p in new.glob("*.spv")},indent=2))
+          src=Path("engine/kedavra/gamescope/src/kfg/kfg.cpp").read_text()
+          gate=src.split("static bool CanSrCascade")[1].split("static void RecordSrCascade")[0]
+          assert "srBudget" not in src and "bQueryUnsupported" not in gate
+          assert "SHADER_TYPE_KFG_SEP6 : SHADER_TYPE_KFG_SR_MERGE" in src
+          print("Both SR algorithms and all original modules unchanged; no timed SR suppression.")
+          PY
+          for p in bench/*.spv; do spirv-val --target-env vulkan1.3 --scalar-block-layout "$p"; done
+          bash tools/audit41/build_bench.sh engine bench
+      - name: Package Decky and validate installation
+        run: |
+          set -euxo pipefail
+          for dir in out verify; do bash scripts/build_release.sh 4.1.1-dual.3 "$PWD/runtime" "$PWD/$dir" "$PWD/bench"; done
+          cmp out/*.zip verify/*.zip
+          (cd out && sha256sum -c SHA256SUMS.txt)
+          python3 tools/audit41/validate_zip.py out/*.zip reference.zip | tee evidence/upgrade.json
+      - name: Vulkan replay in one device across live model cycle
+        run: |
+          set -euxo pipefail
+          export VK_ICD_FILENAMES=$(find /usr/share/vulkan/icd.d -name '*lvp*.json' -print -quit)
+          unzip -q out/*.zip 'GFG-Extreme/bench/*' -d shipping
+          b="$PWD/shipping/GFG-Extreme/bench"
+          chmod +x "$b"/kfg_*test ref/GFG-Extreme/bench/kfg_stacktest
+          "$b/kfg_vktest" --spv "$b" | tee evidence/vulkan.txt
+          /usr/bin/python3 - <<'PY'
+          import numpy as np,subprocess,json
+          from pathlib import Path
+          y,x=np.indices((640,1024),dtype=np.int32)
+          r=(x*3+y*5)%256;g=(x//5*16+y*7)%256;b=((x^y)&1)*200+20
+          payload=np.stack((r,g,b,np.full_like(x,255)),axis=-1).astype("uint8").tobytes()
+          def run(folder,opts,data):
+              p=Path(folder).resolve()
+              r=subprocess.run([str(p/"kfg_stacktest"),str(p),*opts],input=data,capture_output=True,check=True)
+              return r.stdout,r.stderr.decode()
+          new="shipping/GFG-Extreme/bench";old="ref/GFG-Extreme/bench"
+          results=[]
+          for opts in (["--no-focus","--no-blade"],[]):
+              u,_=run(old,opts,payload);l,_=run(old,["--light",*opts],payload)
+              cycle,log=run(new,["--cycle",*opts],payload*5)
+              assert "OFF: no SR dispatch" in log
+              assert len(cycle)==4*1280*800*4
+              assert cycle==u+l+l+u,"replayed switch differs from the original shader path"
+              a=np.frombuffer(u,np.uint8).astype(np.int16);b=np.frombuffer(l,np.uint8).astype(np.int16)
+              d=np.abs(a-b)
+              assert np.count_nonzero(d)>0
+              row={"stack":"SR only" if opts else "SR+Focus+Blade","cycle":"Ultra-Light-Off-Light-Ultra","max_difference_between_models":int(d.max()),"changed_channels_between_models":int(np.count_nonzero(d)),"parity_with_original_each_model":True,"log":log}
+              results.append(row);print(row)
+          Path("evidence/live-cycle.json").write_text(json.dumps(results,indent=2))
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Dual.3-QA
+          path: evidence/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: GFG-Extreme-4.1.1-dual.3-Decky
+          path: out/
+          if-no-files-found: error
