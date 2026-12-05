@@ -589,9 +589,6 @@ function installSteamResolution() {
       if (!apps?.SetAppResolutionOverride || !apps?.GetResolutionOverrideForApp || !apps?.ToggleOverrideResolutionForInternalDisplay || !apps?.RegisterForAppDetails)
         throw new Error("Steam game resolution API unavailable");
       assertOwner(generation);
-      const before = await read(id);
-      assertOwner(generation);
-      if (disposed || restoring || srFor(id) === false) return false;
       if (journal.get(id)?.restore) await restoreOne(id);
       const currentBefore = await read(id);
       assertOwner(generation);
@@ -608,7 +605,7 @@ function installSteamResolution() {
       if (disposed) { await restoreOne(id); return false; }
       try {
         if (currentBefore.resolution !== target) {
-          apps.SetAppResolutionOverride(id, target);
+          await deadline(apps.SetAppResolutionOverride(id, target));
           await wait(id, x => x.resolution === target);
         }
         const current = await read(id);
@@ -618,7 +615,7 @@ function installSteamResolution() {
         if (!current.internal) {
           journal.get(id).changedInternal = true;
           save();
-          apps.ToggleOverrideResolutionForInternalDisplay(id);
+          await deadline(apps.ToggleOverrideResolutionForInternalDisplay(id));
         }
         await wait(id, x => x.resolution === target && x.internal);
         assertOwner(generation);
@@ -679,7 +676,8 @@ function installSteamResolution() {
     try {
       const s = await deadline(rpc.state(), 1500);
       if (!s?.settings) return;
-      await restore(true, s.settings);
+      if (journal.size) await restore(true, s.settings);
+      if (!s.settings.engine?.super_resolution && !Object.values(s.settings.profiles || {}).some((p) => p?.core?.super_resolution)) return;
       // The settings snapshot is refreshed by get_state and on each SR toggle.
       // Sequential writes avoid flooding Steam's native client IPC.
       for (const id of libraryGames()) {

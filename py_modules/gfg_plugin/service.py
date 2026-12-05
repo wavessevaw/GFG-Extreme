@@ -375,11 +375,10 @@ class Service:
             "benchmark_seed": bool(seed), "benchmark_applied": bool(seed),
             "dock": dock, "start_w": seed.get("tdp") or CLASS_START_W.get(gp.get("class") or ""),
         }
-        # The counters are read every fresh tick: after a stale engine status (a hitch, the QAM) the
-        # next delta is that one second, not everything the engine counted while it was stale.
-        ring_miss, over_budget = (self._delta(st, "ring_miss"), self._delta(st, "over_budget")) if fresh else (0.0, 0.0)
+        # Use the same timestamp/context-bounded rates as FPS. Never count
+        # accumulated faults from a previous game or a stale status interval.
         if rates is not None:
-            sample["ring_miss"], sample["over_budget"] = ring_miss, over_budget
+            sample["ring_miss"] = rates.get("ring_miss", 0.0)
         g = gov.status() if boosting else gov.tick(sample)
         if game and g.get("stable") and req["point"]:
             mark = (self.app, refresh, dock, req["point"], g.get("tdp_w"))
@@ -443,7 +442,6 @@ class Service:
         self.autopilot.reset()
         self.fbudget.tick(app=None, active=False, gpu_busy=None, starved=False)
         self.rates = hudmod.Rates()
-        self._prev_counters = {}
         self._drain = None
         self.noted_point = None
         self.cur = (0, 90, self.dock)
@@ -477,16 +475,6 @@ class Service:
         prev = getattr(self, "_drain", None)
         self._drain = w if prev is None else prev + 0.08 * (w - prev)
         return e / self._drain
-
-    def _delta(self, st: Dict[str, Any], key: str) -> float:
-        prev = getattr(self, "_prev_counters", {})
-        value = st.get(key)
-        out = 0.0
-        if isinstance(value, (int, float)) and isinstance(prev.get(key), (int, float)) and value >= prev[key]:
-            out = float(value - prev[key])
-        prev[key] = value
-        self._prev_counters = prev
-        return out
 
     @staticmethod
     def _engine_view(st: Dict[str, Any]) -> Dict[str, Any]:

@@ -263,7 +263,7 @@ class PowerGovernor:
         failures = self.model.floor_failures(key) if self.model else {}
         for point, (tdp, age, n) in failures.items():
             if point.startswith("cap") and point[3:].isdigit():
-                left = min(FLOOR_BACKOFF_MAX_S, FLOOR_BACKOFF_S * 2 ** (max(1, n) - 1)) - age
+                left = min(FLOOR_BACKOFF_MAX_S, FLOOR_BACKOFF_S * 2 ** min(3, max(1, n) - 1)) - age
                 if left > 0:
                     self.floors[int(point[3:])] = (float(tdp), now + left, max(1, n))
         self._note("governor-start", key=key, objective=objective, ceiling_w=self.ceiling)
@@ -317,7 +317,7 @@ class PowerGovernor:
         """A step to ``tdp`` did not hold: a floor that expires, longer when it repeats."""
         prev = self.floors.get(cap)
         n = prev[2] + 1 if prev and abs(prev[0] - tdp) < 0.55 else 1
-        backoff = min(FLOOR_BACKOFF_MAX_S, FLOOR_BACKOFF_S * 2 ** (n - 1))
+        backoff = min(FLOOR_BACKOFF_MAX_S, FLOOR_BACKOFF_S * 2 ** min(3, n - 1))
         self.floors[cap] = (tdp, self.clock() + backoff, n)
         if self.model:
             self.model.record_floor_failure(self.key, f"cap{cap}", tdp, count=n)
@@ -668,6 +668,7 @@ class PowerGovernor:
         if verdict["ok"] is not True:
             self.healthy_since = None
             self.same_windows = 0
+            self.fail_streak = 0
             return
         if self.probe_from is not None and verdict.get("real", self.cap) < DOWN_RATIO * self.cap:
             # Our own step down made the dip: a dip is tolerated, not bought with a step. Back

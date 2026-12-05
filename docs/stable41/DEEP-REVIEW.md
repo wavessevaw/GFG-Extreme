@@ -43,3 +43,9 @@ Pending review, not claimed fixed:
 - Status read uses fstat of the opened descriptor; non-object, oversized or far-future files cannot masquerade as fresh engine data.
 - Nonfinite numeric sensors, truncated CPU rows and impossible CPU utilization deltas are rejected. No change to power thresholds or sensor polling periods.
 - New tests cover installer serialization, invalid/future status and malformed sensor data. Hardware validation and combined release package still pending.
+
+## RC.2 fault windows and Steam IPC
+- GPU over-budget and ring-miss deltas now come from the same time and context window as FPS; rate-normalized rather than counting a multi-second gap as one tick. Removed redundant separate counter state.
+- Missing Governor evidence breaks a consecutive failure streak without a TDP increase. Backoff calculation saturates before exponentiation, preserving the existing 300–1800 s schedule.
+- SR preparation removes one duplicate property read per game and awaits native property commands before readback. With SR globally off and no enabled per-game profile, the periodic reconcile does not scan the library. Existing restoration journal remains authoritative.
+- Three new backend tests. Existing frontend launch/global restoration tests are required before packaging.

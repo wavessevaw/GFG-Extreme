@@ -125,3 +125,35 @@ class DeepReviewTest(unittest.TestCase):
         a.decide("auto",{"percent":"bad"},"bad")
         self.assertTrue(a.hot)
         self.assertTrue(a.low_battery)
+
+    def test_fault_rates_follow_same_context_and_time_as_fps(self):
+        r = Rates()
+        r.update(dict(status(1e9,count=30),over_budget=100,ring_miss=20))
+        v = r.update(dict(status(3e9,count=90),over_budget=104,ring_miss=22))
+        self.assertEqual((v["over_budget"],v["ring_miss"]),(2.,1.))
+        self.assertIsNone(r.update(dict(status(4e9,app=43,count=120),over_budget=150,ring_miss=70)))
+        v = r.update(dict(status(5e9,app=43,count=150),over_budget=150,ring_miss=70))
+        self.assertEqual((v["over_budget"],v["ring_miss"]),(0.,0.))
+        self.assertIsNone(r.update(dict(status(20e9,app=43,count=600),over_budget=200,ring_miss=100)))
+        v = r.update(dict(status(21e9,app=43,count=630),over_budget=200,ring_miss=100))
+        self.assertEqual((v["over_budget"],v["ring_miss"]),(0.,0.))
+
+    def test_incomplete_window_breaks_consecutive_failure_streak(self):
+        from gfg_plugin.governor import PowerGovernor
+        from helpers import Clock
+        g=PowerGovernor(None,None,clock=Clock())
+        g.tdp=10
+        g.ceiling=15
+        g.fail_streak=1
+        g._decide(10,{"ok":None,"reason":"incomplete-pace"},None)
+        self.assertEqual(g.fail_streak,0)
+        self.assertEqual(g.tdp,10)
+
+    def test_floor_backoff_saturates_even_for_large_failure_count(self):
+        from gfg_plugin.governor import PowerGovernor, FLOOR_BACKOFF_MAX_S
+        from helpers import Clock
+        c=Clock()
+        g=PowerGovernor(None,None,clock=c)
+        g.floors[30]=(9,c()+10,1000000)
+        g._failed(30,9)
+        self.assertEqual(g.floors[30][1],c()+FLOOR_BACKOFF_MAX_S)

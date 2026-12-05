@@ -232,7 +232,7 @@ class Rates:
     """Per-second rates from consecutive engine status snapshots (cumulative counters)."""
 
     KEYS = ("flips", "sources", "real", "gen", "repeat")
-    OPTIONAL = ("unsupported", "degrade")
+    OPTIONAL = ("unsupported", "degrade", "over_budget", "ring_miss")
     PRESENTED = ("flip_real", "flip_gen", "flip_repeat", "flip_unknown", "flip_missed", "flip_uneven", "flip_cut")
 
     def __init__(self) -> None:
