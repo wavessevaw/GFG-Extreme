@@ -33,9 +33,8 @@ var callable = (n) => async (...a) => { window.__calls.push([n, a]); return ({ g
  const engine = window.__state.settings.engine, profile = window.__state.settings.profiles[key];
  if (tech === "focus" && !engine.super_resolution) profile.filters.focus = on;
  else if (tech === "focus") engine.sr_focus = on;
- else if (tech === "sr_light" || tech === "sr_ultra") { const was = engine.super_resolution; engine.sr_light = tech === "sr_light"; engine.super_resolution = on; if (on && !was) engine.sr_focus = true; }
  else { engine[tech] = on; if (tech === "super_resolution" && on) engine.sr_focus = true; }
- if(key==="default" && !engine.super_resolution && (tech==="super_resolution" || tech==="sr_light" || tech==="sr_ultra")) {
+ if(key==="default" && !engine.super_resolution && tech==="super_resolution") {
   for(const [k,p] of Object.entries(window.__state.settings.profiles)) if(k!=="default" && p.core?.super_resolution===true) p.core.super_resolution=false;
  }
  return {requested:on,settings:structuredClone(window.__state.settings)}; }, get_catalog: () => __cat, diagnose: () => ({ checks: [{ key: "a", ok: true, text: "Gamescope KEDAVRA 3.0.0 installed" }, { key: "b", ok: true, text: "Running after reboot (confirmed)" }, { key: "c", ok: true, text: "Libraries found on this SteamOS" }] }) }[n] || (() => ({})))(...a); };
@@ -58,7 +57,7 @@ for (const [i, t] of ["Dash", "Graphics", "Engine", "Setup"].entries()) {
     if (!text.includes(want) && !(t === "Setup" && want === "Take over")) errors.push(`${t}: missing "${want}"`);
 }
 await page.locator(".tab", {hasText:"Dash"}).click();
-const keys = Object.fromEntries(["super_resolution","sr_light","focus","blade"].map(k => [k,page.locator(".core-key."+k)]));
+const keys = Object.fromEntries(["super_resolution","focus","blade"].map(k => [k,page.locator(".core-key."+k)]));
 async function selected(key, value) {
   await page.waitForFunction(([k,v]) => document.querySelector(".core-key."+k)?.getAttribute("aria-pressed") === String(v), [key,value]);
 }
@@ -83,9 +82,9 @@ if (await page.locator(".gfg.ice").count() !== 1) errors.push("Ice theme missing
 if (!(await page.evaluate(() => window.__themeFrames.some(v=>v>0 && v<1)))) errors.push("Palette changed without intermediate colours");
 await keys.focus.tap(); await selected("focus",false);
 await keys.focus.tap(); await selected("focus",true);
-// Selecting Light and Ultra must be mutually exclusive; neither changes Focus or Blade.
-await keys.sr_light.tap(); await selected("sr_light",true); await selected("super_resolution",false); await selected("focus",true); await selected("blade",true);
-await keys.super_resolution.tap(); await selected("super_resolution",true); await selected("sr_light",false);
+if (await page.locator(".core-key").count()!==3) errors.push("Expected exactly three Core controls");
+if (!(await keys.super_resolution.innerText()).includes("Super Resolution")) errors.push("SR label");
+if (await keys.super_resolution.evaluate(e => getComputedStyle(e).gridColumnEnd !== "-1")) errors.push("SR must span both columns");
 for (const [i,t] of ["Dash","Graphics","Engine","Setup"].entries()) {
  await page.locator(".tab",{hasText:t}).first().click();
  if (await page.locator(".gfg.ice").count() !== 1) errors.push("Theme lost in "+t);
@@ -237,49 +236,35 @@ await page.waitForFunction(()=>window.__libraryModes[101].resolution==="1280x800
 await page.evaluate(()=>{window.__writes=[];window.SteamClient.Apps.RunGame("101","","",0);});
 await page.waitForTimeout(2300);
 if(await page.evaluate(()=>window.__libraryModes[101].resolution!=="1280x800"||window.__writes.length)) errors.push("Late write survived OFF");
-// Explicit activation while an existing game is running, both model transitions,
-// OFF and reactivation must not relaunch the title or write unrelated Properties.
+// Live OFF/ON of the single reconstruction model, including high load.
 await page.evaluate(()=>{
   window.__state.live.game=true; window.__state.live.app=101;
-  Object.assign(window.__state.live.engine,{sr_dual_capable:true,sr_light:false,sr_model_active:"none",sr_active:false,sr_path_reason:"off"});
+  Object.assign(window.__state.live.engine,{sr_single_capable:true,sr_model_active:"none",sr_active:false,sr_path_reason:"off"});
   window.__writes=[];
 });
 await page.waitForTimeout(1200);
-await keys.super_resolution.click();
+await keys.super_resolution.click(); await selected("super_resolution",true);
 await page.waitForFunction(()=>window.__libraryModes[101].resolution==="1024x640"&&window.__libraryModes[101].internal);
 await page.evaluate(()=>{
-  Object.assign(window.__state.live.engine,{sr_light:false,sr_model_active:"ultra",sr_active:true,sr_path_reason:"active",sr_gpu_over_budget:true});
-});
-await page.waitForFunction(()=>document.querySelector(".core-key.super_resolution")?.innerText.includes("LIVE"));
-const writesAtUltra=await page.evaluate(()=>window.__writes.length);
-await keys.sr_light.click(); await selected("sr_light",true);
-if(!(await keys.sr_light.innerText()).includes("WAIT")) errors.push("Light falsely LIVE while Ultra acknowledged");
-await page.evaluate(()=>{
-  Object.assign(window.__state.live.engine,{sr_light:true,sr_model_active:"light",sr_active:true,sr_path_reason:"active",sr_gpu_over_budget:true});
-});
-await page.waitForFunction(()=>document.querySelector(".core-key.sr_light")?.innerText.includes("LIVE"));
-if(await page.evaluate(()=>window.__writes.length)!==writesAtUltra) errors.push("Model change wrote Steam Properties");
-await keys.super_resolution.click(); await selected("super_resolution",true);
-await page.evaluate(()=>{
-  Object.assign(window.__state.live.engine,{sr_light:false,sr_model_active:"ultra",sr_active:true,sr_path_reason:"active"});
+  Object.assign(window.__state.live.engine,{sr_model_active:"sep6",sr_active:true,sr_path_reason:"active",sr_gpu_over_budget:true});
 });
 await page.waitForFunction(()=>document.querySelector(".core-key.super_resolution")?.innerText.includes("LIVE"));
 await keys.super_resolution.click(); await selected("super_resolution",false);
 await page.waitForFunction(()=>window.__libraryModes[101].resolution==="1280x800"&&!window.__libraryModes[101].internal);
 await page.evaluate(()=>{
-  Object.assign(window.__state.live.engine,{sr_light:false,sr_model_active:"none",sr_active:false,sr_path_reason:"off"});
+  Object.assign(window.__state.live.engine,{sr_model_active:"none",sr_active:false,sr_path_reason:"off"});
 });
-await keys.sr_light.click(); await selected("sr_light",true);
+await keys.super_resolution.click(); await selected("super_resolution",true);
 await page.waitForFunction(()=>window.__libraryModes[101].resolution==="1024x640"&&window.__libraryModes[101].internal);
 await page.evaluate(()=>{
-  Object.assign(window.__state.live.engine,{sr_light:true,sr_model_active:"none",sr_active:false,sr_path_reason:"waiting_surface"});
+  Object.assign(window.__state.live.engine,{sr_model_active:"none",sr_active:false,sr_path_reason:"waiting_surface"});
 });
-await page.waitForFunction(()=>document.querySelector(".core-key.sr_light")?.innerText.includes("SOURCE"));
+await page.waitForFunction(()=>document.querySelector(".core-key.super_resolution")?.innerText.includes("SOURCE"));
 await page.evaluate(()=>{
-  Object.assign(window.__state.live.engine,{sr_model_active:"light",sr_active:true,sr_path_reason:"active"});
+  Object.assign(window.__state.live.engine,{sr_model_active:"sep6",sr_active:true,sr_path_reason:"active"});
 });
-await page.waitForFunction(()=>document.querySelector(".core-key.sr_light")?.innerText.includes("LIVE"));
-await keys.sr_light.click(); await selected("sr_light",false);
+await page.waitForFunction(()=>document.querySelector(".core-key.super_resolution")?.innerText.includes("LIVE"));
+await keys.super_resolution.click(); await selected("super_resolution",false);
 await page.waitForFunction(()=>window.__libraryModes[101].resolution==="1280x800"&&!window.__libraryModes[101].internal);
 if(await page.evaluate(()=>window.__libraryModes[102].resolution!=="Native"||window.__libraryModes[103].resolution!=="Default")) errors.push("Live activation modified unrelated Properties");
 await page.evaluate(() => {window.__globalPlugin.onDismount();window.appStore.allApps=[]});
