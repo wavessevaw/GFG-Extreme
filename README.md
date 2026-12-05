@@ -1,7 +1,7 @@
 # GFG Extreme 4.1.0 Lite
 
-One Dash, four generation modes: Quality, Balance, Battery, Autopilot. Select a mode to activate both frame generation and TDP Governor; select it again to turn both off. The six gauges are read-only. No secondary pages, overlays or optional features. Installation and reboot are shown only before the native engine is ready.
+One Dash, four generation modes: Quality, Balance, Battery, Autopilot. Select a mode to activate both generation and TDP Governor; select it again to turn both off. Two read-only gauges (FPS and TDP), and one switch for the in-game two-ring HUD. No secondary pages or Pro features.
 
-If moving from Pro, turn off its active features, remove the Pro engine in its Setup, reboot and remove the Pro plugin. Install Lite, install its engine and reboot. The two editions share a Gamescope mount and cannot operate concurrently.
+When switching from Pro, turn off Pro and remove or unload its plugin to release controller ownership. Lite's installation screen can replace the existing engine without removing it in Pro Setup. Reboot once to activate Lite; previous per-boot system tuning expires on reboot. The two editions cannot control Gamescope concurrently.
 
 GPL-3.0-or-later.

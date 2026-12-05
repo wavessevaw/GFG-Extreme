@@ -155,8 +155,9 @@ class Plugin:
             return self._gate_cache
         self._gate_at = now
         self._gate_cache = engine_gate.gate(self.inst.installed_version(), self.inst.bundled_version(),
-                                            self.inst._mounted(), engine_gate.boot_id(),
-                                            engine_gate.read_record(self.data / "engine-install.json"))
+                                            self.inst._mounted_ours(), engine_gate.boot_id(),
+                                            engine_gate.read_record(self.data / "engine-install.json"),
+                                            disabled=(self.inst.state / "disabled").exists())
         return self._gate_cache
 
     async def get_state(self):

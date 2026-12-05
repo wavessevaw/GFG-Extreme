@@ -244,12 +244,29 @@ class InstallerTest(unittest.TestCase):
         self.assertFalse(self.inst.mark_healthy())
         st = self.root / "run/user/1000/kedavra-status.json"
         st.parent.mkdir(parents=True)
+        st.write_text('{"lite_capable": true}')
+        self.assertFalse(self.inst.mark_healthy())  # status alone is not proof of the mount
+        self.inst.target.unlink()
+        os.link(self.inst.runtime / "bin/gamescope", self.inst.target)
         st.write_text("{}")
+        self.assertFalse(self.inst.mark_healthy())  # a previous/non-Lite status is not proof
+        st.write_text('{"lite_capable": true}')
         self.assertTrue(self.inst.mark_healthy())
         self.assertTrue((state / "healthy").exists())
         os.utime(st, (time.time() - 60, time.time() - 60))
         (state / "healthy").unlink()
         self.assertFalse(self.inst.mark_healthy())
+
+    def test_runtime_identity_after_atomic_switch(self):
+        self._previous_pro()
+        self.inst.target.unlink()
+        os.link(self.inst.runtime / "bin/gamescope", self.inst.target)
+        self.assertTrue(self.inst._mounted_ours())
+        self.inst.install()
+        self.assertFalse(self.inst._mounted_ours())  # old inode remains mounted
+        self.inst.target.unlink()
+        os.link(self.inst.runtime / "bin/gamescope", self.inst.target)
+        self.assertTrue(self.inst._mounted_ours())
 
     def test_boot_script_rolls_back_unhealthy_boot(self):
         self.inst.install()

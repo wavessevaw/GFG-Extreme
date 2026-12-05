@@ -37,6 +37,9 @@ class EngineGateTest(unittest.TestCase):
     def test_rebooted_but_not_mounted_is_a_failure(self):
         self.assertEqual(gate("k-1", "k-1", False, "b2", {"boot_id": "b1", "version": "k-1"})["state"], "failed")
 
+    def test_disabled_runtime_offers_reinstall_even_when_mounted(self):
+        self.assertEqual(gate("k-1", "k-1", True, "b2", {}, disabled=True)["state"], "install")
+
     def test_an_engine_installed_before_3_1_and_running_opens_the_panel(self):
         self.assertEqual(gate("k-1", "k-1", True, "b2", {})["state"], "ready")
 

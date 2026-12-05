@@ -32,11 +32,14 @@ def read_record(path: Path) -> Dict[str, Any]:
 
 
 def gate(installed: Optional[str], bundled: Optional[str], mounted: bool, boot: str,
-         record: Dict[str, Any]) -> Dict[str, Any]:
+         record: Dict[str, Any], disabled: bool = False) -> Dict[str, Any]:
     """The panel's state from what is on disk and what this boot runs."""
     replacement = bool(installed and bundled and installed != bundled and not installed.startswith("kedavra-4.1.0-Lite"))
     if record.get("error") and record.get("version") == bundled:
         return {"state": "failed", "error": str(record["error"])[:600], "replace": replacement}
+    if disabled:
+        return {"state": "install", "update": bool(installed), "replace": replacement,
+                "error": "Engine disabled or rolled back. Install again to enable Lite."}
     if not installed:
         return {"state": "install", "update": False}
     if bundled and bundled != "unknown" and installed != bundled:
@@ -46,6 +49,6 @@ def gate(installed: Optional[str], bundled: Optional[str], mounted: bool, boot: 
     if not mounted:
         if record.get("boot_id"):
             return {"state": "failed", "error": "The Deck rebooted, but Gamescope KEDAVRA was not started at boot. "
-                                                "Install again, or save a report and send it."}
+                                                "Install again."}
         return {"state": "reboot"}
     return {"state": "ready"}

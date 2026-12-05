@@ -98,7 +98,7 @@ jobs:
                   assert z.read("GFG-Extreme/"+p.as_posix())==p.read_bytes(),p
               manifest=json.loads(z.read("GFG-Extreme/plugin.json"))
               assert manifest["name"]=="GFG Extreme Lite"
-              assert json.loads(z.read("GFG-Extreme/package.json"))["version"]=="4.1.0-Lite.4"
+              assert json.loads(z.read("GFG-Extreme/package.json"))["version"]=="4.1.0-Lite.5"
               assert ("const manifest = "+json.dumps(manifest,separators=(",",":"))+";").encode() in z.read("GFG-Extreme/dist/index.js")
               assert z.read("GFG-Extreme/runtime/VERSION").strip()==b"kedavra-4.1.0-Lite.2"
               for n in z.namelist():
@@ -107,7 +107,7 @@ jobs:
           PY
       - uses: actions/upload-artifact@v4
         with:
-          name: GFG-Extreme-4.1.0-Lite.4
+          name: GFG-Extreme-4.1.0-Lite.5
           path: out/
       - uses: actions/upload-artifact@v4
         with:

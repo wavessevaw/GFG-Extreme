@@ -159,6 +159,16 @@ class Installer:
         rc, out = self.run(["findmnt", "-n", "-o", "SOURCE", str(self.target)])
         return rc == 0 and out.strip() != ""
 
+    def _mounted_ours(self):
+        # A bind mount pins an inode, even after an atomic runtime exchange.
+        # Comparing inodes distinguishes the previous edition from this bundle.
+        try:
+            target = self.target.stat()
+            runtime = (self.runtime / "bin/gamescope").stat()
+            return (target.st_dev, target.st_ino) == (runtime.st_dev, runtime.st_ino)
+        except OSError:
+            return False
+
     def _gamescope_procs(self):
         procs = []
         proc = self.root / "proc"
@@ -198,11 +208,25 @@ class Installer:
 
     def mark_healthy(self):
         """Called periodically by the plugin: the patched Gamescope is writing status."""
-        age = self.status_age()
-        if age is not None and age < 5 and (self.state / "trial").exists():
-            (self.state / "healthy").touch()
+        trial, healthy = self.state / "trial", self.state / "healthy"
+        if not trial.exists() or (self.state / "disabled").exists():
+            return False
+        if healthy.exists():
             return True
-        return False
+        if not self._mounted_ours():
+            return False
+        try:
+            with self.status_file.open("r", encoding="utf-8") as handle:
+                raw = handle.read(1024 * 1024 + 1)
+                stamp = os.fstat(handle.fileno()).st_mtime
+            status = json.loads(raw) if len(raw) <= 1024 * 1024 else None
+            if (not isinstance(status, dict) or status.get("lite_capable") is not True
+                    or not -1 <= time.time() - stamp < 5 or stamp < trial.stat().st_mtime):
+                return False
+            healthy.touch()
+            return True
+        except (OSError, ValueError, UnicodeError):
+            return False
 
     # ------------------------------------------------------------------ actions
 
