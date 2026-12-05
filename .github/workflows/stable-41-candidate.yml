@@ -15,6 +15,16 @@ jobs:
           mkdir -p evidence
           python3 -m unittest discover -s tests -p 'test_*.py'
           python3 -m sandbox.run --report evidence/sandbox.md
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify frontend and Steam property restoration before packaging
+        run: |
+          npm ci
+          npm run build
+          git diff --exit-code dist/index.js
+          npx playwright-core install --with-deps chromium
+          node frontend/harness/smoke.mjs | tee evidence/ui.json
       - name: Retrieve exact Audit.2 runtime and package RC
         run: |
           sudo apt-get update -qq

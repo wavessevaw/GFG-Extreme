@@ -142,6 +142,24 @@ await page.evaluate(() => {
 });
 await page.waitForFunction(() => window.__resolution === 'Native' && !window.__internal, null, {timeout:5000});
 await page.evaluate(() => { window.__recoveryPlugin.onDismount(); window.__resetOnToggle = false; });
+// The user's regression: disable the SR tile while a game is running.
+await page.evaluate(() => {
+  window.__state.settings.engine.super_resolution = true;
+  window.__state.profiles.active = "default";
+  window.__state.live.game = true;
+  window.__state.live.app = 42;
+  window.__resolution = "1024x640"; window.__internal = true;
+  localStorage.setItem('gfg.sr2.resolution.' + window.App.m_CurrentUser.strSteamID,
+    JSON.stringify([[42, {resolution:"Default",internal:false,changedInternal:true}]]));
+  window.__defaultRestorePlugin = window.__P.default();
+});
+await page.locator(".tab",{hasText:"Dash"}).click();
+await page.waitForFunction(() => document.querySelector(".core-key.super_resolution")?.getAttribute("aria-pressed") === "true");
+await page.locator(".core-key.super_resolution").click();
+await page.waitForFunction(() => window.__resolution === "Default" && !window.__internal &&
+  JSON.parse(localStorage.getItem('gfg.sr2.resolution.' + window.App.m_CurrentUser.strSteamID) || "[]").length === 0,
+  null, {timeout:5000});
+await page.evaluate(() => window.__defaultRestorePlugin.onDismount());
 // Exercise the Decky callback contract as well as native keyboard and touch.
 await page.evaluate(() => {
  window.DFL.Focusable = ({onActivate,onClick,onButtonDown,...rest}) =>

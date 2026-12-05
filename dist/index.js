@@ -989,7 +989,10 @@ function installSteamResolution() {
     let now = await read(id);
     assertOwner(generation);
     if (!old.restore) {
-      old.restore = { resolution: now.resolution === target ? old.resolution : now.resolution, internal: old.changedInternal !== false && !old.internal ? false : now.internal };
+      old.restore = {
+        resolution: now.resolution === target ? old.resolution : now.resolution,
+        internal: old.changedInternal !== false && !old.internal ? false : now.internal
+      };
       try {
         save();
       } catch (error) {
