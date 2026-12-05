@@ -1,0 +1,56 @@
+name: Export validated SR OFF hotfix
+on:
+  push:
+    branches: [fix/4.1.1-sr-resolution]
+    paths: ['.github/workflows/export-sr-off.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  package:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: f4a5fca6b6a46f5dfe9a128d33cc982563a8f723
+      - uses: actions/download-artifact@v4
+        with:
+          name: GFG-Extreme-4.1.0-Decky
+          run-id: 47487655128
+          github-token: ${{ github.token }}
+          path: candidate
+      - name: Confirm validated frontend and repackage stable runtime
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euxo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/47494783718/jobs" | jq -e '.jobs[0].steps | any(.name=="Validate backend and Steam OFF regression cases" and .conclusion=="success")'
+          (cd candidate && sha256sum -c SHA256SUMS.txt)
+          cp candidate/GFG-Extreme-v4_1_0.zip reference.zip
+          echo '88eeb22ae776ce779ef2e613e7479dee9b15a074e9ffc529f3c3e99a6c7a2636  reference.zip' | sha256sum -c
+          sudo apt-get update -qq
+          sudo apt-get install -y libvulkan-dev libegl1 libgles2 libgbm1 libpulse0 libpipewire-0.3-0
+          unzip -q reference.zip -d previous
+          cp -a previous/GFG-Extreme/runtime runtime
+          cp -a previous/GFG-Extreme/bench bench
+          printf 'kedavra-4.1.1-resolution.1\n' > runtime/VERSION
+          for directory in out verify; do bash scripts/build_release.sh 4.1.1-resolution.1 "$PWD/runtime" "$PWD/$directory" "$PWD/bench"; done
+          cmp out/*.zip verify/*.zip
+          (cd out && sha256sum -c SHA256SUMS.txt)
+          python3 tools/audit41/validate_zip.py out/*.zip reference.zip
+          python3 - <<'PY'
+          import zipfile
+          from pathlib import Path
+          with zipfile.ZipFile("reference.zip") as old, zipfile.ZipFile(next(Path("out").glob("*.zip"))) as new:
+              a={n:old.read(n) for n in old.namelist() if not n.endswith("/")}
+              b={n:new.read(n) for n in new.namelist() if not n.endswith("/")}
+              payload=lambda n:n.startswith(("GFG-Extreme/runtime/","GFG-Extreme/bench/"))
+              assert {n for n in a if payload(n)}=={n for n in b if payload(n)}
+              assert {n for n in a if payload(n) and a[n]!=b[n]}=={"GFG-Extreme/runtime/VERSION"}
+              assert a["GFG-Extreme/py_modules/gfg_plugin/governor.py"]==b["GFG-Extreme/py_modules/gfg_plugin/governor.py"]
+              print("Native engine and Governor unchanged.")
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: GFG-Extreme-4.1.1-resolution.1-Decky
+          path: out/
