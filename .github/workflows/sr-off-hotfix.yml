@@ -1,0 +1,77 @@
+name: SR resolution OFF hotfix
+on:
+  push:
+    branches: [fix/4.1.1-sr-resolution]
+    paths: ['.github/workflows/sr-off-hotfix.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+  actions: read
+concurrency:
+  group: sr-off-hotfix-stable
+  cancel-in-progress: true
+jobs:
+  package:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Validate backend and Steam OFF regression cases
+        run: |
+          set -euxo pipefail
+          mkdir -p evidence
+          python3 -m unittest discover -s tests -p 'test_*.py'
+          python3 -m sandbox.run --report evidence/sandbox.md
+          npm ci
+          npm run build
+          npx playwright-core install --with-deps chromium
+          node frontend/harness/smoke.mjs evidence | tee evidence/ui.json
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add dist/index.js
+          if ! git diff --cached --quiet; then git commit -m "Build verified SR OFF hotfix frontend"; git push origin HEAD:refs/heads/fix/4.1.1-sr-resolution; fi
+          git rev-parse HEAD | tee evidence/source-commit.txt
+      - name: Package exact reference runtime with resolution fix
+        run: |
+          set -euxo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y libvulkan-dev libegl1 libgles2 libgbm1 libpulse0 libpipewire-0.3-0
+          curl -fsSL --retry 3 'https://github.com/wavessevaw/GFG-Extreme/releases/download/v4.1.0/GFG-Extreme-v4_1_0.zip' -o reference.zip
+          echo '88eeb22ae776ce779ef2e613e7479dee9b15a074e9ffc529f3c3e99a6c7a2636  reference.zip' | sha256sum -c
+          unzip -q reference.zip -d previous
+          cp -a previous/GFG-Extreme/runtime runtime
+          cp -a previous/GFG-Extreme/bench bench
+          printf 'kedavra-4.1.1-resolution.1\n' > runtime/VERSION
+          for directory in out verify; do bash scripts/build_release.sh 4.1.1-resolution.1 "$PWD/runtime" "$PWD/$directory" "$PWD/bench"; done
+          cmp out/*.zip verify/*.zip
+          (cd out && sha256sum -c SHA256SUMS.txt)
+          python3 tools/audit41/validate_zip.py out/*.zip reference.zip | tee evidence/upgrade.json
+          python3 - <<'PY'
+          import zipfile
+          from pathlib import Path
+          with zipfile.ZipFile("reference.zip") as old, zipfile.ZipFile(next(Path("out").glob("*.zip"))) as new:
+              a={n:old.read(n) for n in old.namelist() if not n.endswith("/")}
+              b={n:new.read(n) for n in new.namelist() if not n.endswith("/")}
+              payload=lambda n: n.startswith(("GFG-Extreme/runtime/","GFG-Extreme/bench/"))
+              assert {n for n in a if payload(n)}=={n for n in b if payload(n)}
+              changed={n for n in a if payload(n) and a[n]!=b[n]}
+              assert changed=={"GFG-Extreme/runtime/VERSION"}, changed
+              assert a["GFG-Extreme/py_modules/gfg_plugin/governor.py"]==b["GFG-Extreme/py_modules/gfg_plugin/governor.py"]
+              print("Native engine, shaders, benchmarks and Governor unchanged.")
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: SR-OFF-QA
+          path: evidence/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: GFG-Extreme-4.1.1-resolution.1-Decky
+          path: out/
+          if-no-files-found: error
