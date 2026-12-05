@@ -6,7 +6,7 @@ on:
 permissions:
   contents: read
 env:
-  ENGINE_SHA: 5ee8a1d1447ad31be50bc6d8449fb41d8ba3b3b8
+  ENGINE_SHA: 52d7aace1e028f7f7e6013f1d8ec838f05d2b812
 jobs:
   runtime:
     runs-on: ubuntu-24.04
