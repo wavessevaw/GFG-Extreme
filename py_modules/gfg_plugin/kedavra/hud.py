@@ -308,13 +308,28 @@ def items_for(st: Dict[str, Any], rates: Optional[Dict[str, float]], accent=ACCE
     refresh = 1e9 / st["refresh_ns"] if _num(st.get("refresh_ns")) else 90.0
     active = st.get("state") == "active"
     lv = live_for(st, rates)
+    # Display a conservative lower bound when some presentations are unverified.
+    # Do not feed this display-only value into Governor or session telemetry.
+    partial = False
+    if active and rates and not st.get("steam_ui") and lv["fps"] is None and rates.get("flip_unknown", 0) > 0:
+        confirmed = rates.get("flip_real", 0) + rates.get("flip_gen", 0)
+        known = confirmed + rates.get("flip_repeat", 0)
+        presented = known + rates["flip_unknown"]
+        if known > 0:
+            refresh_ns = _num(st.get("refresh_ns"))
+            hz = 1e9 / refresh_ns if refresh_ns and refresh_ns > 0 else 0
+            expected = max(presented + rates.get("flip_missed", 0), hz)
+            lv = {**lv, "fps": confirmed,
+                  "pace": min(confirmed, max(0., known-rates.get("flip_uneven", 0))) / expected,
+                  "gen_share": rates.get("flip_gen", 0) / presented}
+            partial = True
     real, fps = lv["real"], lv["fps"]
     shown = (rates["real"] + rates["gen"] + rates["repeat"]) if rates else 0.0
     base = st.get("base_fps") if isinstance(st.get("base_fps"), int) else 0
     items = [{
         "size": 54, "w": 4, "frac": (fps or 0) / refresh,
         "rgb": _rate_color(fps or 0, refresh) if active else GREEN,
-        "text": str(round(fps)) if fps is not None else "—", "style": "fps",
+        "text": (f"{math.floor(fps)}+" if partial else str(round(fps))) if fps is not None else "—", "style": "fps",
         "sub": f"{round(real)} REAL" if real is not None else None, "label": "FPS"}]
     mult = st.get("multiplier") if isinstance(st.get("multiplier"), int) else 1
     gen_share = lv["gen_share"] or 0.0
@@ -329,12 +344,17 @@ def items_for(st: Dict[str, Any], rates: Optional[Dict[str, float]], accent=ACCE
     items.append({
         "size": 48, "w": 3.5, "frac": gen_share if active else 0.0, "rgb": accent if active else GREY,
         "text": text, "style": "val", "label": label})
-    if active and lv["pace"] is not None:
+    if active:
         new = lv["pace"]
-        rgb = GREEN if new >= 0.995 else (YELLOW if new >= 0.97 else RED)
-        items.append({"size": 48, "w": 3.5, "frac": new, "rgb": rgb,
-                      "text": f"{min(99.9, 100 * new):.1f}" if new < 0.9995 else "100", "style": "val",
-                      "label": "PACE"})
+        if new is None:
+            pace_text, rgb = "—", GREY
+        elif partial:
+            pace_text, rgb = f"{math.floor(1000 * min(1., new)) / 10:.1f}+", YELLOW
+        else:
+            pace_text = f"{min(99.9, 100 * new):.1f}" if new < 0.9995 else "100"
+            rgb = GREEN if new >= 0.995 else (YELLOW if new >= 0.97 else RED)
+        items.append({"size": 48, "w": 3.5, "frac": new or 0., "rgb": rgb,
+                      "text": pace_text, "style": "val", "label": "PACE"})
     return items
 
 

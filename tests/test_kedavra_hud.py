@@ -84,6 +84,47 @@ class HudTest(unittest.TestCase):
         rates["flip_unknown"] = 1
         self.assertIsNone(kedavra_hud.live_for(st,rates)["pace"])
 
+    def test_partial_presentations_keep_fps_and_pace_visible(self):
+        st = status(0, 0, 0, 0, 0, 0)
+        rates = dict(flips=90, sources=31, real=30, gen=60, repeat=0,
+                     flip_real=30, flip_gen=59, flip_repeat=0, flip_unknown=1,
+                     flip_missed=0, flip_uneven=0)
+        # Controller telemetry remains strict: no invented frames or PACE.
+        self.assertIsNone(kedavra_hud.live_for(st, rates)["fps"])
+        self.assertIsNone(kedavra_hud.live_for(st, rates)["pace"])
+        rows = kedavra_hud.gfg_items(st, rates, {}, "standard")
+        self.assertEqual(rows[0]["text"], "89+")
+        self.assertEqual(rows[0]["label"], "FPS · 31 REAL")
+        self.assertEqual(rows[-1]["label"], "PACE %")
+        self.assertEqual(rows[-1]["text"], "98.8+")
+        # A subsequent fully known interval returns the exact normal display.
+        rates.update(flip_gen=60, flip_unknown=0)
+        recovered = kedavra_hud.gfg_items(st, rates, {}, "standard")
+        self.assertEqual(recovered[0]["text"], "90")
+        self.assertEqual(recovered[-1]["text"], "100")
+
+    def test_all_unknown_never_invents_fps_or_drops_pace_ring(self):
+        st = status(0, 0, 0, 0, 0, 0)
+        rates = dict(flips=90, sources=30, real=30, gen=60, repeat=0,
+                     flip_real=0, flip_gen=0, flip_repeat=0, flip_unknown=90,
+                     flip_missed=0, flip_uneven=0)
+        rows = kedavra_hud.gfg_items(st, rates, {}, "standard")
+        self.assertEqual(rows[0]["text"], "—")
+        self.assertEqual(rows[-1]["label"], "PACE %")
+        self.assertEqual(rows[-1]["text"], "—")
+        self.assertEqual(kedavra_hud.render(st, rates, .88, rows)[:2],
+                         kedavra_hud.render(st, rates, .88, kedavra_hud.gfg_items(
+                             st, {**rates, "flip_real":30, "flip_gen":60, "flip_unknown":0}, {}, "standard"))[:2])
+
+    def test_partial_display_does_not_count_unknown_as_unique(self):
+        st = status(0, 0, 0, 0, 0, 0)
+        rates = dict(flips=90, sources=30, real=30, gen=60, repeat=0,
+                     flip_real=30, flip_gen=20, flip_repeat=30, flip_unknown=10,
+                     flip_missed=0, flip_uneven=0)
+        rows = kedavra_hud.items_for(st, rates)
+        self.assertEqual(rows[0]["text"], "50+")
+        self.assertEqual(rows[-1]["text"], "55.5+")
+
     def test_base_cap_label(self):
         items = kedavra_hud.items_for(status(0, 0, 0, 0, 0, 0, base_fps=40, auto=False), None)
         self.assertEqual(items[1]["label"], "CAP 40")
