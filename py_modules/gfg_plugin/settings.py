@@ -211,7 +211,7 @@ class Settings:
         if section == "engine" and changes.get("super_resolution") is False:
             for key, profile in candidate["profiles"].items():
                 if key != DEFAULT_PROFILE and profile.get("core", {}).get("super_resolution") is True:
-                    profile["core"]["super_resolution"] = False
+                    del profile["core"]["super_resolution"]
         # Every new SR activation starts with Focus on. An explicit override
         # during this activation is independent of the standalone profile.
         if section == "engine" and changes.get("super_resolution") is True and not self.data["engine"]["super_resolution"]:
