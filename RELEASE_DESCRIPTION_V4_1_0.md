@@ -1,60 +1,39 @@
-# GFG Extreme 4.1.0
+# GFG Extreme 4.1.0 Pro
 
 ## What's New
 
 ### New — Kedavra Blade
-- Dedicated texture-detail enhancement stage in the native Kedavra graphics pipeline.
-- Independent Blade control, compatible with Super Resolution, Focus and frame generation.
-- Phase-aware reconstruction and bounded detail refinement.
+- Dedicated texture reconstruction with independent activation.
+- Phase-aware correction calibrated for SEP6 and SEP6 + Focus, with bounded luminance refinement.
+- Independent native-resolution processing.
+- Live activation and deactivation, cache invalidation and confirmation of displayed Blade frames.
 
-### Kedavra Core
-- Phase-aware, separable learned Super Resolution for 1024×640 → 1280×800, with a six-tap reconstruction kernel and adaptive protection of high-contrast edges.
-- A single efficient native reconstruction path, with no silent model substitution under GPU pressure.
-- Dedicated Super Resolution control and independent Focus and Blade controls in Dash.
-- Live activation and deactivation; automatic Steam resolution preparation and restoration of the previous game setting when disabled.
-- Focus is enabled automatically when SR is activated and can be disabled independently.
-- Per-game Core settings and confirmed processing status.
+### Super Resolution
+- Efficient SEP6 learned separable six-tap reconstruction for 1024×640 → 1280×800.
+- One GPU dispatch with adaptive protection of high-contrast edges.
+- Independent Focus and Blade controls; Focus activates automatically with SR and can be disabled separately.
+- Dedicated reconstruction remains active under GPU load instead of being silently substituted.
+- Automatic Steam resolution preparation and restoration, respecting manual resolution changes.
 
 ### GSF Kedavra Engine
-- Audit.2-derived engine with the original SR, Focus, Blade and FG algorithms retained.
-- Updated runtime integration and installation safeguards.
-
-### Frame Generation & Telemetry
-- Native frame generation using GSF Kedavra; no Lossless Scaling or MAKO dependency.
-- Improved presentation telemetry, source cadence handling and reporting of actual frame processing.
+- Integrated compositor-native frame generation and spatial reconstruction.
+- Improved presentation telemetry, source cadence handling and separate GPU timings for SR, Focus and Blade.
 
 ### TDP Governor & Autopilot
-- Adaptive power search in Battery and Autopilot: periodic 1 W trials below a verified working point.
-- Fast rollback on severe or sustained FPS/PACE degradation, bounded retry backoff and telemetry coverage checks.
-- Verified TDP readback, mandatory recovery after failed or partial writes, thermal priority and external control handling.
-- Pilot isolation during experimental power trials and pending recovery.
-- Original Quality and Balance search policies retained.
+- Adaptive 1 W power trials in Battery and Autopilot.
+- Fast rollback on FPS or PACE degradation, bounded retry backoff and telemetry coverage checks.
+- Verified power readback, recovery after failed writes and thermal priority.
+- Coordinated power distribution, GPU clock management and Camera Boost.
 
-### Power Split & GPU Clock
-- Coordinated power distribution and GPU clock control retained alongside Governor and Pilot.
-
-### Camera Boost
-- Power-trial interruption and mandatory rollback remain active during Boost.
-
-### Resource Optimization
-- Existing resource optimizer retained. Further reduction of engine overhead is planned separately.
-
-### Benchmark & Persistence
-- Existing benchmark and per-game working-point persistence retained.
-
-### Installation & Lifecycle
-- Fixed interruption of Steam resolution preparation.
-- Updated runtime version and verified upgrade path from RC.3.
-
-### Testing
-- Backend tests, sandbox scenarios, frontend build and smoke tests passed.
-- Packaged Vulkan tests, upgrade validation, reproducibility and SHA-256 checks passed.
-- RC.2 runtime and shader payloads retained byte-for-byte, apart from the runtime version marker.
-
-## Known limitations
-Dedicated Super Resolution requires a compatible SDR 1024×640 game surface and 1280×800 output. Live changes to the game surface size depend on the title and SteamOS. Focus and Blade add GPU cost; actual performance and power savings vary by game.
+### Fixed
+- Blade activation and processing confirmation when used with Super Resolution and Focus.
+- Restoration of game resolution when Super Resolution is disabled.
+- Delayed resolution writes and stale Core profile overrides.
+- Runtime compatibility and installation checks.
 
 ## Installation
-Install `GFG-Extreme-v4_1_0.zip` via Decky Loader, then open Setup → Engine Install → Reinstall and reboot. Verify the archive using `SHA256SUMS.txt`.
+Install `GFG-Extreme-v4_1_0-Pro.zip` through Decky Loader. Open Setup → Engine Install → Reinstall and reboot. Verify the archive using `SHA256SUMS.txt`.
 
-[Engine source](https://github.com/wavessevaw/GSF_Kedavra/tree/9e6d055af05acd89fa4fee1f37231500ce817fcc)
+Dedicated SR requires a compatible SDR 1024×640 source and 1280×800 output. Live source-size changes depend on the title and SteamOS. Actual performance and power savings vary by game.
+
+[Engine source](https://github.com/wavessevaw/GSF_Kedavra/tree/096007f831df8c074d5260cf3c90fbba218bd2e5)
