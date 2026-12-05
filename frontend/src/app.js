@@ -20,7 +20,7 @@ const MODES=[["quality","Quality"],["balanced","Balance"],["battery","Battery"],
 function Content(){
  const [s,setS]=useState(null),[error,setError]=useState(""),[busy,setBusy]=useState(false);
  const lock=useRef(false),seq=useRef(0);
- async function read(){const id=++seq.current;try{const next=await rpc.get_state();if(id===seq.current)setS(next)}catch(e){if(id===seq.current)setError(String(e?.message||e))}}
+ async function read(){const id=++seq.current;try{const next=await rpc.get_state();if(id===seq.current){setS(next);setError("")}}catch(e){if(id===seq.current)setError(String(e?.message||e))}}
  useEffect(()=>{read();const t=setInterval(()=>{if(!lock.current)read()},1000);return()=>{clearInterval(t);seq.current++}},[]);
  async function act(name,...args){
   if(lock.current)return;lock.current=true;seq.current++;setBusy(true);setError("");
@@ -30,13 +30,13 @@ function Content(){
  }
  const live=s?.live||{},g=live.governor||{},e=live.engine||{},l=live.live||{},hud=s?.hud===true;
  const gate=s?.gate||{},ready=gate.state==="ready",mode=s?.mode;
- const logo=h("span",{className:"lite-logo",style:{maskImage:"url("+LOGO+")",WebkitMaskImage:"url("+LOGO+")"}});
+ const logo=h("img",{className:"lite-logo",src:LOGO,width:25,height:25,alt:""});
  const running=mode!=="off"&&live.game&&e.state==="active"&&live.policy?.state==="confirmed"&&live.mode===mode;
  const status=mode==="off"?(e.state==="active"||g.owned?"Stopping…":"Off"):running?"Generation active":live.controller||(!live.game?"Waiting for a game":"Measuring / applying");
  return h("div",{className:"gfg-lite"},h("style",null,css),
-  h("header",null,logo,h("strong",null,"GFG EXTREME "),h("b",null,"LITE"),h("small",null,"4.1.0")),
+  h("header",null,logo,h("strong",null,"GFG EXTREME "),h("b",null,"LITE"),h("small",null,"4.1.0 · .3")),
   error?h("div",{className:"lite-error",role:"alert"},error):null,
-  !s?h("p",null,"Loading…"):!ready?h("section",{className:"lite-card"},
+  !s?(error?h(Key,{disabled:busy,onClick:read},"Retry"):h("p",null,"Loading…")):!ready?h("section",{className:"lite-card"},
      h("p",null,gate.state==="reboot"?"Reboot to start the Lite engine.":gate.error||"Install the generation-only engine. Remove the Pro engine first if switching editions."),
      h(Key,{disabled:busy,onClick:()=>act(gate.state==="reboot"?"reboot":"engine_install")},gate.state==="reboot"?"Reboot":"Install engine")):
    h("section",{className:"lite-card"},
@@ -47,4 +47,4 @@ function Content(){
      h("p",{className:"lite-hint"},running&&e.cap_fps?("×"+n((live.refresh||90)/e.cap_fps,2)+" · "+e.cap_fps+" FPS source"):"Tap active mode to turn off")),
   busy?h("p",{className:"lite-wait"},"Applying…"):null);
 }
-export default definePlugin(()=>({name:"GFG Extreme Lite",titleView:h("div",{className:window.DFL?.staticClasses?.Title},"GFG · EXTREME LITE"),alwaysRender:false,content:h(Content),icon:h("div",{style:{width:24,height:24,backgroundColor:color,maskImage:"url("+LOGO+")",maskSize:"contain",maskRepeat:"no-repeat",WebkitMaskImage:"url("+LOGO+")",WebkitMaskSize:"contain",WebkitMaskRepeat:"no-repeat"}})}));
+export default definePlugin(()=>({name:"GFG Extreme Lite",titleView:h("div",{className:window.DFL?.staticClasses?.Title},"GFG · EXTREME LITE"),alwaysRender:false,content:h(Content),icon:h("img",{src:LOGO,width:20,height:20,alt:""})}));
