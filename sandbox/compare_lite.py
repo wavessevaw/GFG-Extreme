@@ -77,6 +77,8 @@ def main():
             if not external_legacy:
                 expected_startup = not actual_mode and os.environ.get("GFG_STARTUP_GUARD", "1").strip() == "1"
                 assert governor.startup_guard == expected_startup, "Unexpected startup mode"
+                expected_response = not actual_mode and os.environ.get("GFG_RESPONSE_GUARD", "1").strip() == "1"
+                assert governor.response_guard == expected_response, "Unexpected response mode"
             trace=[]; bad=0; streak=0; worst=0; slider=None
             for t in range(240):
                 if event=="refresh" and t==120: rig.engine.refresh=60

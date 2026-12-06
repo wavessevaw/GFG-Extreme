@@ -156,9 +156,10 @@ def healthy(window: List[Dict[str, Any]], cap: int, temp_ok: bool, hold: float =
 
 class PowerGovernor:
     def __init__(self, actuator: Any, model: Any, clock: Callable[[], float] = time.monotonic,
-                 journal: Optional[Callable[..., None]] = None, experimental_hpcg: bool = False, startup_guard: bool = False) -> None:
+                 journal: Optional[Callable[..., None]] = None, experimental_hpcg: bool = False, startup_guard: bool = False, response_guard: bool = False) -> None:
         self.experimental_hpcg = bool(experimental_hpcg)
         self.startup_guard = bool(startup_guard and not self.experimental_hpcg)
+        self.response_guard = bool(response_guard and not self.experimental_hpcg)
         self._launch_id = None
         self._launch_ready = False
         self.actuator = actuator
@@ -221,6 +222,12 @@ class PowerGovernor:
         self.stable_tdp: Optional[float] = None
         self.same_windows = 0                   # held windows in a row at this TDP
         self.lighter_windows = 0                # held windows in a row with the draw far under the limit
+        self._response_samples = deque(maxlen=4)
+        self._response_context = None
+        self._raise_trial = None
+        self._raise_reported = False
+        self._uncertain_floors = {}
+        self._acquisition_uncertain = False
         self._startup_active = False
         self._startup_samples = deque(maxlen=6)
         self._startup_clean_at = None
@@ -325,10 +332,15 @@ class PowerGovernor:
 
     def _floor(self, cap: int) -> float:
         """The lowest TDP a probe may try at this point (0 = none)."""
+        now = self.clock()
         f = self.floors.get(cap)
-        if not f or self.clock() >= f[1]:
-            return 0.0
-        return f[0] + (1.0 + BALANCED_MARGIN_W if self.objective == "balanced" else 1.0)
+        margin = 1.0 + BALANCED_MARGIN_W if self.objective == "balanced" else 1.0
+        hard = f[0] + margin if f and now < f[1] else 0.0
+        if self.response_guard:
+            soft = self._uncertain_floors.get(cap)
+            if soft and now < soft[1]:
+                return max(hard, soft[0] + margin)
+        return hard
 
     def _failed(self, cap: int, tdp: float) -> None:
         """A step to ``tdp`` did not hold: a floor that expires, longer when it repeats."""
@@ -524,6 +536,8 @@ class PowerGovernor:
                         self._restore_acquisition(self.probe_from, "predictive-context-rollback")
                     return self.status()
         if sample.get("hold_ceiling"):
+            if self.response_guard:
+                self._response_clear()
             if self.startup_guard:
                 self._startup_clear()
             if self.search_probe and not self._finish_search(now, False):
@@ -555,6 +569,8 @@ class PowerGovernor:
                 self.learned = False
                 self._first_level(cap)
         if self.cap <= 0:
+            if self.response_guard:
+                self._response_clear()
             if self.startup_guard:
                 self._startup_clear()
             self.window = []
@@ -575,6 +591,8 @@ class PowerGovernor:
                 return self.status()
         real = sample.get("real")
         self.recent.append(None if real is None else float(real))
+        if self.response_guard:
+            self._response_observe(now, sample)
         if self.startup_guard:
             self._startup_observe(now, sample)
         if self.search_probe:
@@ -840,6 +858,7 @@ class PowerGovernor:
         """A rejected initial probe remains rejected until its rollback is verified."""
         assert self.tdp is not None
         self.acquisition_restore = (target, reason, self.cap, self.tdp)
+        self._acquisition_uncertain = self.response_guard and self._probe_nonbinding()
         self._retry_acquisition_restore()
 
     def _retry_acquisition_restore(self) -> None:
@@ -848,7 +867,12 @@ class PowerGovernor:
             return
         target, reason, cap, failed = pending
         if self._write(target, reason, force=True):
-            self._failed(cap, failed)
+            if self._acquisition_uncertain:
+                self._uncertain_floors[cap] = (failed, self.clock() + 30.0)
+                self._note("governor-probe-inconclusive", cap=cap, tdp_w=failed, retry_s=30.0)
+            else:
+                self._failed(cap, failed)
+            self._acquisition_uncertain = False
             self.acquisition_restore = None
             self.probe_from = None
             self.recent.clear()
@@ -895,6 +919,91 @@ class PowerGovernor:
         self._unlock("predictive-load-recovery")
         if not self._write(previous + (2 if severe else 1), "predictive-load-recovery") and self.owned:
             self._restore_acquisition(previous, "predictive-recovery-write-failed")
+        return True
+
+    def _response_clear(self) -> None:
+        self._response_samples.clear()
+        self._response_context = None
+        self._raise_trial = None
+        self._raise_reported = False
+
+    def _response_observe(self, now: float, sample: Dict[str, Any]) -> None:
+        """Small, fresh sample history; do not infer an IO stall from missing data."""
+        q = self._response_samples
+        context = (self.key, self.epoch, self.cap, self.objective, self.ac, self.dock,
+                   self.tdp, self.changed_at)
+        if context != self._response_context:
+            q.clear()
+            self._response_context = context
+        trial = self._raise_trial
+        if trial and (trial[0] != context or not 0 <= now - trial[1] < 12.0):
+            self._raise_trial = None
+            self._raise_reported = False
+        if q and not .5 <= now - q[-1][0] <= 2.5:
+            q.clear()
+            self._raise_trial = None
+            self._raise_reported = False
+        real, pace, draw = sample.get("real"), sample.get("pace"), sample.get("draw_w")
+        def finite(v):
+            return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+        if (not sample.get("response_fresh", True) or not finite(real) or real < 0
+                or not finite(draw) or draw <= 0 or self.tdp is None
+                or (sample.get("pace_required") and not finite(pace))):
+            q.clear()
+            return
+        q.append((now, real, pace if finite(pace) else None, draw))
+
+    def _probe_nonbinding(self) -> bool:
+        # A rollback stays mandatory. Only two independently timed, clearly
+        # nonbinding, post-step samples may replace a learned floor with a
+        # short session-local retry delay. Unknown draw keeps legacy policy.
+        q = list(self._response_samples)[-2:]
+        return (self.tdp is not None and len(q) == 2 and q[-1][0] - q[0][0] >= .8
+                and all(t > self.changed_at and draw <= self.tdp - 1.8
+                        for t, _, _, draw in q))
+
+    def _response_allow_raise(self, now: float) -> bool:
+        """A bounded hold of a SECOND unsolicited increase, never a rollback."""
+        trial = self._raise_trial
+        if not self.response_guard or self.objective == "quality" or not trial:
+            return True
+        ctx, started, old_real, old_pace = trial
+        if ctx != self._response_context or not 0 <= now - started < 12.0:
+            return True
+        q = list(self._response_samples)[-3:]
+        if (len(q) < 3 or q[-1][0] - q[0][0] < 1.6
+                or self.tdp is None or any(t < started + 2.0 or draw > self.tdp - 1.8
+                                            for t, _, _, draw in q)):
+            return True
+        current_real = statistics.median(row[1] for row in q)
+        paces = [row[2] for row in q if row[2] is not None]
+        current_pace = statistics.median(paces) if len(paces) == len(q) else None
+        fps_gain = current_real - old_real >= max(.75, .03 * self.cap)
+        pace_gain = old_pace is not None and current_pace is not None and current_pace - old_pace >= .025
+        if fps_gain or pace_gain:
+            return True
+        if not self._raise_reported:
+            self._note("governor-raise-no-response", cap=self.cap, tdp_w=self.tdp,
+                       before_fps=old_real, after_fps=current_real,
+                       retry_s=round(12.0 - (now-started), 1))
+            self._raise_reported = True
+        return False
+
+    def _response_write_raise(self, now: float, target: float, reason: str) -> bool:
+        old = self.tdp
+        rows = list(self._response_samples)[-3:] if self.response_guard else []
+        if not self._write(target, reason):
+            return False
+        self._raise_trial = None
+        self._raise_reported = False
+        if (self.response_guard and old is not None and self.tdp is not None
+                and self.tdp > old + .45 and self.objective != "quality"
+                and len(rows) >= 2 and rows[-1][0] - rows[0][0] >= .8):
+            pace = [row[2] for row in rows if row[2] is not None]
+            ctx = (self.key, self.epoch, self.cap, self.objective, self.ac, self.dock,
+                   self.tdp, self.changed_at)
+            self._raise_trial = (ctx, now, statistics.median(row[1] for row in rows),
+                                 statistics.median(pace) if len(pace) == len(rows) else None)
         return True
 
     def _startup_clear(self) -> None:
@@ -999,6 +1108,8 @@ class PowerGovernor:
             target, why = ceiling, "fast-severe"   # a collapse, not a shortfall: full power now
         else:
             target, why = self.tdp + STEP_UP_W, "fast-raise"
+        if self.probe_from is None and not self._response_allow_raise(now):
+            return False
         self.fast = False
         self.fast_at = now
         self.healthy_since = None
@@ -1007,7 +1118,7 @@ class PowerGovernor:
             self._restore_acquisition(target, f"{why}:{med:.0f}/{self.cap}")
         else:
             self.probe_from = None
-            self._write(target, f"{why}:{med:.0f}/{self.cap}")
+            self._response_write_raise(now, target, f"{why}:{med:.0f}/{self.cap}")
         return True
 
     def _decide(self, now: float, verdict: Dict[str, Any], temp: Optional[float]) -> None:
@@ -1048,9 +1159,12 @@ class PowerGovernor:
                     target = self.tdp + (STEP_UP_W if severe else BOLD_UP_W)
                 else:
                     target = self.tdp + (SEVERE_STEP_W if severe else STEP_UP_W)
+                if not self._response_allow_raise(now):
+                    self.fail_streak = min(self.fail_streak, CONFIRM_WINDOWS)
+                    return
                 self.probe_from = None
                 self.fail_streak = 0
-                self._write(target, f"window-failed:{verdict['reason']}" + (":severe" if severe else ""))
+                self._response_write_raise(now, target, f"window-failed:{verdict['reason']}" + (":severe" if severe else ""))
             return
         if verdict["ok"] is not True:
             self.healthy_since = None
