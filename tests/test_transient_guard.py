@@ -31,29 +31,30 @@ class TransientGuardTest(unittest.TestCase):
                              real=real,pace=pace,pace_required=True,temp_c=65,
                              draw_w=draw,over_budget=0.,ring_miss=0.) | kw)
 
-    def test_three_second_streaming_dip_does_not_raise(self):
+    def test_three_second_nonbinding_streaming_dip_does_not_raise(self):
         for objective in ("battery", "balanced", "autopilot"):
             with self.subTest(objective=objective):
                 self.make(objective)
                 self.feed(2)
-                self.feed(3, real=20, pace=.8)
+                self.feed(3, real=20, pace=.8, draw=5.)
                 self.assertEqual(self.power.tdp,9)
                 self.feed(1)
                 self.assertEqual(self.power.tdp,9)
 
-    def test_four_binding_severe_samples_raise_battery_and_balance(self):
+    def test_binding_severe_deficit_keeps_fast_response(self):
         for objective in ("battery", "balanced"):
             with self.subTest(objective=objective):
                 self.make(objective)
                 self.feed(2)
-                self.feed(3, real=20, pace=.8)
+                self.feed(1, real=20, pace=.8)
                 self.assertEqual(self.power.tdp,9)
                 self.feed(1, real=20, pace=.8)
                 self.assertEqual(self.power.tdp,11)
 
     def test_autopilot_waits_six_severe_samples(self):
         self.make("autopilot")
-        self.feed(5, real=20, pace=.8)
+        self.feed(1)
+        self.feed(4, real=20, pace=.8)
         self.assertEqual(self.power.tdp,9)
         self.feed(1, real=20, pace=.8)
         self.assertEqual(self.power.tdp,11)
@@ -72,14 +73,14 @@ class TransientGuardTest(unittest.TestCase):
 
     def test_telemetry_gap_breaks_confirmation(self):
         self.make()
-        self.feed(3, real=20, pace=.8)
+        self.feed(1, real=20, pace=.8)
         self.clock.t += 5
         self.feed(1, real=20, pace=.8)
         self.assertEqual(self.power.tdp,9)
 
     def test_recovered_window_does_not_spend_watts(self):
         self.make()
-        self.feed(3, real=20, pace=.8)
+        self.feed(3, real=20, pace=.8, draw=5.)
         self.feed(1)
         self.g.fail_streak = 1
         self.g._decide(self.clock(), dict(ok=False, reason="below-cap",real=20),65)
@@ -112,3 +113,19 @@ class TransientGuardTest(unittest.TestCase):
         self.make()
         self.feed(1,temp_c=98)
         self.assertEqual(self.power.tdp,4)
+
+    def test_recovery_on_last_sample_prevents_stale_median_raise(self):
+        self.make()
+        self.feed(1)
+        self.feed(1, real=20, pace=.8, draw=5.)
+        self.feed(1, real=20, pace=.8, draw=5.)
+        self.feed(1, real=30, pace=1., draw=8.9)
+        self.assertEqual(self.power.tdp,9)
+
+    def test_two_real_binding_samples_after_nonbinding_drop_are_required(self):
+        self.make()
+        self.feed(2, real=20, pace=.8, draw=5.)
+        self.feed(1, real=20, pace=.8, draw=8.9)
+        self.assertEqual(self.power.tdp,9)
+        self.feed(1, real=20, pace=.8, draw=8.9)
+        self.assertEqual(self.power.tdp,11)

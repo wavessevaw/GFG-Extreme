@@ -917,7 +917,9 @@ class PowerGovernor:
         mask = 0
         if real < SHORT_RATIO.get(self.objective, FAST_SHORT_RATIO) * self.cap:
             mask |= 1
-        if finite(pace) and pace < PACE_RATIO.get(self.objective, PACE_MIN):
+        if not finite(pace):
+            mask |= 32
+        elif pace < PACE_RATIO.get(self.objective, PACE_MIN):
             mask |= 2
         if (sample.get("over_budget") or 0) >= 1:
             mask |= 4
@@ -929,25 +931,36 @@ class PowerGovernor:
         q.append((now, mask, binding))
 
     def _raise_fast_ready(self) -> bool:
-        # A momentary loading/streaming spike is not proof of insufficient watts.
-        # At 1 Hz this is four samples (~3 s from first to last) in Battery/Balance,
-        # six (~5 s) in Autopilot. Unknown power readings get the longer fallback.
+        # Keep the original severe-deficit response for demonstrably binding
+        # power. Only insist the deficit is still present now; old bad samples
+        # followed by a recovery must never initiate an unsolicited raise.
         q = list(self._raise_evidence)
-        n = 6 if self.objective == "autopilot" else 4
-        def ready(k, measured):
-            rows = q[-k:]
-            return (len(rows) == k and rows[-1][0] - rows[0][0] >= .8 * (k - 1)
-                    and all(mask & 16 and bound >= 0 for _, mask, bound in rows)
-                    and (not measured or sum(bound == 1 for _, _, bound in rows) >= k - 1))
-        return ready(n, True) or ready(6, False)
+        if not q or not (q[-1][1] & 16) or q[-1][2] < 0:
+            return False
+        n = SUSTAIN_S if self.objective == "autopilot" else 3
+        rows = q[-n:]
+        if len(rows) < n or rows[-1][0] - rows[0][0] < .8 * (n - 1):
+            return False
+        severe = [row for row in rows if row[1] & 16]
+        if len(severe) < (n - 1 if n == SUSTAIN_S else 2):
+            return False
+        # A saturated measured APU and ongoing native deficit are a stronger
+        # signal than the same deficit while the power reading is unavailable.
+        if q[-1][2] == 1 and sum(row[2] == 1 for row in severe) >= 2:
+            return True
+        # Unknown draw: bounded fallback rather than permanent suppression.
+        return (len(q) == 6 and q[-1][0] - q[0][0] >= 4
+                and all(mask & 16 and bound >= 0 for _, mask, bound in q))
 
     def _raise_window_ready(self, reason: str) -> bool:
-        # The existing two-window confirmation stays in place. Do not spend
-        # power on an old failure when the current FPS/pace has already recovered.
+        # Existing two-window confirmation already provides temporal filtering.
+        # Do not impose another full waiting period. Only veto stale failures
+        # when current telemetry explicitly shows the same fault has recovered.
+        if not self._raise_evidence:
+            return True
         bit = {"below-cap": 1, "pace": 2, "gpu-budget": 4, "ring-miss": 8}.get(reason, 0)
-        rows = list(self._raise_evidence)[-4:]
-        return bool(bit and len(rows) == 4 and rows[-1][0] - rows[0][0] >= 2.4
-                    and rows[-1][1] & bit and sum(bool(mask & bit) for _, mask, _ in rows) >= 3)
+        mask = self._raise_evidence[-1][1]
+        return bool(not bit or mask & bit or (bit == 2 and mask & 32))
 
     def _fast_guard(self, now: float, sample: Dict[str, Any]) -> bool:
         """Up fast: the last 3 s short of the cap at a binding limit get watts back at once."""
