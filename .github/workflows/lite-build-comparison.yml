@@ -1,0 +1,44 @@
+name: Lite RC1 exact build comparison
+on:
+  push:
+    branches: [research/lite-4.1.1-build-comparison]
+    paths: ['.github/workflows/lite-build-comparison.yml', 'sandbox/build_comparison.py', 'sandbox/build_comparison_report.py']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/checkout@v4
+        with:
+          ref: 565318a761128d5bff641293e960e83a8a2f21dd
+          path: builds/7
+      - uses: actions/checkout@v4
+        with:
+          ref: 4419cda2f33de344babfdf3811e11379ec8b672a
+          path: builds/11
+      - uses: actions/checkout@v4
+        with:
+          ref: 02c50eed6f3c396799bddac5130bfa42acfd4ee4
+          path: builds/13
+      - uses: actions/checkout@v4
+        with:
+          ref: c98780b78930702318be706f946e5854077bee1a
+          path: builds/18
+      - name: Run exact sources on paired virtual cases
+        run: |
+          for b in 7 11 13 18; do
+            python sandbox/build_comparison.py --repo builds/$b --build $b --out evidence/build$b.json
+          done
+          python sandbox/build_comparison_report.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: lite-build-comparison
+          path: evidence/
