@@ -45,3 +45,28 @@ class PredictiveGovernorTest(unittest.TestCase):
                 self.assertIsNone(g.probe_from)
                 g.stop()
                 self.assertEqual(p.tdp,15)
+
+    def test_incomplete_window_cannot_commit_active_probe(self):
+        from unittest.mock import Mock
+        g=PowerGovernor(None,None,experimental_hpcg=True)
+        g.cap=30; g.tdp=9; g.ceiling=15; g.probe_from=10
+        g._restore_acquisition=Mock()
+        g._decide(20,{"ok":True,"real":30,"p5":30,"pace":1,"predictive_evidence":False},65)
+        g._restore_acquisition.assert_called_once_with(10,"predictive-insufficient-evidence")
+
+    def test_failed_rollback_retains_original_acquisition_journal(self):
+        from unittest.mock import Mock
+        clock=Clock(); p=VPower(user_tdp=15.0)
+        g=PowerGovernor(p,None,clock=clock,experimental_hpcg=True)
+        g._start("game","autopilot"); g.cap=30; g.epoch=1
+        self.assertTrue(g._write(12,"test"))
+        g.probe_from=15
+        original=p.set_tdp_w
+        p.set_tdp_w=Mock(return_value={"success":False,"state":p.status()})
+        g._restore_acquisition(15,"predictive-fault")
+        self.assertIsNotNone(g.acquisition_restore)
+        self.assertEqual(p.tdp,12)
+        p.set_tdp_w=original
+        g._retry_acquisition_restore()
+        self.assertIsNone(g.acquisition_restore)
+        self.assertEqual(p.tdp,15)

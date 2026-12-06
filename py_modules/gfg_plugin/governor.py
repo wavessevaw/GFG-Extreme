@@ -566,7 +566,7 @@ class PowerGovernor:
         if self.search_probe:
             if self._search_guard(now, sample):
                 return self.status()
-            if now - self.changed_at >= 2 * WINDOW_S:
+            if now - self.changed_at >= (14 if self.experimental_hpcg else 2 * WINDOW_S):
                 self._finish_search(now, False)
                 return self.status()
         elif self._fast_guard(now, sample):
@@ -596,10 +596,13 @@ class PowerGovernor:
                                           and valid_real >= SEARCH_COVERAGE * count
                                           and valid_pace >= SEARCH_COVERAGE * len(required))
         if self.experimental_hpcg:
-            from .governor_predictive import choose_descent
+            from .governor_predictive import choose_descent, verified_draws
+            duration = now-self.window_start
+            evidence = verified_draws(self.window, cap=self.cap, current=self.tdp, duration=duration) if self.tdp is not None else None
+            verdict["predictive_evidence"] = evidence is not None
             verdict["predictive_target"] = choose_descent(self.window, cap=self.cap, objective=self.objective,
                 current=self.tdp, floor=self._floor(self.cap) or self._limits()["low"] or MIN_TDP_W,
-                duration=now-self.window_start) if self.tdp is not None else None
+                duration=duration) if evidence is not None else None
         self.window = []
         self.window_start = now
         self.last = verdict
@@ -774,6 +777,11 @@ class PowerGovernor:
             return
         if verdict is None or not self._search_healthy(verdict):
             return
+        if self.experimental_hpcg:
+            if verdict.get("predictive_evidence") is not True:
+                return
+            if self._floor(self.cap) >= self.tdp - .95 and (not isinstance(draw, (int, float)) or self.tdp - draw < 1.8):
+                return
         low = self._limits()["low"] or MIN_TDP_W
         if self.tdp - STEP_DOWN_W < low - .05:
             return
@@ -893,6 +901,8 @@ class PowerGovernor:
             if verdict["ok"] is None:
                 return
             accepted = self._search_healthy(verdict) and (temp is None or temp < HOT_C)
+            if self.experimental_hpcg:
+                accepted = accepted and verdict.get("predictive_evidence") is True
             self._finish_search(now, accepted)
             return
         if temp is not None and temp >= HOT_C:
@@ -927,6 +937,9 @@ class PowerGovernor:
             self.healthy_since = None
             self.same_windows = 0
             self.fail_streak = 0
+            return
+        if self.experimental_hpcg and self.probe_from is not None and verdict.get("predictive_evidence") is not True:
+            self._restore_acquisition(self.probe_from, "predictive-insufficient-evidence")
             return
         if self.probe_from is not None and verdict.get("real", self.cap) < DOWN_RATIO * self.cap:
             # Our own step down made the dip: a dip is tolerated, not bought with a step. Back

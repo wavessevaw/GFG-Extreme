@@ -1,0 +1,152 @@
+name: Lite 4.1.1 RC1 verified package
+on:
+  push:
+    branches: [research/lite-4.1.1]
+    paths: ['.github/workflows/lite-411-package.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  backend:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          ref: 28a69d3d1218ad2aaba7d5fe866a22bb2bdb4210
+          path: stable-source
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Complete backend regression and real paired sandbox
+        run: |
+          python -m compileall -q py_modules
+          python -m unittest discover -s tests -p 'test_*.py' -v
+          python sandbox/compare_lite.py --repo stable-source --experimental 0 --out evidence/stable.json
+          python sandbox/compare_lite.py --experimental 0 --out evidence/default.json
+          python sandbox/compare_lite.py --experimental 1 --out evidence/predictive.json
+          python - <<'PY'
+          import json,statistics
+          from pathlib import Path
+          stable,default,predictive=[json.loads(Path("evidence/"+n+".json").read_text()) for n in ("stable","default","predictive")]
+          assert len(stable)==len(default)==len(predictive)==240
+          for a,b in zip(stable,default):
+              assert a==b,(a,b)
+          print("PASS: 240 exact default-off trajectories against released Lite source")
+          for key in ("model_device_wh","base_fps","pace_or_fps_bad_s","writes"):
+              print(key,statistics.fmean(x[key] for x in stable),statistics.fmean(x[key] for x in predictive))
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: lite-411-governor-paired-evidence
+          path: evidence/
+  native-gate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Require independent combined shader and runtime jobs
+        run: |
+          for i in $(seq 1 540); do
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/47608090264/jobs" > /tmp/jobs.json
+            cat /tmp/jobs.json | jq -r '.jobs[] | [.name,.status,.conclusion] | @tsv'
+            if jq -e '[.jobs[] | select(.name=="runtime" or .name=="compare")] | length==2 and all(.conclusion=="success")' /tmp/jobs.json >/dev/null; then exit 0; fi
+            if jq -e '[.jobs[] | select(.name=="runtime" or .name=="compare")] | any(.status=="completed" and .conclusion!="success")' /tmp/jobs.json >/dev/null; then exit 1; fi
+            sleep 10
+          done
+          exit 1
+  package:
+    needs: [backend, native-gate]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/download-artifact@v4
+        with:
+          name: lite-runtime
+          run-id: 47608090264
+          github-token: ${{ github.token }}
+      - uses: actions/checkout@v4
+        with:
+          repository: wavessevaw/GSF_Kedavra
+          ref: c15a15e422a6738f43a36275c7e5952e71fb0120
+          path: engine-src
+      - name: Backend and real Decky entry-point regression tests (Lite)
+        run: |
+          python -m compileall -q py_modules
+          python -m unittest discover -s tests -p 'test_*.py' -v
+          mkdir -p evidence
+      - name: Build and verify original green Dash
+        run: |
+          npm ci
+          npm run build
+          npx playwright-core install --with-deps chromium
+          mkdir -p evidence
+          node frontend/harness/smoke.mjs evidence
+      - name: Verify native generation and build Lite package
+        run: |
+          tar xzf engine-input.tar.gz
+          c++ -std=c++17 -O2 -Iengine-src/kedavra/gamescope/src/kfg engine-src/kedavra/sched/test_native_cadence.cpp -o /tmp/lite-native-cadence
+          /tmp/lite-native-cadence
+          c++ -std=c++17 -O2 -Iengine-src/kedavra/gamescope/src/kfg engine-src/kedavra/sched/test_lite_hud_file.cpp -o /tmp/lite-hud-file
+          /tmp/lite-hud-file
+          c++ -std=c++17 -O2 -Iengine-src/kedavra/gamescope/src/kfg engine-src/kedavra/sched/test_lite_plan_bindings.cpp -o /tmp/lite-plan-bindings
+          /tmp/lite-plan-bindings
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq mesa-vulkan-drivers libvulkan-dev spirv-tools
+          cc -O2 -std=c11 -Iengine-src/kedavra/engine engine-src/kedavra/engine/kfg_vktest.c engine-src/kedavra/engine/kfg_vk.c -lvulkan -lm -o bench/kfg_vktest
+          for p in bench/*.spv; do spirv-val --target-env vulkan1.2 "$p"; done
+          bench/kfg_vktest --spv bench
+          python - <<'PY'
+          import zipfile,pathlib
+          import subprocess
+          expected={"autopilot.py":"c3b5472ba943a41889f803c62f87a9461c85bcdc","governor_power.py":"b9408708a76000ffda6f1b75834a9487d40944c7","pilot.py":"bc162f006a47ade6dfe49ec57ee9d4a26996440a"}
+          for f, sha in expected.items():
+              assert subprocess.check_output(["git","hash-object",str(pathlib.Path("py_modules/gfg_plugin",f))],text=True).strip()==sha,f
+          mods=list(pathlib.Path("bench").glob("*.spv"))
+          assert len(mods)==6,mods
+          b=pathlib.Path("runtime/bin/gamescope").read_bytes()
+          for f in mods: assert f.read_bytes() in b
+          assert b"gfg-lite-hud.raw" in b
+          assert b"kfg_hud" not in b
+          assert b"native_frame_ms" not in b
+          for name in (b"kfg_post",b"kfg_blade",b"kfg_sr",b"kfg_smaa",b"kfg_trace",b"kfg_debug_marker"):
+              assert name not in b,name
+          PY
+          bash scripts/build_lite.sh runtime out
+          bash scripts/build_lite.sh runtime out2
+          cmp out/*.zip out2/*.zip
+          python - <<'PY'
+          import zipfile,pathlib,json
+          with zipfile.ZipFile(next(pathlib.Path("out").glob("*.zip"))) as z:
+              assert z.testzip() is None
+              assert "GFG-Extreme/py_modules/gfg_plugin/lite_hud.py" in z.namelist()
+              for name in ("hud_render.py","hud_font.py","hud_logo.py"):
+                  assert "GFG-Extreme/py_modules/gfg_plugin/kedavra/"+name in z.namelist()
+              for p in [pathlib.Path("dist/index.js"), *pathlib.Path("py_modules/gfg_plugin").rglob("*.py")]:
+                  assert z.read("GFG-Extreme/"+p.as_posix())==p.read_bytes(),p
+              manifest=json.loads(z.read("GFG-Extreme/plugin.json"))
+              assert manifest["name"]=="GFG Extreme Lite"
+              assert json.loads(z.read("GFG-Extreme/package.json"))["version"]=="4.1.1-Lite.RC1"
+              assert ("const manifest = "+json.dumps(manifest,separators=(",",":"))+";").encode() in z.read("GFG-Extreme/dist/index.js")
+              assert z.read("GFG-Extreme/runtime/VERSION").strip()==b"kedavra-4.1.1-Lite.RC1"
+              for n in z.namelist():
+                  assert not n.startswith(("GFG-Extreme/bench/","GFG-Extreme/bin/")),n
+                  assert not any(n.endswith("/"+x+".py") for x in ("boost","filters","resolution","benchmark","benchmark_session","gpu_clock","split_control","resource_optimizer","system_profile")),n
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: GFG-Extreme-4.1.1-Lite.RC1
+          path: out/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Lite-UI-evidence
+          path: evidence/

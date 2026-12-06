@@ -22,7 +22,28 @@ def number(value: Any) -> Optional[float]:
 def choose_descent(window: List[Dict[str, Any]], *, cap: int, objective: str,
                    current: float, floor: float, duration: float) -> Optional[float]:
     """Conservative one-step boundary search, faster only with measured headroom."""
-    if objective == "quality" or cap <= 0 or duration < 4 or len(window) < max(4, .8 * duration):
+    if objective == "quality":
+        return None
+    draws = verified_draws(window, cap=cap, current=current, duration=duration)
+    if draws is None:
+        return None
+    peak = max(draws)
+    spread = peak - min(draws)
+    if spread > 1.5:
+        return None
+    # Guard the entire observed window, not a smoothed value from another TDP.
+    # Near the boundary use a single watt and retain the existing failure floor.
+    margin = (0.8 if objective == "balanced" else 0.45) + .5 * spread
+    headroom = current - peak - margin
+    step = min(3, max(1, math.floor(headroom))) if headroom >= 2 else 1
+    target = max(floor, current - step)
+    return round(target, 1) if target <= current - .95 else None
+
+
+def verified_draws(window: List[Dict[str, Any]], *, cap: int, current: float,
+                   duration: float) -> Optional[List[float]]:
+    """Only complete, fresh, post-settle and quality-preserving evidence may commit."""
+    if cap <= 0 or duration < 4 or len(window) < max(4, .8 * duration):
         return None
     draws = []
     for sample in window:
@@ -39,14 +60,4 @@ def choose_descent(window: List[Dict[str, Any]], *, cap: int, objective: str,
             if value is None or value != 0:
                 return None
         draws.append(draw)
-    peak = max(draws)
-    spread = peak - min(draws)
-    if spread > 1.5:
-        return None
-    # Guard the entire observed window, not a smoothed value from another TDP.
-    # Near the boundary use a single watt and retain the existing failure floor.
-    margin = (0.8 if objective == "balanced" else 0.45) + .5 * spread
-    headroom = current - peak - margin
-    step = min(3, max(1, math.floor(headroom))) if headroom >= 2 else 1
-    target = max(floor, current - step)
-    return round(target, 1) if target <= current - .95 else None
+    return draws
