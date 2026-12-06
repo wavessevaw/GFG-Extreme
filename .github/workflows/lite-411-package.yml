@@ -1,8 +1,8 @@
-name: Lite 4.1.1 RC1 response guard candidate
+name: Lite 4.1.1 RC1 recovery final candidate
 on:
   push:
-    branches: [research/lite-4.1.1-response-guard]
-    paths: ['.github/workflows/lite-411-package.yml', 'sandbox/compare_lite.py', 'py_modules/gfg_plugin/governor*.py', 'py_modules/gfg_plugin/service.py', 'tests/test_predictive_governor.py', 'tests/test_startup_guard.py', 'tests/test_response_guard.py']
+    branches: [research/lite-4.1.1-recovery-final]
+    paths: ['.github/workflows/lite-411-package.yml', 'sandbox/compare_lite.py', 'py_modules/gfg_plugin/governor*.py', 'py_modules/gfg_plugin/service.py', 'tests/test_predictive_governor.py', 'tests/test_startup_guard.py', 'tests/test_response_guard.py', 'tests/test_recovery_guard.py']
   workflow_dispatch:
 permissions:
   contents: read
@@ -24,29 +24,30 @@ jobs:
           python -m compileall -q py_modules
           env -u GFG_EXPERIMENTAL_HPCG python -m unittest discover -s tests -p 'test_*.py' -v
           python sandbox/compare_lite.py --repo stable-source --experimental 0 --out evidence/stable.json
-          GFG_RESPONSE_GUARD=0 GFG_STARTUP_GUARD=0 python sandbox/compare_lite.py --experimental 0 --out evidence/legacy.json
-          GFG_RESPONSE_GUARD=0 GFG_STARTUP_GUARD=0 python sandbox/compare_lite.py --experimental 1 --out evidence/predictive.json
-          GFG_RESPONSE_GUARD=0 GFG_STARTUP_GUARD=1 python sandbox/compare_lite.py --experimental 0 --out evidence/startup.json
-          GFG_RESPONSE_GUARD=1 GFG_STARTUP_GUARD=1 python sandbox/compare_lite.py --experimental 0 --out evidence/response.json
-          env -u GFG_STARTUP_GUARD -u GFG_RESPONSE_GUARD python sandbox/compare_lite.py --experimental default --out evidence/default.json
+          GFG_RECOVERY_GUARD=0 GFG_RESPONSE_GUARD=0 GFG_STARTUP_GUARD=0 python sandbox/compare_lite.py --experimental 0 --out evidence/legacy.json
+          GFG_RECOVERY_GUARD=0 GFG_RESPONSE_GUARD=0 GFG_STARTUP_GUARD=0 python sandbox/compare_lite.py --experimental 1 --out evidence/predictive.json
+          GFG_RECOVERY_GUARD=0 GFG_RESPONSE_GUARD=0 GFG_STARTUP_GUARD=1 python sandbox/compare_lite.py --experimental 0 --out evidence/startup.json
+          GFG_RECOVERY_GUARD=0 GFG_RESPONSE_GUARD=1 GFG_STARTUP_GUARD=1 python sandbox/compare_lite.py --experimental 0 --out evidence/response.json
+          GFG_RECOVERY_GUARD=1 GFG_RESPONSE_GUARD=1 GFG_STARTUP_GUARD=1 python sandbox/compare_lite.py --experimental 0 --out evidence/recovery.json
+          env -u GFG_STARTUP_GUARD -u GFG_RESPONSE_GUARD -u GFG_RECOVERY_GUARD python sandbox/compare_lite.py --experimental default --out evidence/default.json
           python - <<'PY'
           import json,statistics
           from pathlib import Path
-          stable,legacy,predictive,startup,response,default=[json.loads(Path("evidence/"+n+".json").read_text()) for n in ("stable","legacy","predictive","startup","response","default")]
-          assert len(stable)==len(legacy)==len(predictive)==len(startup)==len(response)==len(default)==240
+          stable,legacy,predictive,startup,response,recovery,default=[json.loads(Path("evidence/"+n+".json").read_text()) for n in ("stable","legacy","predictive","startup","response","recovery","default")]
+          assert len(stable)==len(legacy)==len(predictive)==len(startup)==len(response)==len(recovery)==len(default)==240
           assert stable==legacy, "Explicit legacy override differs from released Lite"
-          assert default==response, "Default governor differs from explicit response mode"
-          print("PASS: 240 exact legacy trajectories and 240 exact default-response trajectories")
+          assert default==recovery, "Default governor differs from explicit recovery mode"
+          print("PASS: 240 exact legacy trajectories and 240 exact default-recovery trajectories")
           for case in sorted({x["case"] for x in stable}):
               a=[x for x in stable if x["case"]==case]
-              b=[x for x in response if x["case"]==case]
+              b=[x for x in recovery if x["case"]==case]
               print("CASE",case,{k:(round(statistics.fmean(x[k] for x in a),5),round(statistics.fmean(x[k] for x in b),5)) for k in ("model_device_wh","base_fps","pace_or_fps_bad_s","max_bad_s","writes")})
               # Research acceptance bound, not a hardware performance claim.
               assert statistics.fmean(x["pace_or_fps_bad_s"] for x in b) <= statistics.fmean(x["pace_or_fps_bad_s"] for x in a)+2.0, ("case cadence regression",case)
               assert statistics.fmean(x["max_bad_s"] for x in b) <= statistics.fmean(x["max_bad_s"] for x in a)+2.0, ("case prolonged deficit",case)
               assert statistics.fmean(x["base_fps"] for x in b) >= statistics.fmean(x["base_fps"] for x in a)-.2, ("case base FPS regression",case)
           for key in ("model_device_wh","base_fps","pace_or_fps_bad_s","writes"):
-              print(key,statistics.fmean(x[key] for x in stable),statistics.fmean(x[key] for x in predictive),statistics.fmean(x[key] for x in startup),statistics.fmean(x[key] for x in response))
+              print(key,statistics.fmean(x[key] for x in stable),statistics.fmean(x[key] for x in predictive),statistics.fmean(x[key] for x in startup),statistics.fmean(x[key] for x in response),statistics.fmean(x[key] for x in recovery))
           PY
       - uses: actions/upload-artifact@v4
         if: always()
@@ -155,7 +156,7 @@ jobs:
           PY
       - uses: actions/upload-artifact@v4
         with:
-          name: GFG-Extreme-4.1.1-Lite.RC1-ResponseGuard
+          name: GFG-Extreme-4.1.1-Lite.RC1-Recovery
           path: out/
       - uses: actions/upload-artifact@v4
         with:

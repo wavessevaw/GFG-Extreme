@@ -156,10 +156,11 @@ def healthy(window: List[Dict[str, Any]], cap: int, temp_ok: bool, hold: float =
 
 class PowerGovernor:
     def __init__(self, actuator: Any, model: Any, clock: Callable[[], float] = time.monotonic,
-                 journal: Optional[Callable[..., None]] = None, experimental_hpcg: bool = False, startup_guard: bool = False, response_guard: bool = False) -> None:
+                 journal: Optional[Callable[..., None]] = None, experimental_hpcg: bool = False, startup_guard: bool = False, response_guard: bool = False, recovery_guard: bool = False) -> None:
         self.experimental_hpcg = bool(experimental_hpcg)
         self.startup_guard = bool(startup_guard and not self.experimental_hpcg)
         self.response_guard = bool(response_guard and not self.experimental_hpcg)
+        self.recovery_guard = bool(recovery_guard and not self.experimental_hpcg)
         self._launch_id = None
         self._launch_ready = False
         self.actuator = actuator
@@ -1094,6 +1095,22 @@ class PowerGovernor:
         if med >= SHORT_RATIO.get(self.objective, FAST_SHORT_RATIO) * self.cap or not self._binding(sample.get("draw_w")):
             return False
         severe = med < SEVERE_RATIO * self.cap
+        # For a new unsolicited raise, a stale median must not spend watts
+        # after recovery. Battery/Balance require one extra severe reading,
+        # not a new long timer or a new estimate of available APU power.
+        # Probe rollbacks, Quality and the legacy opt-out remain identical.
+        if self.recovery_guard and self.probe_from is None and self.objective != "quality":
+            current = last[-1]
+            if not isinstance(current, (int, float)) or not math.isfinite(current):
+                return False
+            if current >= SHORT_RATIO.get(self.objective, FAST_SHORT_RATIO) * self.cap:
+                return False
+            if severe and self.objective in ("battery", "balanced"):
+                recent = list(self.recent)[-4:]
+                if (current >= SEVERE_RATIO * self.cap or
+                        sum(isinstance(v, (int, float)) and math.isfinite(v)
+                            and v < SEVERE_RATIO * self.cap for v in recent) < 3):
+                    return False
         bold = self.objective in BOLD
         if self.probe_from is not None and now - self.changed_at < 30.0:
             # The step down did not hold: back to where it came from, and a floor at this level.

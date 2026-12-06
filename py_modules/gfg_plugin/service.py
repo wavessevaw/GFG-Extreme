@@ -56,7 +56,8 @@ class Service:
         self.governor = PowerGovernor(actuator, model, clock=clock, journal=self._j("governor"),
             experimental_hpcg=os.environ.get("GFG_EXPERIMENTAL_HPCG", "0").strip() == "1",
             startup_guard=os.environ.get("GFG_STARTUP_GUARD", "1").strip() == "1",
-            response_guard=os.environ.get("GFG_RESPONSE_GUARD", "1").strip() == "1")
+            response_guard=os.environ.get("GFG_RESPONSE_GUARD", "1").strip() == "1",
+            recovery_guard=os.environ.get("GFG_RECOVERY_GUARD", "1").strip() == "1")
         self.rates = cadence.Rates()
         self.stats = SessionStats()
         self.last_game_at = -1e9
