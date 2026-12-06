@@ -1,0 +1,3799 @@
+GFG Extreme 4.1.1 Lite RC1 Build 6 | 5705640c08cffe5a5eae1b16bc0eefaf15979d50
+
+==== FILE: plugin.json | BLOB: dbcd3d716d35366c3d13490b8850569fab564a1e ====
+{
+  "name": "GFG Extreme Lite",
+  "author": "Eugenio Segala",
+  "flags": [
+    "root"
+  ],
+  "api_version": 1,
+  "publish": {
+    "tags": [
+      "frame-generation",
+      "framegen",
+      "gamescope",
+      "kedavra",
+      "tdp",
+      "steam-deck",
+      "gfg-extreme"
+    ],
+    "description": "GFG Extreme Lite 4.1.0: compositor-native frame generation and TDP Governor."
+  }
+}
+
+
+==== FILE: py_modules/gfg_plugin/__init__.py | BLOB: f0b00f55ebb3d4d9f26a2c8b0c9a25748b7cbbfd ====
+"""GFG Extreme 3.0 backend package. ``Plugin`` is imported lazily: it needs Decky's runtime."""
+
+
+def __getattr__(name):
+    if name == "Plugin":
+        from .plugin import Plugin
+        return Plugin
+    raise AttributeError(name)
+
+
+==== FILE: py_modules/gfg_plugin/activity_log.py | BLOB: bd384f303ef0b04ba0394b62f40715e9c78a776f ====
+"""User-action journal: what was clicked, launched and changed, in order.
+
+One JSON object per line in ``runtime-state/activity.jsonl``.  Writers are the
+plugin (every UI call that changes something, with its result), the Governor
+(state changes, TDP writes, game exit) and the launch wrapper (one line per
+game launch, written by bash).  The log recorder exports it with every bundle,
+so a field log shows the user's own sequence of actions next to the Governor's
+decisions.
+"""
+from __future__ import annotations
+
+import functools
+import inspect
+import json
+import threading
+import time
+from pathlib import Path
+from typing import Any, Callable, Dict, Optional
+
+MAX_BYTES = 2 * 1024 * 1024
+KEEP_LINES = 4000
+_VALUE_LIMIT = 200
+
+# Read-only calls the UI polls; logging them would bury the real actions.
+_QUIET_PREFIXES = ("get_", "check_")
+
+
+def _compact(value: Any) -> Any:
+    if isinstance(value, dict):
+        return {str(k): _compact(v) for k, v in list(value.items())[:40]}
+    if isinstance(value, (list, tuple)):
+        return [_compact(v) for v in list(value)[:40]]
+    if isinstance(value, str) and len(value) > _VALUE_LIMIT:
+        return value[:_VALUE_LIMIT] + "…"
+    if isinstance(value, (int, float, bool)) or value is None or isinstance(value, str):
+        return value
+    return str(value)[:_VALUE_LIMIT]
+
+
+class ActivityLog:
+    def __init__(self, path: Path, clock: Callable[[], float] = time.time, owner=None) -> None:
+        self.path = Path(path)
+        self.owner = owner
+        self.clock = clock
+        self._lock = threading.Lock()
+
+    def record(self, source: str, kind: str, **fields: Any) -> None:
+        payload: Dict[str, Any] = {"ts": round(self.clock(), 3), "source": source, "kind": kind}
+        payload.update({k: _compact(v) for k, v in fields.items()})
+        line = json.dumps(payload, ensure_ascii=False, sort_keys=True, default=str) + "\n"
+        with self._lock:
+            try:
+                self.path.parent.mkdir(parents=True, exist_ok=True)
+                new = not self.path.exists()
+                with self.path.open("a", encoding="utf-8") as handle:
+                    handle.write(line)
+                if new and self.owner is not None:
+                    from .user_files import own
+                    own(self.path, self.owner)
+                if self.path.stat().st_size > MAX_BYTES:
+                    lines = self.path.read_text(encoding="utf-8", errors="replace").splitlines()[-KEEP_LINES:]
+                    temp = self.path.with_suffix(".tmp")
+                    temp.write_text("\n".join(lines) + "\n", encoding="utf-8")
+                    temp.replace(self.path)
+            except OSError:
+                pass
+
+    def since(self, ts: float) -> list[str]:
+        try:
+            text = self.path.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            return []
+        out = []
+        for line in text.splitlines():
+            try:
+                if float(json.loads(line).get("ts", 0)) >= ts:
+                    out.append(line)
+            except (ValueError, TypeError, AttributeError):
+                continue
+        return out
+
+
+def _result_summary(result: Any) -> Dict[str, Any]:
+    if isinstance(result, dict):
+        summary: Dict[str, Any] = {}
+        if "success" in result:
+            summary["success"] = bool(result.get("success"))
+        for key in ("error", "message", "state", "reason", "enabled", "file"):
+            if result.get(key) not in (None, ""):
+                summary[key] = result.get(key)
+        return summary
+    return {"result": result}
+
+
+def journal_ui_calls(cls: type, get_log: Callable[[Any], Optional[ActivityLog]]) -> type:
+    """Wrap every public coroutine of the Decky plugin class that is not a poll."""
+    for name, function in list(vars(cls).items()):
+        if name.startswith("_") or name.startswith(_QUIET_PREFIXES) or not inspect.iscoroutinefunction(function):
+            continue
+
+        def wrap(fn: Callable[..., Any], method: str) -> Callable[..., Any]:
+            parameters = list(inspect.signature(fn).parameters)[1:]
+
+            @functools.wraps(fn)
+            async def wrapper(self: Any, *args: Any, **kwargs: Any) -> Any:
+                log = get_log(self)
+                arguments = dict(zip(parameters, args))
+                arguments.update(kwargs)
+                try:
+                    result = await fn(self, *args, **kwargs)
+                except Exception as error:
+                    if log is not None:
+                        log.record("ui", method, args=arguments, success=False, error=str(error))
+                    raise
+                if log is not None:
+                    log.record("ui", method, args=arguments, **_result_summary(result))
+                return result
+
+            return wrapper
+
+        setattr(cls, name, wrap(function, name))
+    return cls
+
+
+==== FILE: py_modules/gfg_plugin/autopilot.py | BLOB: c3b5472ba943a41889f803c62f87a9461c85bcdc ====
+"""Autopilot: GFG Extreme's own adaptive mode (3.0.4).
+
+Autopilot does not switch between Battery, Balanced and Quality. It is one mode that keeps
+building itself around the situation, through the pilot (the game's base frame cap) and the
+Governor (the TDP), both told the objective "autopilot":
+
+  start     15 W, the game measured there (the pilot finds the point it holds)
+  tolerate  dips of the game's frame rate up to 8-10 %: no watts for those, only a deeper fall
+            gets watts back at once
+  target    12 W is good, 9-10 W ideal: a point held only above 12 W for a minute steps down,
+            and Autopilot climbs only while the TDP sits at the ideal
+  x3.75     only on a low battery (below 20 %, back above 25 %) or with the "battery"
+            preference, or when a game cannot hold x3 even at full power: x3.75 shows the most
+            artefacts
+
+This class only tracks the battery and heat and says what Autopilot is doing.
+"""
+from __future__ import annotations
+
+import time
+from typing import Any, Callable, Dict, Optional
+
+LOW_BATTERY = 20.0
+BATTERY_RECOVER = 25.0
+HOT_C = 85.0
+COOL_C = 80.0         # hot ends below this ...
+COOL_S = 30.0         # ... held this long
+
+
+class Autopilot:
+    def __init__(self, clock: Callable[[], float] = time.monotonic) -> None:
+        self.clock = clock
+        self.reset()
+
+    def _heat(self, temp_c: Optional[float]) -> bool:
+        """Hot from 85 C until 30 s below 80 C, so 84.9/85.1 readings do not flip the reason."""
+        now = self.clock()
+        if temp_c is not None and temp_c >= HOT_C:
+            self.hot, self.cool_since = True, None
+        elif self.hot and temp_c is not None and temp_c < COOL_C:
+            self.cool_since = now if self.cool_since is None else self.cool_since
+            if now - self.cool_since >= COOL_S:
+                self.hot, self.cool_since = False, None
+        else:
+            self.cool_since = None
+        return self.hot
+
+    def decide(self, power: Dict[str, Any], temp_c: Optional[float]) -> Dict[str, Any]:
+        pct = power.get("percent")
+        if not isinstance(pct, (int, float)) or isinstance(pct, bool) or not 0 <= pct <= 100:
+            pct = None
+        if not isinstance(temp_c, (int, float)) or isinstance(temp_c, bool) or not -40 <= temp_c <= 150:
+            temp_c = None
+        if pct is not None:
+            if pct < LOW_BATTERY:
+                self.low_battery = True
+            elif pct > BATTERY_RECOVER:
+                self.low_battery = False
+        if self._heat(temp_c):
+            reason = f"APU at {temp_c:.0f} C: the Governor lowers the limit" if temp_c is not None else "APU hot"
+        elif self.low_battery:
+            reason = f"battery below {LOW_BATTERY:.0f} %: the lowest point allowed"
+        elif power.get("external_power"):
+            reason = "on external power: adapting, target 12 W"
+        else:
+            reason = "adapting: target 12 W, ideal 9-10 W"
+        self.reason = reason
+        return {"objective": "autopilot", "reason": reason}
+
+    def reset(self) -> None:
+        self.reason = ""
+        self.low_battery = False
+        self.hot = False
+        self.cool_since: Optional[float] = None
+
+
+==== FILE: py_modules/gfg_plugin/coexist.py | BLOB: f710ca9b99d8b85672539b23b0573363a3ce500b ====
+"""Living next to the standalone GSF Kedavra plugin.
+
+Both plugins drive the same engine: the patched Gamescope installed in /var/lib/kedavra. GFG
+Extreme 3.0 carries the same engine and takes it over safely:
+
+  * GFG publishes its HUD at its own path and points kfg_hud there, so the standalone
+    plugin's HUD file cannot replace the picture;
+  * the Policy Coordinator notices another tool changing the engine's settings (conflict)
+    and backs off instead of fighting;
+  * "Take over" turns the standalone plugin's HUD off in its own settings (a backup is kept)
+    and records GFG Extreme as the engine's owner; Decky keeps the plugin installed, the
+    player can remove it from Decky.
+
+Warning shown in the panel: uninstalling the standalone plugin from Decky runs its own
+uninstall, which disables the shared engine; GFG then offers "Reinstall engine".
+"""
+from __future__ import annotations
+
+import json
+import shutil
+import time
+from pathlib import Path
+from typing import Any, Dict, List, Optional, Tuple
+
+from .user_files import own, write_json_atomic
+
+STANDALONE_NAMES = ("GSF Kedavra", "KEDAVRA")
+OWNER_FILE = "owner"
+
+
+def find_standalone(home: Path) -> List[Dict[str, Any]]:
+    out = []
+    plugins = Path(home) / "homebrew" / "plugins"
+    try:
+        dirs = sorted(p for p in plugins.iterdir() if p.is_dir())
+    except OSError:
+        return out
+    for d in dirs:
+        try:
+            manifest = json.loads((d / "plugin.json").read_text())
+        except (OSError, ValueError):
+            continue
+        if manifest.get("name") in STANDALONE_NAMES:
+            version = None
+            try:
+                version = json.loads((d / "package.json").read_text()).get("version")
+            except (OSError, ValueError):
+                pass
+            out.append({"dir": str(d), "name": manifest.get("name"), "version": version})
+    return out
+
+
+class Coexistence:
+    def __init__(self, home: Path, var_root: Path = Path("/var/lib/kedavra"),
+                 owner: Optional[Tuple[int, int]] = None, version: str = "") -> None:
+        self.home = Path(home)
+        self.var = Path(var_root)
+        self.owner = owner
+        self.version = version
+        self.standalone_settings = self.home / ".local/share/kedavra/settings.json"
+
+    def engine_owner(self) -> Optional[str]:
+        try:
+            return (self.var / OWNER_FILE).read_text().strip() or None
+        except OSError:
+            return None
+
+    def mark_owner(self) -> None:
+        try:
+            self.var.mkdir(parents=True, exist_ok=True)
+            (self.var / OWNER_FILE).write_text(f"gfg-extreme {self.version}\n")
+        except OSError:
+            pass
+
+    def control_error(self) -> str:
+        for plugin in find_standalone(self.home):
+            if not (Path(plugin["dir"]) / "py_modules/kedavra_controller.py").is_file():
+                return "Update installed standalone Kedavra to companion 1.6.1. Its older controller cannot share Gamescope safely."
+        return ""
+
+
+
+==== FILE: py_modules/gfg_plugin/data/games.json | BLOB: b6cbca411da57d40990f83ae586ba0740d7d61ef ====
+{
+ "about": "Starting hints per Steam app id (user, 3.1.0). light: 4-7 W is enough, no multiplier above x2; medium: the objective's usual start; heavy: start at the 15 W ceiling. A measurement on the Deck always overrides the hint and is kept per game in game-book.json.",
+ "start_w": {
+  "light": 7.0,
+  "medium": null,
+  "heavy": 15.0
+ },
+ "games": {
+  "220": {
+   "name": "Half-Life 2",
+   "class": "light"
+  },
+  "400": {
+   "name": "Portal",
+   "class": "light"
+  },
+  "550": {
+   "name": "Left 4 Dead 2",
+   "class": "light"
+  },
+  "570": {
+   "name": "Dota 2",
+   "class": "medium"
+  },
+  "620": {
+   "name": "Portal 2",
+   "class": "light"
+  },
+  "730": {
+   "name": "Counter-Strike 2",
+   "class": "medium"
+  },
+  "40800": {
+   "name": "Super Meat Boy",
+   "class": "light"
+  },
+  "105600": {
+   "name": "Terraria",
+   "class": "light"
+  },
+  "219150": {
+   "name": "Hotline Miami",
+   "class": "light"
+  },
+  "237630": {
+   "name": "DuckTales: Remastered",
+   "class": "light"
+  },
+  "239030": {
+   "name": "Papers, Please",
+   "class": "light"
+  },
+  "250760": {
+   "name": "Shovel Knight: Treasure Trove",
+   "class": "light"
+  },
+  "250900": {
+   "name": "The Binding of Isaac: Rebirth",
+   "class": "light"
+  },
+  "252950": {
+   "name": "Rocket League",
+   "class": "light"
+  },
+  "255710": {
+   "name": "Cities: Skylines",
+   "class": "medium"
+  },
+  "268910": {
+   "name": "Cuphead",
+   "class": "light"
+  },
+  "271590": {
+   "name": "Grand Theft Auto V",
+   "class": "medium"
+  },
+  "275850": {
+   "name": "No Man's Sky",
+   "class": "medium"
+  },
+  "287700": {
+   "name": "Metal Gear Solid V: The Phantom Pain",
+   "class": "medium"
+  },
+  "289070": {
+   "name": "Sid Meier's Civilization VI",
+   "class": "medium"
+  },
+  "292030": {
+   "name": "The Witcher 3: Wild Hunt",
+   "class": "heavy"
+  },
+  "294100": {
+   "name": "RimWorld",
+   "class": "light"
+  },
+  "311690": {
+   "name": "Enter the Gungeon",
+   "class": "light"
+  },
+  "322330": {
+   "name": "Don't Starve Together",
+   "class": "light"
+  },
+  "367520": {
+   "name": "Hollow Knight",
+   "class": "light"
+  },
+  "374320": {
+   "name": "Dark Souls III",
+   "class": "medium"
+  },
+  "377160": {
+   "name": "Fallout 4",
+   "class": "medium"
+  },
+  "379720": {
+   "name": "DOOM",
+   "class": "medium"
+  },
+  "387290": {
+   "name": "Ori and the Blind Forest: Definitive Edition",
+   "class": "light"
+  },
+  "391540": {
+   "name": "Undertale",
+   "class": "light"
+  },
+  "397540": {
+   "name": "Borderlands 3",
+   "class": "medium"
+  },
+  "412020": {
+   "name": "Metro Exodus",
+   "class": "heavy"
+  },
+  "413150": {
+   "name": "Stardew Valley",
+   "class": "light"
+  },
+  "418530": {
+   "name": "Spelunky 2",
+   "class": "light"
+  },
+  "427520": {
+   "name": "Factorio",
+   "class": "light"
+  },
+  "460950": {
+   "name": "Katana ZERO",
+   "class": "light"
+  },
+  "489830": {
+   "name": "The Elder Scrolls V: Skyrim Special Edition",
+   "class": "medium"
+  },
+  "504230": {
+   "name": "Celeste",
+   "class": "light"
+  },
+  "524220": {
+   "name": "NieR:Automata",
+   "class": "medium"
+  },
+  "526870": {
+   "name": "Satisfactory",
+   "class": "heavy"
+  },
+  "534380": {
+   "name": "Dying Light 2 Stay Human",
+   "class": "heavy"
+  },
+  "548430": {
+   "name": "Deep Rock Galactic",
+   "class": "medium"
+  },
+  "553420": {
+   "name": "TUNIC",
+   "class": "medium"
+  },
+  "553850": {
+   "name": "HELLDIVERS 2",
+   "class": "heavy"
+  },
+  "582010": {
+   "name": "Monster Hunter: World",
+   "class": "heavy"
+  },
+  "582160": {
+   "name": "Assassin's Creed Origins",
+   "class": "heavy"
+  },
+  "584400": {
+   "name": "Sonic Mania",
+   "class": "light"
+  },
+  "588650": {
+   "name": "Dead Cells",
+   "class": "light"
+  },
+  "590380": {
+   "name": "Into the Breach",
+   "class": "light"
+  },
+  "632360": {
+   "name": "Risk of Rain 2",
+   "class": "medium"
+  },
+  "632470": {
+   "name": "Disco Elysium",
+   "class": "light"
+  },
+  "646570": {
+   "name": "Slay the Spire",
+   "class": "light"
+  },
+  "739630": {
+   "name": "Phasmophobia",
+   "class": "medium"
+  },
+  "782330": {
+   "name": "DOOM Eternal",
+   "class": "medium"
+  },
+  "812140": {
+   "name": "Assassin's Creed Odyssey",
+   "class": "heavy"
+  },
+  "814380": {
+   "name": "Sekiro: Shadows Die Twice",
+   "class": "medium"
+  },
+  "870780": {
+   "name": "Control",
+   "class": "heavy"
+  },
+  "883710": {
+   "name": "Resident Evil 2",
+   "class": "medium"
+  },
+  "892970": {
+   "name": "Valheim",
+   "class": "medium"
+  },
+  "920210": {
+   "name": "LEGO Star Wars: The Skywalker Saga",
+   "class": "medium"
+  },
+  "945360": {
+   "name": "Among Us",
+   "class": "light"
+  },
+  "985890": {
+   "name": "Streets of Rage 4",
+   "class": "light"
+  },
+  "990080": {
+   "name": "Hogwarts Legacy",
+   "class": "heavy"
+  },
+  "1030300": {
+   "name": "Hollow Knight: Silksong",
+   "class": "light"
+  },
+  "1030840": {
+   "name": "Mafia: Definitive Edition",
+   "class": "medium"
+  },
+  "1057090": {
+   "name": "Ori and the Will of the Wisps",
+   "class": "medium"
+  },
+  "1086940": {
+   "name": "Baldur's Gate 3",
+   "class": "heavy"
+  },
+  "1091500": {
+   "name": "Cyberpunk 2077",
+   "class": "heavy"
+  },
+  "1092790": {
+   "name": "Inscryption",
+   "class": "light"
+  },
+  "1113000": {
+   "name": "Persona 4 Golden",
+   "class": "light"
+  },
+  "1145350": {
+   "name": "Hades II",
+   "class": "light"
+  },
+  "1145360": {
+   "name": "Hades",
+   "class": "light"
+  },
+  "1151640": {
+   "name": "Horizon Zero Dawn",
+   "class": "heavy"
+  },
+  "1172470": {
+   "name": "Apex Legends",
+   "class": "medium"
+  },
+  "1172620": {
+   "name": "Sea of Thieves",
+   "class": "medium"
+  },
+  "1174180": {
+   "name": "Red Dead Redemption 2",
+   "class": "heavy"
+  },
+  "1182900": {
+   "name": "A Plague Tale: Requiem",
+   "class": "heavy"
+  },
+  "1190460": {
+   "name": "DEATH STRANDING",
+   "class": "heavy"
+  },
+  "1196590": {
+   "name": "Resident Evil Village",
+   "class": "medium"
+  },
+  "1235140": {
+   "name": "Yakuza: Like a Dragon",
+   "class": "medium"
+  },
+  "1244090": {
+   "name": "Sea of Stars",
+   "class": "light"
+  },
+  "1245620": {
+   "name": "ELDEN RING",
+   "class": "heavy"
+  },
+  "1259420": {
+   "name": "Days Gone",
+   "class": "heavy"
+  },
+  "1282730": {
+   "name": "Loop Hero",
+   "class": "light"
+  },
+  "1293830": {
+   "name": "Forza Horizon 4",
+   "class": "medium"
+  },
+  "1313140": {
+   "name": "Cult of the Lamb",
+   "class": "light"
+  },
+  "1332010": {
+   "name": "Stray",
+   "class": "medium"
+  },
+  "1364780": {
+   "name": "Street Fighter 6",
+   "class": "medium"
+  },
+  "1426210": {
+   "name": "It Takes Two",
+   "class": "medium"
+  },
+  "1446780": {
+   "name": "Monster Hunter Rise",
+   "class": "medium"
+  },
+  "1462040": {
+   "name": "FINAL FANTASY VII REMAKE INTERGRADE",
+   "class": "heavy"
+  },
+  "1551360": {
+   "name": "Forza Horizon 5",
+   "class": "heavy"
+  },
+  "1593500": {
+   "name": "God of War",
+   "class": "heavy"
+  },
+  "1623730": {
+   "name": "Palworld",
+   "class": "heavy"
+  },
+  "1627720": {
+   "name": "Lies of P",
+   "class": "medium"
+  },
+  "1649240": {
+   "name": "Returnal",
+   "class": "heavy"
+  },
+  "1687950": {
+   "name": "Persona 5 Royal",
+   "class": "medium"
+  },
+  "1716740": {
+   "name": "Starfield",
+   "class": "heavy"
+  },
+  "1771300": {
+   "name": "Kingdom Come: Deliverance II",
+   "class": "heavy"
+  },
+  "1774580": {
+   "name": "STAR WARS Jedi: Survivor",
+   "class": "heavy"
+  },
+  "1778820": {
+   "name": "TEKKEN 8",
+   "class": "medium"
+  },
+  "1794680": {
+   "name": "Vampire Survivors",
+   "class": "light"
+  },
+  "1817070": {
+   "name": "Marvel's Spider-Man Remastered",
+   "class": "heavy"
+  },
+  "1817190": {
+   "name": "Marvel's Spider-Man: Miles Morales",
+   "class": "heavy"
+  },
+  "1817230": {
+   "name": "Hi-Fi RUSH",
+   "class": "medium"
+  },
+  "1850570": {
+   "name": "DEATH STRANDING DIRECTOR'S CUT",
+   "class": "heavy"
+  },
+  "1868140": {
+   "name": "Dave the Diver",
+   "class": "light"
+  },
+  "1888160": {
+   "name": "ARMORED CORE VI FIRES OF RUBICON",
+   "class": "heavy"
+  },
+  "1888930": {
+   "name": "The Last of Us Part I",
+   "class": "heavy"
+  },
+  "1895880": {
+   "name": "Ratchet & Clank: Rift Apart",
+   "class": "heavy"
+  },
+  "1903340": {
+   "name": "Clair Obscur: Expedition 33",
+   "class": "heavy"
+  },
+  "1942280": {
+   "name": "Brotato",
+   "class": "light"
+  },
+  "1966720": {
+   "name": "Lethal Company",
+   "class": "light"
+  },
+  "2001120": {
+   "name": "Split Fiction",
+   "class": "heavy"
+  },
+  "2050650": {
+   "name": "Resident Evil 4",
+   "class": "heavy"
+  },
+  "2054970": {
+   "name": "Dragon's Dogma 2",
+   "class": "heavy"
+  },
+  "2072450": {
+   "name": "Like a Dragon: Infinite Wealth",
+   "class": "medium"
+  },
+  "2124490": {
+   "name": "SILENT HILL 2",
+   "class": "heavy"
+  },
+  "2208920": {
+   "name": "Assassin's Creed Valhalla",
+   "class": "heavy"
+  },
+  "2215430": {
+   "name": "Ghost of Tsushima",
+   "class": "heavy"
+  },
+  "2246340": {
+   "name": "Monster Hunter Wilds",
+   "class": "heavy"
+  },
+  "2358720": {
+   "name": "Black Myth: Wukong",
+   "class": "heavy"
+  },
+  "2379780": {
+   "name": "Balatro",
+   "class": "light"
+  },
+  "2420110": {
+   "name": "Horizon Forbidden West",
+   "class": "heavy"
+  },
+  "2515020": {
+   "name": "FINAL FANTASY XVI",
+   "class": "heavy"
+  },
+  "2677660": {
+   "name": "Indiana Jones and the Great Circle",
+   "class": "heavy"
+  },
+  "2909400": {
+   "name": "FINAL FANTASY VII REBIRTH",
+   "class": "heavy"
+  },
+  "3017860": {
+   "name": "DOOM: The Dark Ages",
+   "class": "heavy"
+  },
+  "3489700": {
+   "name": "Stellar Blade",
+   "class": "heavy"
+  }
+ }
+}
+
+==== FILE: py_modules/gfg_plugin/engine_gate.py | BLOB: fce8b38e28d5b6d51a28c90ee1e3be01c38cbb7f ====
+"""First-run gate (user, 3.1.0): the panel opens only once the KEDAVRA engine is installed and
+running in this boot. Before that it shows one screen: install the engine, then reboot.
+
+States, in the order a new player meets them:
+  install   no engine installed, or the plugin carries a newer engine than the installed one
+  reboot    installed in this boot (Gamescope still runs the old binary until the Deck reboots)
+  failed    the last install failed, or the Deck rebooted and the engine is still not mounted
+  ready     installed and mounted for this boot: the full panel
+"""
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from typing import Any, Dict, Optional
+
+BOOT_ID = Path("/proc/sys/kernel/random/boot_id")
+
+
+def boot_id(path: Path = BOOT_ID) -> str:
+    try:
+        return path.read_text().strip()
+    except OSError:
+        return ""
+
+
+def read_record(path: Path) -> Dict[str, Any]:
+    try:
+        raw = json.loads(Path(path).read_text())
+        return raw if isinstance(raw, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def gate(installed: Optional[str], bundled: Optional[str], mounted: bool, boot: str,
+         record: Dict[str, Any], disabled: bool = False) -> Dict[str, Any]:
+    """The panel's state from what is on disk and what this boot runs."""
+    replacement = bool(installed and bundled and installed != bundled and not installed.startswith("kedavra-4.1.0-Lite"))
+    if record.get("error") and record.get("version") == bundled:
+        return {"state": "failed", "error": str(record["error"])[:600], "replace": replacement}
+    if disabled:
+        return {"state": "install", "update": bool(installed), "replace": replacement,
+                "error": "Engine disabled or rolled back. Install again to enable Lite."}
+    if not installed:
+        return {"state": "install", "update": False}
+    if bundled and bundled != "unknown" and installed != bundled:
+        return {"state": "install", "update": True, "installed": installed, "bundled": bundled, "replace": replacement}
+    if record.get("boot_id") and record.get("boot_id") == boot:
+        return {"state": "reboot"}
+    if not mounted:
+        if record.get("boot_id"):
+            return {"state": "failed", "error": "The Deck rebooted, but Gamescope KEDAVRA was not started at boot. "
+                                                "Install again."}
+        return {"state": "reboot"}
+    return {"state": "ready"}
+
+
+==== FILE: py_modules/gfg_plugin/game_book.py | BLOB: 481075b8d187d3790a14a7bf73b01ea1e96cf594 ====
+"""What GFG Extreme knows about each game (user, 3.1.0): a starting hint from a list of well-known
+titles, then what the Deck measured, kept per game so a known game is not measured again.
+
+A profile is kept per game, refresh rate and display (handheld or dock):
+  class        light / medium / heavy: measured on this Deck when known, else the list's hint
+  point        the base frame cap the game held last time (a launch starts there, no full-power
+               measurement; the pilot's guard still corrects it)
+  medians      of the last sessions: real fps, TDP, APU draw (the player sees them, the next
+               launch starts from them)
+
+Classes (user): light games (DuckTales, Terraria) run well at 4-7 W and want no multiplier above
+x2; heavy ones (The Witcher 3 next-gen, Death Stranding) start at the 15 W ceiling.
+"""
+from __future__ import annotations
+
+import json
+import math
+import statistics
+import time
+from pathlib import Path
+from typing import Any, Callable, Dict, List, Optional
+
+LIST_PATH = Path(__file__).resolve().parent / "data" / "games.json"
+CLASSES = ("light", "medium", "heavy")
+START_W = {"light": 7.0, "heavy": 15.0}
+LIGHT_MAX_W = 7.5        # median TDP at the top point (x2) at or under this: a light game
+KEEP_SESSIONS = 9
+MIN_SESSION_MIN = 2.0
+MAX_ENTRIES = 300
+
+
+def load_list(path: Path = LIST_PATH) -> Dict[str, Dict[str, str]]:
+    try:
+        raw = json.loads(Path(path).read_text(encoding="utf-8"))
+        games = raw.get("games", {})
+        return {str(k): v for k, v in games.items() if isinstance(v, dict) and v.get("class") in CLASSES}
+    except (OSError, ValueError, AttributeError):
+        return {}
+
+
+def _num(v: Any) -> Optional[float]:
+    if not isinstance(v, (int, float)) or isinstance(v, bool):
+        return None
+    try:
+        return float(v) if math.isfinite(v) else None
+    except OverflowError:
+        return None
+
+
+class GameBook:
+    def __init__(self, path: Optional[Path], list_path: Path = LIST_PATH,
+                 clock: Callable[[], float] = time.time, save: Optional[Callable[[Path, Any], None]] = None) -> None:
+        self.path = Path(path) if path else None
+        self.clock = clock
+        self.save_fn = save
+        self.known = load_list(list_path)
+        self.entries: Dict[str, Dict[str, Any]] = {}
+        if self.path:
+            try:
+                raw = json.loads(self.path.read_text(encoding="utf-8"))
+                if isinstance(raw, dict) and isinstance(raw.get("games"), dict):
+                    self.entries = {k: self._sanitize(v) for k, v in raw["games"].items() if isinstance(v, dict)}
+            except (OSError, ValueError, UnicodeError):
+                pass  # a damaged book never stops a game; it is rebuilt by playing
+
+    @staticmethod
+    def _sanitize(entry: Dict[str, Any]) -> Dict[str, Any]:
+        out = {}
+        if entry.get("class") in CLASSES:
+            out["class"] = entry["class"]
+        for key in ("point", "point_tdp", "updated"):
+            value = _num(entry.get(key))
+            if value is not None and value >= 0:
+                out[key] = value
+        sessions = entry.get("sessions")
+        out["sessions"] = [dict(s) for s in sessions if isinstance(s, dict)][-KEEP_SESSIONS:] if isinstance(sessions, list) else []
+        return out
+
+    @staticmethod
+    def key(app: int, refresh: int, dock: bool) -> str:
+        return f"app:{int(app)}|{int(refresh)}|{'dock' if dock else 'hand'}"
+
+    def hint(self, app: int) -> Optional[Dict[str, str]]:
+        return self.known.get(str(int(app or 0)))
+
+    def profile(self, app: int, refresh: int, dock: bool) -> Dict[str, Any]:
+        """The game as GFG knows it: class and where it comes from, the known point, the medians."""
+        if not app:
+            return {"class": None, "source": None}
+        e = self.entries.get(self.key(app, refresh, dock), {})
+        hint = self.hint(app)
+        cls, source = e.get("class"), "measured"
+        if cls not in CLASSES:
+            cls, source = (hint["class"], "list") if hint else (None, None)
+        out = {"class": cls, "source": source, "name": (hint or {}).get("name"),
+               "point": e.get("point"), "sessions": len(e.get("sessions", []))}
+        out.update(self.medians(e))
+        return out
+
+    @staticmethod
+    def medians(e: Dict[str, Any]) -> Dict[str, Any]:
+        out: Dict[str, Any] = {}
+        sessions = e.get("sessions", [])
+        for name in ("real", "tdp", "draw"):
+            vals = [s[name] for s in sessions if _num(s.get(name)) is not None]
+            out[f"median_{name}"] = round(statistics.median(vals), 1) if vals else None
+        return out
+
+    def _entry(self, app: int, refresh: int, dock: bool) -> Dict[str, Any]:
+        k = self.key(app, refresh, dock)
+        e = self.entries.setdefault(k, {"sessions": []})
+        e["updated"] = self.clock()
+        return e
+
+    def note_point(self, app: int, refresh: int, dock: bool, point: int, tdp_w: Optional[float], top: int) -> None:
+        """A point the Governor locked as stable: the next launch starts there. A game that holds
+        the top point (x2) at light watts is a light game."""
+        if not app or not point:
+            return
+        e = self._entry(app, refresh, dock)
+        e["point"] = int(point)
+        t = _num(tdp_w)
+        if t is not None:
+            e["point_tdp"] = round(t, 1)
+            if point >= top and t <= LIGHT_MAX_W:
+                e["class"] = "light"
+            elif e.get("class") == "light" and (point < top or t > LIGHT_MAX_W + 2.0):
+                e["class"] = "medium"
+        self._save()
+
+    def note_measure(self, app: int, refresh: int, dock: bool, held: int, steps: List[int]) -> None:
+        """Full power held only x3 or less: a heavy game (unless already measured light)."""
+        if not app or not held or len(steps) < 2:
+            return
+        e = self._entry(app, refresh, dock)
+        if held <= steps[1]:
+            e["class"] = "heavy"
+        elif e.get("class") == "heavy":
+            e["class"] = "medium"
+        self._save()
+
+    def not_light(self, app: int, refresh: int, dock: bool) -> None:
+        """The list said light, the Deck could not hold x2 at full power: medium from now on."""
+        if not app:
+            return
+        e = self._entry(app, refresh, dock)
+        e["class"] = "medium"
+        e.pop("point", None)
+        self._save()
+
+    def end_session(self, app: int, refresh: int, dock: bool, summary: Dict[str, Any]) -> None:
+        if not app or (_num(summary.get("minutes")) or 0.0) < MIN_SESSION_MIN:
+            return
+        e = self._entry(app, refresh, dock)
+        e.setdefault("sessions", []).append({
+            "end": round(self.clock()), "minutes": summary.get("minutes"), "mode": summary.get("mode"),
+            "real": _num(summary.get("avg_real_fps")), "tdp": _num(summary.get("avg_tdp_w")),
+            "draw": _num(summary.get("avg_draw_w"))})
+        e["sessions"] = e["sessions"][-KEEP_SESSIONS:]
+        self._save()
+
+    def _save(self) -> None:
+        if not self.path:
+            return
+        if len(self.entries) > MAX_ENTRIES:
+            for k in sorted(self.entries, key=lambda k: self.entries[k].get("updated", 0))[:len(self.entries) - MAX_ENTRIES]:
+                del self.entries[k]
+        data = {"version": 1, "games": self.entries}
+        try:
+            if self.save_fn:
+                self.save_fn(self.path, data)
+            else:
+                tmp = self.path.with_suffix(".tmp")
+                tmp.write_text(json.dumps(data, indent=1))
+                tmp.replace(self.path)
+        except OSError:
+            pass
+
+
+==== FILE: py_modules/gfg_plugin/game_model.py | BLOB: b1249cad7275233d91a44febee4c73b2fbeffeb1 ====
+"""Remember what worked for a game, so the next session starts there instead of searching.
+
+The Governor's search (settle -> lower watts -> upgrade quality) is the slow part of every
+session.  After a point has held for a while, its operating point and TDP are stored under a
+context key (profile, display target, mode).  A later session warm-starts from it; the usual
+guard still protects the game if the remembered state no longer holds, so a stale entry costs
+one short dip, never a stuck setting.
+"""
+from __future__ import annotations
+
+import json
+import math
+import os
+import tempfile
+import time
+from pathlib import Path
+from typing import Any, Callable, Dict, Optional, Tuple
+
+MAX_ENTRIES = 200
+MAX_AGE_S = 30 * 24 * 3600.0
+MIN_RECORD_INTERVAL_S = 60.0
+MAX_TDP_W = 30.0
+
+
+def game_prefix(profile: str, app_id: str = "") -> str:
+    """Per game when the Steam AppID is known (several games may share one profile), else per profile."""
+    app = str(app_id or "").strip()
+    return f"app:{app}" if app.isdigit() and app != "0" else str(profile).strip()
+
+
+def context_key(profile: str, target: int, mode: str, app_id: str = "") -> str:
+    return f"{game_prefix(profile, app_id)}|{int(target)}|{str(mode or 'budget')}"
+
+
+def floor_key(profile: str, target: int, app_id: str = "") -> str:
+    """Lower-power failures are physics of the game at a point, not of a mode: Battery and Balanced
+    share them (review 1.1.x: a mode switch repeated a just-failed lower-power probe)."""
+    return f"{game_prefix(profile, app_id)}|{int(target)}"
+
+
+class GameModelStore:
+    def __init__(self, path: Path, clock: Callable[[], float] = time.time, owner=None) -> None:
+        self.path = Path(path)
+        self.owner = owner
+        self.clock = clock
+        self._entries: Dict[str, Dict[str, Any]] = {}
+        # floor key -> point key -> [highest TDP a lower-power probe failed at, when, repeats]
+        self._floors: Dict[str, Dict[str, list]] = {}
+        self._last_write: Dict[str, float] = {}
+        self._load()
+
+    def _load(self) -> None:
+        try:
+            raw = json.loads(self.path.read_text(encoding="utf-8"))
+        except (OSError, ValueError, UnicodeError):
+            # A damaged cache must never stop the Governor from starting.
+            return
+        entries = raw.get("entries") if isinstance(raw, dict) else None
+        if isinstance(entries, dict):
+            for key, entry in entries.items():
+                if not self._valid(entry):
+                    continue
+                sanitized = dict(entry)
+                failures = entry.get("failed")
+                if isinstance(failures, dict):
+                    sanitized["failed"] = {
+                        point: list(value) for point, value in failures.items()
+                        if isinstance(point, str) and self._valid_failure(value)
+                    }
+                else:
+                    sanitized.pop("failed", None)
+                self._entries[key] = sanitized
+        floors = raw.get("floors") if isinstance(raw, dict) else None
+        if isinstance(floors, dict):
+            self._floors = {k: {p: list(v) for p, v in f.items() if self._valid_floor(v)}
+                            for k, f in floors.items() if isinstance(f, dict)}
+
+    @staticmethod
+    def _finite_number(value: Any) -> bool:
+        if not isinstance(value, (int, float)) or isinstance(value, bool):
+            return False
+        try:
+            return math.isfinite(float(value))
+        except (OverflowError, ValueError):
+            # JSON may contain enormous ints or NaN/Infinity from a damaged
+            # file. They must not crash startup or poison future decisions.
+            return False
+
+    @staticmethod
+    def _valid(entry: Any) -> bool:
+        if not isinstance(entry, dict) or not isinstance(entry.get("point"), str):
+            return False
+        tdp = entry.get("tdp_w")
+        if tdp is not None and not (GameModelStore._finite_number(tdp)
+                                    and 0 < tdp <= MAX_TDP_W):
+            return False
+        updated = entry.get("updated")
+        confirmations = entry.get("confirmations", 0)
+        return (GameModelStore._finite_number(updated) and updated >= 0
+                and isinstance(confirmations, int) and not isinstance(confirmations, bool)
+                and confirmations >= 0)
+
+    @staticmethod
+    def _valid_failure(value: Any) -> bool:
+        return (isinstance(value, list) and len(value) == 2
+                and all(GameModelStore._finite_number(x) for x in value)
+                and 0 < value[0] <= MAX_TDP_W and value[1] >= 0)
+
+    def get(self, key: str) -> Optional[Dict[str, Any]]:
+        entry = self._entries.get(key)
+        if entry is None or self.clock() - float(entry["updated"]) > MAX_AGE_S:
+            return None
+        if int(entry.get("confirmations", 0)) < 1 or entry.get("point") is None:
+            return None  # only failures are known: nothing to warm-start from
+        return dict(entry)
+
+    def record(self, key: str, point: str, tdp_w: Optional[float]) -> bool:
+        """Remember a point that has held.  Rate-limited; returns True if the file was written."""
+        now = self.clock()
+        if now - self._last_write.get(key, -1e9) < MIN_RECORD_INTERVAL_S:
+            return False
+        tdp = round(float(tdp_w), 1) if tdp_w is not None else None
+        if tdp is not None and not 0 < tdp <= MAX_TDP_W:
+            return False
+        previous = self._entries.get(key)
+        same = previous is not None and previous["point"] == point and previous.get("tdp_w") == tdp
+        confirmations = (int(previous.get("confirmations", 0)) + 1) if same else 1
+        entry = {"point": point, "tdp_w": tdp, "updated": now, "confirmations": min(confirmations, 1000)}
+        if previous is not None and isinstance(previous.get("failed"), dict):
+            entry["failed"] = dict(previous["failed"])
+            # A verified, newly held point supersedes the failure of that same
+            # point. Otherwise a stale rejection would override fresh success
+            # after a plugin reload and prevent a valid warm start.
+            if tdp is not None:
+                # An uncapped/observe-only confirmation proves output cadence,
+                # not the wattage at which a previous cap failed.
+                entry["failed"].pop(point, None)
+        self._entries[key] = entry
+        if len(self._entries) > MAX_ENTRIES:
+            oldest = sorted(self._entries, key=lambda k: self._entries[k]["updated"])[: len(self._entries) - MAX_ENTRIES]
+            for stale in oldest:
+                del self._entries[stale]
+        if self._save():
+            self._last_write[key] = now
+            return True
+        return False
+
+    # Session-scale: a point that failed in one scene can hold in a lighter one later, so a failure
+    # only bridges controller restarts (mode switches, plugin reloads) within the same play session.
+    FAILURE_TTL_S = 10 * 60.0  # == BudgetController.REJECT_TTL_S
+
+    def failures(self, key: str) -> Dict[str, Tuple[float, float]]:
+        """Points that did not hold for this game: key -> (highest TDP it failed at, age in seconds).
+
+        The age is returned (not just the TDP) so a reload keeps the *remaining* TTL instead of
+        restarting it; expired entries are not returned.
+        """
+        entry = self._entries.get(key) or {}
+        now = self.clock()
+        raw = entry.get("failed") if isinstance(entry.get("failed"), dict) else {}
+        out: Dict[str, Tuple[float, float]] = {}
+        for k, v in raw.items():
+            if self._valid_failure(v):
+                age = max(0.0, now - float(v[1]))
+                if age < self.FAILURE_TTL_S:
+                    out[k] = (float(v[0]), age)
+        return out
+
+    def record_failure(self, key: str, point: str, tdp_w: Optional[float]) -> bool:
+        """Remember 'point did not hold at tdp_w' (keeps the highest TDP it failed at)."""
+        if tdp_w is None or not 0 < float(tdp_w) <= MAX_TDP_W:
+            return False
+        entry = self._entries.setdefault(key, {"point": point, "tdp_w": None, "updated": self.clock(),
+                                               "confirmations": 0})
+        failed = entry.setdefault("failed", {})
+        old = failed.get(point)
+        worst = max(float(tdp_w), float(old[0])) if self._valid_failure(old) else float(tdp_w)
+        failed[point] = [round(worst, 1), self.clock()]
+        if len(failed) > 32:
+            for stale in sorted(failed, key=lambda k: failed[k][1])[: len(failed) - 32]:
+                del failed[stale]
+        return self._save()
+
+    # == BudgetController.FLOOR_BACKOFF_MAX_S: no floor failure blocks a level for longer.
+    FLOOR_BACKOFF_MAX_S = 1800.0
+
+    @staticmethod
+    def _valid_floor(v: Any) -> bool:
+        return (isinstance(v, list) and len(v) == 3
+                and all(GameModelStore._finite_number(x) for x in v)
+                and 0 < v[0] <= MAX_TDP_W and v[1] >= 0
+                and isinstance(v[2], int) and v[2] >= 1)
+
+    def floor_failures(self, key: str) -> Dict[str, Tuple[float, float, int]]:
+        """Lower-power probes that failed for this game: point -> (TDP, age in seconds, repeats).
+
+        Like ``failures``: the age (not a re-anchored time) is returned, so a controller rebuilt
+        by a mode switch or reload keeps the *remaining* back-off.  Older than the longest
+        back-off: gone.
+        """
+        now = self.clock()
+        out: Dict[str, Tuple[float, float, int]] = {}
+        for point, v in (self._floors.get(key) or {}).items():
+            age = max(0.0, now - float(v[1]))
+            if age < self.FLOOR_BACKOFF_MAX_S:
+                out[point] = (float(v[0]), age, int(v[2]))
+        return out
+
+    def record_floor_failure(self, key: str, point: str, tdp_w: Optional[float], count: int = 1) -> bool:
+        """Remember 'point did not hold at tdp_w' (count-th time in a row); ``tdp_w`` None clears it
+        (the level held: the scene got lighter)."""
+        floors = self._floors.setdefault(key, {})
+        if tdp_w is None:
+            if floors.pop(point, None) is None:
+                return False
+        elif not 0 < float(tdp_w) <= MAX_TDP_W:
+            return False
+        else:
+            floors[point] = [round(float(tdp_w), 1), self.clock(), max(1, min(int(count), 100))]
+        now = self.clock()
+        for k in list(self._floors):  # expired entries are dropped on every write
+            self._floors[k] = {p: v for p, v in self._floors[k].items() if now - float(v[1]) < self.FLOOR_BACKOFF_MAX_S}
+            if not self._floors[k]:
+                del self._floors[k]
+        return self._save()
+
+    def forget(self, key: str) -> None:
+        if self._entries.pop(key, None) is not None:
+            self._save()
+
+    def count_game(self, prefix: str) -> int:
+        """How many entries were learned for one game (every target and mode)."""
+        head = f"{prefix}|"
+        return sum(1 for k in self._entries if k.startswith(head)) + sum(1 for k in self._floors if k.startswith(head))
+
+    def forget_game(self, prefix: str) -> int:
+        """Forget everything learned for one game (every target and mode); returns how many entries."""
+        head = f"{prefix}|"
+        gone = [k for k in self._entries if k.startswith(head)]
+        floors = [k for k in self._floors if k.startswith(head)]
+        for k in gone:
+            del self._entries[k]
+            self._last_write.pop(k, None)
+        for k in floors:
+            del self._floors[k]
+        if gone or floors:
+            self._save()
+        return len(gone) + len(floors)
+
+    def _save(self) -> bool:
+        tmp = None
+        try:
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+            fd, tmp = tempfile.mkstemp(prefix=self.path.name + ".", suffix=".tmp", dir=str(self.path.parent))
+            with os.fdopen(fd, "w", encoding="utf-8") as handle:
+                json.dump({"version": 1, "entries": self._entries, "floors": self._floors}, handle, sort_keys=True)
+            if self.owner is not None and os.geteuid() == 0:
+                os.chown(tmp, *self.owner)
+            os.replace(tmp, self.path)
+            return True
+        except OSError:
+            return False
+        finally:
+            if tmp is not None:
+                try:
+                    os.unlink(tmp)
+                except OSError:
+                    pass
+
+
+==== FILE: py_modules/gfg_plugin/governor.py | BLOB: ac6e719f14c4f2416f03d5de47daec051de3c6a8 ====
+"""Power Governor: the lowest TDP at which the game still holds its frame cap.
+
+KEDAVRA holds the game at a base frame cap (the one Auto picked, the player's Custom cap, or
+refresh / multiplier). Below the cap the game cannot run faster anyway, so watts above what it
+needs to hold the cap only make heat. GFG 2.x's rule, "up fast, down carefully, all session
+long", drives the TDP (slowPPT/fastPPT, through steamos-manager or sysfs):
+
+  start      Battery 10 W, Balanced 12 W (or one watt above what held last time), Quality the
+             player's TDP. The pilot's measurement and trials run at the player's TDP.
+  down       an 8 s window that holds (game at >= 97 % of the cap, pace >= 99 %, no ring misses,
+             generation on budget, temperature fine) steps down. The step follows the headroom:
+             when the APU draws clearly less than the limit, the limit goes straight to the draw
+             plus a margin; before the first failure of a session 2 W per 5 s window, then 1 W.
+  up fast    every second: the last 3 s short of the cap while the draw sits at the limit (the
+             limit is what holds the game back) -> the last level that held at once, or +2 W
+             (+3 W when far short). A step that failed is a floor for this point that expires
+             (5 min, doubling to 30 min when the same level fails again).
+  re-probe   Battery/Autopilot independently test 1 W below a stable point, with bounded\n             retry delays; Balance/Quality retain the original policy.
+
+Smoothness always wins: a window that fails is never answered with fewer watts. Quality never
+probes down. Balanced keeps one extra watt above the lowest TDP that failed. Without a cap
+(frame generation off, or Auto still deciding) the Governor only watches. While Power Split or
+the GPU clock ceiling tries a step ("experiment"), the TDP does not probe down.
+
+Safety: the player's own TDP when the Governor took over is the ceiling and comes back when
+the game ends or the plugin stops; a TDP changed outside GFG (Steam's slider) pauses the
+Governor for the rest of the session; 90 C and above (where the APU starts to throttle) lowers
+the ceiling 1 W per window, 97 C goes to the minimum at once, and the ceiling comes back after
+30 s under 85 C.
+"""
+from __future__ import annotations
+
+import math
+import statistics
+import time
+from collections import deque
+from typing import Any, Callable, Deque, Dict, List, Optional, Tuple
+
+WINDOW_S = 8.0
+FAST_WINDOW_S = 5.0
+SETTLE_S = 2.0
+ACT_CACHE_S = 0.5          # actuator readings reused within one service tick
+LEARN_AFTER_S = 60.0
+STEP_DOWN_W = 1.0
+FAST_STEP_W = 2.0
+# Autopilot (user, 3.0.4): starts at 15 W and measures; tolerates 5-8 % dips (3.1.1) of the game's
+# frame rate (watts come back only for a deeper fall); targets 12 W, ideally 9-10 W.
+START_W = {"battery": 10.0, "balanced": 12.0, "autopilot": 15.0}
+# Autopilot and Battery: a small dip is no reason for watts. 3.0.9 allowed 12 %; the user (3.1.1)
+# narrowed it to 5-8 %: frames and pace may dip 7 % before a window fails.
+HOLD_RATIO = {"autopilot": 0.93, "battery": 0.93}   # window vs cap that still holds (default 0.97)
+SHORT_RATIO = {"autopilot": 0.93, "battery": 0.93}  # fast guard: under this share of the cap -> watts back
+PACE_RATIO = {"autopilot": 0.93, "battery": 0.93}   # pace that still holds (default PACE_MIN)
+# ... but a dip is only tolerated, never the place to settle: a step down needs a window at
+# >= 95 % of the cap. Between the two the TDP stays where it is.
+DOWN_RATIO = 0.95
+# Autopilot: a short sharp drop is no reason for watts (user, 3.0.4). The fast guard needs the
+# drop to last: 5 of the last 6 seconds short; windows judge the median, not the mean.
+SUSTAIN_S = 6
+# 2.1.6's p5 rule: a window steps down only while its low end (p5 of the 1 s readings) stays near
+# the cap. A dip that deep is no reason for watts, but no reason to take more away either.
+P5_RATIO = {"autopilot": 0.92, "battery": 0.92}   # default 0.90; 8 % at most (user, 3.1.1)
+DRAW_MARGIN_W = 1.5          # limit kept above the measured draw when jumping down to it
+DRAW_JUMP_W = 3.0            # draw this far under the limit: the limit is not what holds the game
+DRAW_BINDING_W = 1.2         # draw this close to the limit: the limit is what holds the game
+FAST_SHORT_RATIO = 0.92      # last 3 s under this share of the cap ...
+FAST_GAP_S = 3.0             # ... raise, at most once per this many seconds
+STEP_UP_W = 2.0
+SEVERE_RATIO = 0.85
+SEVERE_STEP_W = 3.0
+FLOOR_BACKOFF_S = 300.0      # a level that failed is not tried again for this long ...
+FLOOR_BACKOFF_MAX_S = 1800.0  # ... doubling on each repeat up to this
+# Periodic search is separate from the proven initial acquisition / floor policy.
+SEARCH_BACKOFF = {"battery": (8.0, 180.0), "autopilot": (10.0, 240.0)}
+SEARCH_COVERAGE = 0.8
+
+def search_backoff(objective: str, repeats: int) -> float:
+    base, maximum = SEARCH_BACKOFF.get(objective, (FLOOR_BACKOFF_S, FLOOR_BACKOFF_MAX_S))
+    return min(maximum, base * 2 ** min(8, max(0, repeats - 1)))
+
+PACE_MIN = 0.99              # the pilot locks points at the same pace
+COVERAGE = 0.6               # share of a window's seconds with a real-frame reading
+BALANCED_MARGIN_W = 1.0
+MIN_TDP_W = 4.0
+HOT_C = 85.0   # Deck health (user, 3.1.0): SteamOS lets the APU sit at 85-89 C, GFG does not
+COOL_C = 80.0
+COOL_S = 30.0
+CRITICAL_C = 97.0
+# Plugging or unplugging the charger makes SteamOS put its own TDP for that power source back.
+# That is not the player moving the slider: an outside change this close to a charger change is
+# taken over again (its value becomes the new ceiling) instead of pausing the Governor.
+AC_GRACE_S = 15.0
+# Autopilot (Deck report 3.0.7: 18 W, x3.75, 80+ C): never above 15 W, even when SteamOS's TDP
+# was higher at the start (Steam's limit off). From 80 C it is "warm": the pilot does not climb
+# above its point (no watts for a higher one) until 30 s under 75 C.
+AUTOPILOT_MAX_W = 15.0   # every objective (user, 3.0.10): never above 15 W; the dock is the exception
+# Deck health (user, 3.1.0): from 80 C no mode climbs to a more demanding point; from 90 C the
+# TDP ceiling comes down a watt per window (HOT_C, 85 C), from 97 C the TDP drops to the minimum (CRITICAL_C).
+WARM_C = {"autopilot": 80.0, "battery": 80.0, "balanced": 80.0, "quality": 80.0}
+WARM_DOCK_C = 80.0
+WARM_COOL_C = 75.0
+EXTERNAL_WAIT_S = 10.0       # an outside change waits this long for the charger to show up
+OBJECTIVES = ("battery", "balanced", "quality", "autopilot")
+# User rule (3.0.9): down the TDP boldly, up reluctantly and with checks. A window that holds
+# steps down 2 W every time (not only before the first failure); a shortfall raises only when a
+# second window confirms it, by 1 W; a collapse gets 2 W, not the ceiling. Going back to the level
+# a failed step down came from is not a raise: that level was checked already.
+BOLD = ("autopilot", "battery", "balanced", "quality")   # every objective (user, 3.0.10): down boldly, up slowly
+BOLD_UP_W = 1.0
+# Stable point (GFG principle "find, lock, guard"): a level held for six windows in a row with a
+# failed step just below it (or at the minimum) is locked: no more probing down, so no periodic
+# dips from re-probes. A failed window unlocks it (the guard), and so does a lighter scene: the
+# APU drawing 3 W under the limit for three windows in a row. Remembered per game, so the next
+# launch starts at the point and TDP that were stable.
+STABLE_WINDOWS = 6
+STABLE_FLOOR_W = 2.5
+LIGHTER_WINDOWS = 3
+CONFIRM_WINDOWS = 2
+
+
+def healthy(window: List[Dict[str, Any]], cap: int, temp_ok: bool, hold: float = 0.97,
+            median: bool = False, pace_min: float = 0.0) -> Dict[str, Any]:
+    """Verdict for one window of 1 s samples, with the reason a failed window failed. A missing
+    pace is allowed (no generation running); a non-finite reading is broken telemetry."""
+    n = len(window)
+    if any(isinstance(s.get(k), float) and not math.isfinite(s[k]) for s in window for k in ("real", "pace")):
+        return {"ok": None, "reason": "incomplete-telemetry"}
+    reals = [s["real"] for s in window if s.get("real") is not None]
+    if n == 0 or cap <= 0 or len(reals) < max(1, COVERAGE * n):
+        return {"ok": None, "reason": "no-data"}
+    real = statistics.median(reals) if median else sum(reals) / len(reals)
+    paces = [s["pace"] for s in window if s.get("pace") is not None]
+    pace = sum(paces) / len(paces) if paces else None
+    over = sum(s.get("over_budget") or 0.0 for s in window) / n
+    miss = sum(s.get("ring_miss") or 0.0 for s in window)
+    p5 = sorted(reals)[int(0.05 * len(reals))]
+    out = {"real": round(real, 2), "low": round(min(reals), 2), "p5": round(p5, 2), "pace": None if pace is None else round(pace, 4),
+           "over_budget": round(over, 2), "ring_miss": miss}
+    if real < hold * cap:
+        return {**out, "ok": False, "reason": "below-cap"}
+    if pace is not None and pace < (pace_min or PACE_MIN):
+        return {**out, "ok": False, "reason": "pace"}
+    if over >= 1.0:
+        return {**out, "ok": False, "reason": "gpu-budget"}
+    if miss > 0:
+        return {**out, "ok": False, "reason": "ring-miss"}
+    if not temp_ok:
+        return {**out, "ok": False, "reason": "thermal"}
+    required = [s for s in window if s.get("pace_required")]
+    if required and sum(s.get("pace") is not None for s in required) < max(1, COVERAGE * len(required)):
+        # Incomplete display evidence is not a failed power point, either.
+        # Keep the existing level; native-FPS/thermal guards still apply.
+        return {**out, "ok": None, "reason": "incomplete-pace"}
+    return {**out, "ok": True, "reason": "holds"}
+
+
+class PowerGovernor:
+    def __init__(self, actuator: Any, model: Any, clock: Callable[[], float] = time.monotonic,
+                 journal: Optional[Callable[..., None]] = None, experimental_hpcg: bool = False) -> None:
+        self.experimental_hpcg = bool(experimental_hpcg)
+        self.actuator = actuator
+        self.model = model
+        self.clock = clock
+        self.journal = journal
+        self.enabled = True
+        self._act_cache: Optional[Tuple[float, Dict[str, Any]]] = None
+        self.restore_pending = False
+        self.ac: Optional[bool] = None
+        self.ac_changed_at = -1e9
+        self._reset_session()
+
+    def _reset_session(self) -> None:
+        self.key: Optional[str] = None
+        self.objective = "balanced"
+        self.owned = False
+        self.paused = ""  # reason the Governor stopped for this session
+        self.external_at: Optional[float] = None  # an outside TDP change seen, not yet explained
+        self.tdp: Optional[float] = None
+        self.ceiling: Optional[float] = None
+        self.player_ceiling: Optional[float] = None   # SteamOS's TDP when the Governor took over
+        self.thermal_ceiling: Optional[float] = None
+        self.cool_since: Optional[float] = None
+        self.warm = False                             # from 80 C: no climbing to a higher point
+        self.dock = False                             # an external display: warm hold in every mode
+
+
+        self.start_hint: Optional[float] = None       # the game list's start TDP (light 7 W, heavy 15 W)
+        self.warm_cool_since: Optional[float] = None
+        # cap -> (TDP that failed, until, repeats): no probe at or below that TDP until then
+        self.floors: Dict[int, Tuple[float, float, int]] = {}
+        self.last_good: Dict[int, float] = {}   # cap -> lowest TDP that held a whole window
+        self.lowest_ok: Optional[float] = None
+        self.held_at_tdp = False                # a window held since the last TDP write
+        self.dips = False                       # the last held window dipped under the p5 line
+        self.search_probe = False
+        self.search_restore_pending = False
+        self.acquisition_restore: Optional[Tuple[float, str, int, float]] = None
+        self.probe_bad = 0
+        self.search_at: Dict[int, float] = {}
+        self.search_failures: Dict[int, int] = {}
+        self.probe_from: Optional[float] = None  # the level a step down came from (until it holds)
+        self.hold = False
+        self.window: List[Dict[str, Any]] = []
+        self.window_start = 0.0
+        self.recent: Deque[Optional[float]] = deque(maxlen=SUSTAIN_S)
+        self.started: set = set()
+        self.fast_at = -1e9
+        self.changed_at = -1e9
+        self.healthy_since: Optional[float] = None
+        self.epoch: Any = -1
+        self.cap = 0
+        self.last: Dict[str, Any] = {}
+        self.learned = False
+        self.fast = True
+        self.fail_streak = 0                    # failed windows in a row (bold: a raise needs 2)
+        self.stable = False                     # the level is locked (no probing down)
+        self.stable_cap = 0
+        self.stable_tdp: Optional[float] = None
+        self.same_windows = 0                   # held windows in a row at this TDP
+        self.lighter_windows = 0                # held windows in a row with the draw far under the limit
+        self._predictive_invalid = 0
+        self._predictive_last_tick = None
+        self._predictive_context = None
+
+    @property
+    def floor_fail(self) -> Dict[int, float]:
+        """Active floors (cap -> the TDP that failed), for status and tests."""
+        now = self.clock()
+        return {c: f[0] for c, f in self.floors.items() if now < f[1]}
+
+    def _note(self, kind: str, **fields: Any) -> None:
+        if self.journal:
+            try:
+                self.journal(kind, **fields)
+            except Exception:
+                pass
+
+    # ------------------------------------------------------------------ session
+    def stop(self, reason: str = "session-end") -> Dict[str, Any]:
+        result: Dict[str, Any] = {"restored": False}
+        if self.owned:
+            result = self._wrote(self.actuator.restore_if_owned())
+            self._note("governor-restore", reason=reason, restored=result.get("restored"), error=result.get("error"))
+        if result.get("success") is False or result.get("error"):
+            # The player's TDP is still owed: retried every tick, no new claim until it is back.
+            self.restore_pending = True
+            self.window = []
+            return result
+        self.restore_pending = False
+        self._reset_session()
+        return result
+
+    def _limits(self) -> Dict[str, Optional[float]]:
+        st = self._act()
+        low = max(MIN_TDP_W, float(st.get("minimum_tdp_w") or 0.0))
+        return {"low": low, "ceiling": st.get("initial_tdp_w") or st.get("ceiling_tdp_w"), "draw": st.get("draw_w")}
+
+    def _start(self, key: str, objective: str) -> None:
+        claim = self._wrote(self.actuator.claim())
+        if not claim.get("owned"):
+            self.paused = claim.get("error") or "TDP control is not available"
+            self._note("governor-unavailable", error=self.paused)
+            return
+        self.owned = True
+        self.key = key
+        self.objective = objective
+        lim = self._limits()
+        self.player_ceiling = float(lim["ceiling"] or 15.0)
+        self.ceiling = self._ceiling_for(objective)
+        self.tdp = self.player_ceiling
+        if self.ceiling < self.tdp - 0.05:
+            self._write(self.ceiling, "autopilot-ceiling")
+        now = self.clock()
+        failures = self.model.floor_failures(key) if self.model else {}
+        for point, (tdp, age, n) in failures.items():
+            if point.startswith("cap") and point[3:].isdigit():
+                left = min(FLOOR_BACKOFF_MAX_S, FLOOR_BACKOFF_S * 2 ** min(3, max(1, n) - 1)) - age
+                if left > 0:
+                    self.floors[int(point[3:])] = (float(tdp), now + left, max(1, n))
+        self._note("governor-start", key=key, objective=objective, ceiling_w=self.ceiling)
+
+    def _top(self) -> float:
+        """The highest TDP allowed now: the session ceiling, lowered by heat."""
+        return min(x for x in (self.ceiling, self.thermal_ceiling) if x is not None)
+
+    def _ceiling_for(self, objective: str) -> float:
+        player = self.player_ceiling or 15.0
+        if self.dock:
+            # Dock (user, 3.1.0): a high TDP is fine on the TV, the temperature guards it. SteamOS
+            # gives 20 W on the dock's power (Deck report 3.1.2): the Governor used to pull it back
+            # to 15 W and the pilot then dropped to x2.4 "at full power".
+            return player
+        return min(player, AUTOPILOT_MAX_W)
+
+    def _first_level(self, cap: int) -> None:
+        """The first TDP at a point: what held last time plus a watt, else the objective's start."""
+        if self.experimental_hpcg or self.objective == "quality" or not self.ceiling:
+            return
+        learned = self.model.get(f"{self.key}|cap{cap}") if self.model else None
+        if learned and learned.get("tdp_w"):
+            target, why = float(learned["tdp_w"]) + 1.0, "warm-start"
+        elif (self.key, self.objective) not in self.started:
+            # A fresh game starts low; later unknown points keep the level the session reached.
+            # The game list (user, 3.1.0): a light game starts at 7 W, a heavy one at the ceiling.
+            if self.start_hint is not None:
+                target, why = min(self.start_hint, self.ceiling), "start-level-game-class"
+            else:
+                target, why = START_W.get(self.objective, self.ceiling), "start-level"
+        else:
+            return
+        self.started.add((self.key, self.objective))
+        floor = self._floor(cap)
+        target = max(target, floor) if floor else target
+        if target < self.ceiling - 0.05 and (self.tdp is None or self.tdp > target + 0.05):
+            if self._write(target, why):
+                self.probe_from = self.ceiling
+
+    def _floor(self, cap: int) -> float:
+        """The lowest TDP a probe may try at this point (0 = none)."""
+        f = self.floors.get(cap)
+        if not f or self.clock() >= f[1]:
+            return 0.0
+        return f[0] + (1.0 + BALANCED_MARGIN_W if self.objective == "balanced" else 1.0)
+
+    def _failed(self, cap: int, tdp: float) -> None:
+        """A step to ``tdp`` did not hold: a floor that expires, longer when it repeats."""
+        prev = self.floors.get(cap)
+        n = prev[2] + 1 if prev and abs(prev[0] - tdp) < 0.55 else 1
+        backoff = min(FLOOR_BACKOFF_MAX_S, FLOOR_BACKOFF_S * 2 ** min(3, n - 1))
+        self.floors[cap] = (tdp, self.clock() + backoff, n)
+        if self.model:
+            self.model.record_floor_failure(self.key, f"cap{cap}", tdp, count=n)
+        self._note("governor-floor", cap=cap, tdp=tdp, repeats=n, backoff_s=backoff)
+
+    def _write(self, watts: float, why: str, *, force: bool = False) -> bool:
+        lim = self._limits()
+        ceiling = self._top()
+        target = round(max(lim["low"] or MIN_TDP_W, min(ceiling, watts)), 1)
+        if not force and self.tdp is not None and abs(target - self.tdp) < 0.05:
+            return False
+        result = self._wrote(self.actuator.set_tdp_w(target))
+        if not result.get("success"):
+            state = result.get("state") or {}
+            if state.get("external_change"):
+                self.owned = False
+                self.external_at = self.clock() if self.external_at is None else self.external_at
+            else:
+                self._note("governor-write-failed", watts=target, error=result.get("error"))
+            return False
+        self._note("governor-tdp", watts=target, was=self.tdp, why=why)
+        observed = (result.get("state") or {}).get("observed_tdp_w")
+        self.tdp = float(observed) if isinstance(observed, (int, float)) and math.isfinite(observed) and observed > 0 else target
+        self.held_at_tdp = False
+        self.changed_at = self.clock()
+        self.window = []
+        return True
+
+    def _external(self, now: float) -> bool:
+        """An outside TDP change: SteamOS's own after a charger change (take over again, its
+        value is the new ceiling), else the player's (pause for this game). True while waiting."""
+        observed = self._act().get("observed_tdp_w")
+        steamos = (isinstance(observed, (int, float)) and self.player_ceiling is not None
+                   and abs(observed - self.player_ceiling) < 0.55)
+        if now - self.ac_changed_at <= AC_GRACE_S or steamos:
+            # A charger change, or SteamOS putting its own TDP back (after sleep or a game start:
+            # the very value it had when the Governor took over), not the player's slider.
+            was = self.tdp
+            self.external_at = None
+            claim = self._wrote(self.actuator.claim())
+            if not claim.get("owned"):
+                self._pause(claim.get("error") or "TDP control is not available")
+                return True
+            self.owned = True
+            self.player_ceiling = float(self._limits()["ceiling"] or self.player_ceiling or 15.0)
+            self.ceiling = self._ceiling_for(self.objective)
+            self.tdp = self.player_ceiling
+            self._note("governor-reclaimed", reason="steamos-restore" if steamos else "power-source", ac=self.ac,
+                       ceiling_w=self.ceiling, was=was)
+            if was is not None and was < self.ceiling - 0.05 and self.objective != "quality":
+                self._write(was, "power-source")   # keep the level the session had reached
+            elif self.ceiling < self.tdp - 0.05:
+                self._write(self.ceiling, "autopilot-ceiling")
+            self.window, self.window_start = [], now
+            return False
+        if now - self.external_at < EXTERNAL_WAIT_S:
+            return True
+        self.external_at = None
+        self._pause("TDP changed outside GFG Extreme (Steam's slider?): the Governor stays off for this game")
+        return True
+
+    def _pause(self, reason: str) -> None:
+        self.paused = reason
+        self.owned = False
+        self._note("governor-paused", reason=reason)
+
+    # ------------------------------------------------------------------ tick
+    def tick(self, sample: Dict[str, Any]) -> Dict[str, Any]:
+        """One second. sample: key (game|refresh|objective), objective, cap (the locked point,
+        0 = none), hold_ceiling, epoch, real, pace, over_budget, ring_miss (per second), temp_c,
+        draw_w, experiment (Power Split / GPU clock trying a step), game (bool)."""
+        now = self.clock()
+        ac = sample.get("ac")
+        if isinstance(ac, bool):
+            if self.ac is not None and ac != self.ac:
+                self.ac_changed_at = now
+                self._note("governor-power-source", ac=ac)
+            self.ac = ac
+        if self.restore_pending:
+            self.stop("retry-restore")
+            if self.restore_pending:
+                return self.status()
+        if not self.enabled or not sample.get("game"):
+            if self.owned or self.key:
+                self.stop("no-game" if self.enabled else "disabled")
+            return self.status()
+        key = str(sample.get("key") or "")
+        objective = sample.get("objective") if sample.get("objective") in OBJECTIVES else "balanced"
+        self.dock = bool(sample.get("dock"))
+
+
+        hint = sample.get("start_w")
+        self.start_hint = float(hint) if isinstance(hint, (int, float)) and hint > 0 else None
+        if key != self.key:
+            if self.owned:
+                self.stop("context-change")
+                if self.restore_pending:
+                    return self.status()
+            self._reset_session()
+            self.key = key
+            # The reset clears the session's dock flag: the ceiling taken at the start needs it.
+            self.dock = bool(sample.get("dock"))
+
+
+            self.start_hint = float(hint) if isinstance(hint,(int,float)) and hint>0 else None
+            if self.enabled:
+                self._start(key, objective)
+            self.window_start = now
+        temp = sample.get("temp_c")
+        if (self.search_probe or self.acquisition_restore is not None or (self.experimental_hpcg and self.probe_from is not None)) and temp is not None and temp >= HOT_C:
+            # Never let a profile transition or a retry raise a hot APU.
+            if self.tdp is not None:
+                self.thermal_ceiling = min(self._top(), self.tdp)
+            if self.search_probe:
+                self._cancel_search(now, "thermal")
+            self.acquisition_restore = None
+            self.probe_from = None
+            if self.owned and self._thermal(now, temp):
+                return self.status()
+        if self.acquisition_restore is not None and self.owned:
+            self._retry_acquisition_restore()
+            return self.status()
+        if self.experimental_hpcg and self.owned and self.probe_from is not None and not self.search_probe:
+            # Abort a lowered, unconfirmed point before changing policy; never overwrite
+            # an external control or a hot limit. Existing recovery keeps ownership journal.
+            if self._verified().get("external_change"):
+                self.tdp = self.probe_from
+                self.probe_from = None
+                self.owned = False
+                self.external_at = now
+            elif objective != self.objective and (temp is None or temp < HOT_C):
+                self._restore_acquisition(self.probe_from, "predictive-objective-change")
+                return self.status()
+        if objective != self.objective and self.owned:
+            if self.search_probe and not self._finish_search(now, False):
+                return self.status()
+            self.search_at.clear()
+            self.search_failures.clear()
+            self.objective = objective
+            self._unlock("objective-changed")
+            self.ceiling = self._ceiling_for(objective)
+            if self.tdp is not None and self.tdp > self.ceiling + 0.05:
+                self._write(self.ceiling, "autopilot-ceiling")
+            if objective not in WARM_C and not self.dock:
+                self.warm, self.warm_cool_since = False, None
+            self.window = []
+            self.window_start = now
+            self.recent.clear()
+            self.probe_from = None
+            if objective == "quality":
+                self._write(self.ceiling or 15.0, "quality")
+            elif self.cap > 0:
+                self._first_level(self.cap)
+        if self.external_at is None and self.owned and self._verified().get("external_change"):
+            if self.search_probe:
+                previous = self.probe_from
+                self._cancel_search(now, "external-change")
+                # If SteamOS reclaims the control, resume the verified point,
+                # never the abandoned experimental limit.
+                if previous is not None:
+                    self.tdp = previous
+            self.owned = False
+            self.external_at = now
+        if self.external_at is not None and not self.paused:
+            if self._external(now):
+                return self.status()
+        if self.paused or not self.owned:
+            return self.status()
+
+        if self._thermal(now, temp):
+            return self.status()
+        if self.experimental_hpcg:
+            sig = (sample.get("epoch"), sample.get("cap"), objective, sample.get("predictive_context"), ac, self.dock)
+            jump = self._predictive_last_tick is not None and not 0 <= now - self._predictive_last_tick <= 10
+            changed = self._predictive_context is not None and sig != self._predictive_context
+            self._predictive_last_tick, self._predictive_context = now, sig
+            if jump or changed or sample.get("hold_ceiling"):
+                self.window, self.window_start = [], now
+                self.recent.clear()
+                self.healthy_since = None
+                self._predictive_invalid = 0
+                self._unlock("predictive-context")
+                if self.probe_from is not None and (temp is None or temp < HOT_C):
+                    if self.search_probe:
+                        self._finish_search(now, False)
+                    else:
+                        self._restore_acquisition(self.probe_from, "predictive-context-rollback")
+                    return self.status()
+        if sample.get("hold_ceiling"):
+            if self.search_probe and not self._finish_search(now, False):
+                return self.status()
+            self.hold = True
+            self._write(self.ceiling or 15.0, "pilot-measures")
+            self.window, self.window_start, self.healthy_since = [], now, None
+            self.recent.clear()
+            self.probe_from = None
+            return self.status()
+        self.hold = False
+        cap = int(sample.get("cap") or 0)
+        if sample.get("epoch") != self.epoch or cap != self.cap:
+            if self.search_probe and not self._finish_search(now, False):
+                return self.status()
+            first = cap > 0 and cap != self.cap
+            self.epoch = sample.get("epoch")
+            self.cap = cap
+            self.window = []
+            self.window_start = now
+            self.healthy_since = None
+            self.recent.clear()
+            self.fail_streak = 0
+            if first and self.stable and cap == self.stable_cap and self.stable_tdp is not None:
+                # Back from a pilot trial to the locked point: straight to its locked level.
+                self._write(self.stable_tdp, "stable-point")
+            elif first:
+                self._unlock("point-changed")   # a new policy epoch alone (Power Split) keeps the lock
+                self.learned = False
+                self._first_level(cap)
+        if self.cap <= 0:
+            self.window = []
+            self.window_start = now
+            self.last = {"ok": None, "reason": "no-cap"}
+            return self.status()
+        if self.experimental_hpcg and self.probe_from is not None and not self.search_probe:
+            from .governor_predictive import number
+            real, pace = number(sample.get("real")), number(sample.get("pace"))
+            valid = real is not None and (not sample.get("pace_required") or pace is not None) and sample.get("predictive_fresh", True)
+            self._predictive_invalid = 0 if valid else self._predictive_invalid + 1
+            bad = valid and (real < SHORT_RATIO.get(self.objective, FAST_SHORT_RATIO) * self.cap or (pace is not None and pace < PACE_RATIO.get(self.objective, PACE_MIN)) or (sample.get("over_budget") or 0) >= 1 or (sample.get("ring_miss") or 0) > 0)
+            severe = valid and (real < SEVERE_RATIO * self.cap or (pace is not None and pace < SEVERE_RATIO))
+            self.probe_bad = self.probe_bad + 1 if bad else 0
+            if now > self.changed_at and (severe or self.probe_bad >= 2 or self._predictive_invalid >= 3 or now - self.changed_at >= 14):
+                self._restore_acquisition(self.probe_from, "predictive-probe-rollback")
+                self.probe_bad = self._predictive_invalid = 0
+                return self.status()
+        real = sample.get("real")
+        self.recent.append(None if real is None else float(real))
+        if self.search_probe:
+            if self._search_guard(now, sample):
+                return self.status()
+            if now - self.changed_at >= (14 if self.experimental_hpcg else 2 * WINDOW_S):
+                self._finish_search(now, False)
+                return self.status()
+        elif self.experimental_hpcg and self._predictive_recover(now, sample, temp):
+            return self.status()
+        elif self._fast_guard(now, sample):
+            return self.status()
+        if now - self.changed_at < SETTLE_S:
+            self.window_start = now
+            return self.status()
+        self.window.append(sample)
+        if now - self.window_start < (FAST_WINDOW_S if self.fast else WINDOW_S):
+            return self.status()
+        temp_ok = temp is None or temp < HOT_C
+        verdict = healthy(self.window, self.cap, temp_ok, HOLD_RATIO.get(self.objective, 0.97),
+                          pace_min=PACE_RATIO.get(self.objective, PACE_MIN),
+                          median=self.objective == "autopilot")
+        if len(self.window) < COVERAGE * (now - self.window_start):
+            verdict = {"ok": None, "reason": "no-data"}   # missed ticks: too few seconds were seen
+        draws = [s["draw_w"] for s in self.window if isinstance(s.get("draw_w"), (int, float))]
+        verdict["draw"] = round(statistics.median(draws), 2) if draws else None
+        if self.objective in SEARCH_BACKOFF:
+            # Search is more conservative than the ordinary acquisition window.
+            # Do not accept sparse telemetry or a stale PACE estimate as proof.
+            count = len(self.window)
+            valid_real = sum(isinstance(x.get("real"), (int, float)) and math.isfinite(x["real"]) for x in self.window)
+            required = [x for x in self.window if x.get("pace_required")]
+            valid_pace = sum(isinstance(x.get("pace"), (int, float)) and math.isfinite(x["pace"]) for x in required)
+            verdict["search_coverage"] = (count >= SEARCH_COVERAGE * (now - self.window_start)
+                                          and valid_real >= SEARCH_COVERAGE * count
+                                          and valid_pace >= SEARCH_COVERAGE * len(required))
+        if self.experimental_hpcg:
+            from .governor_predictive import choose_descent, verified_draws
+            duration = now-self.window_start
+            evidence = verified_draws(self.window, cap=self.cap, current=self.tdp, duration=duration) if self.tdp is not None else None
+            verdict["predictive_evidence"] = evidence is not None
+            verdict["predictive_target"] = choose_descent(self.window, cap=self.cap, objective=self.objective,
+                current=self.tdp, floor=self._floor(self.cap) or self._limits()["low"] or MIN_TDP_W,
+                duration=duration) if evidence is not None else None
+        self.window = []
+        self.window_start = now
+        self.last = verdict
+        self._decide(now, verdict, temp)
+        return self.status()
+
+    def _stable_check(self, draw: Any) -> bool:
+        """True while the level is locked (no step down this window)."""
+        lighter = isinstance(draw, (int, float)) and self.tdp is not None and self.tdp - draw >= DRAW_JUMP_W
+        if self.stable:
+            self.lighter_windows = self.lighter_windows + 1 if lighter else 0
+            if self.lighter_windows < LIGHTER_WINDOWS:
+                return True
+            self._unlock("lighter-scene")
+            return False
+        f = self.floors.get(self.cap)
+        low = self._limits()["low"] or MIN_TDP_W
+        below = (f is not None and self.tdp is not None and f[0] >= self.tdp - STABLE_FLOOR_W) or (
+            self.tdp is not None and self.tdp <= low + 0.05)
+        if self.same_windows >= STABLE_WINDOWS and below and not lighter:
+            self.stable = True
+            self.stable_cap, self.stable_tdp = self.cap, self.tdp
+            self.lighter_windows = 0
+            self._note("governor-stable", cap=self.cap, tdp_w=self.tdp)
+            if self.model and self.key:
+                self.model.record(f"{self.key}|stable", str(self.cap), self.tdp)
+            return True
+        return False
+
+    def _unlock(self, why: str) -> None:
+        if self.stable:
+            self._note("governor-unlocked", reason=why, cap=self.cap, tdp_w=self.tdp)
+        self.stable = False
+        self.stable_cap, self.stable_tdp = 0, None
+        self.same_windows = 0
+        self.lighter_windows = 0
+
+    def _thermal(self, now: float, temp: Optional[float]) -> bool:
+        """True when the temperature decided this second."""
+        if temp is None:
+            self.cool_since = None
+            return False
+        if temp >= CRITICAL_C:
+            self.thermal_ceiling = self._limits()["low"]
+            self.cool_since = None
+            self._write(self.thermal_ceiling or MIN_TDP_W, "critical-temperature")
+            return True
+        warm = WARM_C.get(self.objective, WARM_DOCK_C if self.dock else None)
+        if warm is not None:
+            if temp >= warm:
+                self.warm_cool_since = None
+                if not self.warm:
+                    self.warm = True
+                    self._note("governor-warm", temp_c=temp, tdp_w=self.tdp)
+            elif self.warm and temp < WARM_COOL_C:
+                if self.warm_cool_since is None:
+                    self.warm_cool_since = now
+                elif now - self.warm_cool_since >= COOL_S:
+                    self.warm, self.warm_cool_since = False, None
+                    self._note("governor-cooled", temp_c=temp, warm=True)
+            elif temp >= WARM_COOL_C:
+                self.warm_cool_since = None
+        if temp < COOL_C and self.thermal_ceiling is not None:
+            if self.cool_since is None:
+                self.cool_since = now
+            elif now - self.cool_since >= COOL_S:
+                self.thermal_ceiling = None
+                self.cool_since = None
+                self._note("governor-cooled", temp_c=temp)
+                if self.objective == "quality":
+                    self._write(self.ceiling or 15.0, "cooled")
+        elif temp >= COOL_C:
+            self.cool_since = None
+        return False
+
+    def _binding(self, draw: Any) -> bool:
+        """The limit is what holds the game: the draw sits at it (unknown draw counts as yes)."""
+        if not isinstance(draw, (int, float)) or self.tdp is None:
+            return True
+        return float(draw) >= self.tdp - DRAW_BINDING_W
+
+    def _cancel_search(self, now: float, reason: str) -> None:
+        """Thermal and ownership safety take precedence; never restore over either."""
+        self.search_at[self.cap] = now + search_backoff(self.objective, 1)
+        self.search_probe = False
+        self.search_restore_pending = False
+        self.probe_from = None
+        self.probe_bad = 0
+        self.window, self.window_start = [], now
+        self.recent.clear()
+        self._unlock(reason)
+        self._note("governor-search-cancelled", reason=reason, cap=self.cap)
+
+    def _finish_search(self, now: float, success: bool) -> bool:
+        if not self.search_probe or self.probe_from is None:
+            return True
+        if not success or self.search_restore_pending:
+            self.search_restore_pending = True
+            target = min(self.probe_from, self._top())
+            if not self._write(target, "search-rollback", force=True):
+                if not self.owned and self.external_at is not None:
+                    previous = self.probe_from
+                    self._cancel_search(now, "external-change")
+                    if previous is not None:
+                        self.tdp = previous
+                elif self.owned and self._act().get("owned") is False:
+                    # An unverified actuator write can drop its internal ownership.
+                    # Its recovery journal still owes the original player limits.
+                    result = self._wrote(self.actuator.restore_if_owned())
+                    if result.get("success") is False or result.get("error"):
+                        self.restore_pending = True
+                    else:
+                        self._cancel_search(now, "actuator-recovery")
+                        self._pause("TDP rollback could not be verified; player limits restored if owned")
+                return False
+            n = self.search_failures.get(self.cap, 0) + 1
+            self.search_failures[self.cap] = n
+            self.search_at[self.cap] = now + search_backoff(self.objective, n)
+            self.fast_at = now
+            self.healthy_since = None
+            self.recent.clear()
+            self.window, self.window_start = [], now
+            self._note("governor-search-rejected", cap=self.cap, retry_s=search_backoff(self.objective, n))
+        else:
+            self.search_failures.pop(self.cap, None)
+            self.search_at[self.cap] = now + search_backoff(self.objective, 1)
+            self.floors.pop(self.cap, None)
+            if self.model and self.key:
+                self.model.record_floor_failure(self.key, f"cap{self.cap}", None)
+            self.stable = True
+            self.stable_cap, self.stable_tdp = self.cap, self.tdp
+            self.last_good[self.cap] = min(self.last_good.get(self.cap, self.tdp), self.tdp)
+            self.lowest_ok = self.tdp if self.lowest_ok is None else min(self.lowest_ok, self.tdp)
+            self.held_at_tdp = True
+            self.healthy_since = now
+            self.learned = False
+            if self.model and self.key:
+                self.model.record(f"{self.key}|stable", str(self.cap), self.tdp)
+            self._note("governor-search-accepted", cap=self.cap, tdp_w=self.tdp)
+        self.search_probe = False
+        self.search_restore_pending = False
+        self.probe_from = None
+        self.probe_bad = 0
+        return True
+
+    def _search_guard(self, now: float, sample: Dict[str, Any]) -> bool:
+        """Fast rollback only for a periodic experiment, never normal acquisition."""
+        if not self.search_probe or self.probe_from is None:
+            return False
+        if self.search_restore_pending:
+            self._finish_search(now, False)
+            return True
+        real, pace = sample.get("real"), sample.get("pace")
+        vr = isinstance(real, (int, float)) and math.isfinite(real)
+        vp = isinstance(pace, (int, float)) and math.isfinite(pace)
+        bad = ((vr and real < SHORT_RATIO.get(self.objective, FAST_SHORT_RATIO) * self.cap)
+               or (vp and pace < PACE_RATIO.get(self.objective, PACE_MIN))
+               or (sample.get("over_budget") or 0) >= 1
+               or (sample.get("ring_miss") or 0) > 0)
+        self.probe_bad = self.probe_bad + 1 if bad else 0
+        severe = ((vr and real < SEVERE_RATIO * self.cap) or (vp and pace < SEVERE_RATIO))
+        if severe or self.probe_bad >= 2:
+            self._finish_search(now, False)
+            return True
+        return False
+
+    def _maybe_search(self, now: float, draw: Any, verdict: Optional[Dict[str, Any]] = None) -> None:
+        """One watt below a known good point. Never relax the original guards."""
+        if not self.stable or self.objective not in SEARCH_BACKOFF or self.tdp is None or self.probe_from is not None:
+            return
+        if self.cap <= 0 or self.warm or self.thermal_ceiling is not None:
+            return
+        if verdict is None or not self._search_healthy(verdict):
+            return
+        if self.experimental_hpcg:
+            if verdict.get("predictive_evidence") is not True:
+                return
+            if self._floor(self.cap) >= self.tdp - .95 and (not isinstance(draw, (int, float)) or self.tdp - draw < 1.8):
+                return
+        low = self._limits()["low"] or MIN_TDP_W
+        if self.tdp - STEP_DOWN_W < low - .05:
+            return
+        due = self.search_at.setdefault(self.cap, now + search_backoff(self.objective, 1))
+        if now < due:
+            return
+        previous = self.tdp
+        if self._write(previous - STEP_DOWN_W, "adaptive-search"):
+            if self.tdp >= previous - .45:
+                self.search_at[self.cap] = now + search_backoff(self.objective, 1)
+                return
+            self.search_probe = True
+            self.search_restore_pending = False
+            self.probe_from = previous
+            self.probe_bad = 0
+            self.recent.clear()
+            self.window_start = now
+        elif self.owned:
+            # Even a failed write may have changed one PPT limit. The actuator
+            # journal identifies our changes; restore the known point before
+            # any further search or learning.
+            self.search_probe = True
+            self.probe_from = previous
+            self.search_restore_pending = True
+            self._finish_search(now, False)
+        else:
+            self.search_at[self.cap] = now + search_backoff(self.objective, 1)
+
+    def _search_healthy(self, verdict: Dict[str, Any]) -> bool:
+        pace = verdict.get("pace")
+        return bool(verdict.get("ok") is True
+                    and verdict.get("search_coverage") is True
+                    and verdict.get("real", 0) >= .985 * self.cap
+                    and verdict.get("p5", 0) >= .97 * self.cap
+                    and (pace is None or pace >= .99)
+                    and (verdict.get("over_budget") or 0) == 0
+                    and (verdict.get("ring_miss") or 0) == 0)
+
+    def _restore_acquisition(self, target: float, reason: str) -> None:
+        """A rejected initial probe remains rejected until its rollback is verified."""
+        assert self.tdp is not None
+        self.acquisition_restore = (target, reason, self.cap, self.tdp)
+        self._retry_acquisition_restore()
+
+    def _retry_acquisition_restore(self) -> None:
+        pending = self.acquisition_restore
+        if pending is None:
+            return
+        target, reason, cap, failed = pending
+        if self._write(target, reason, force=True):
+            self._failed(cap, failed)
+            self.acquisition_restore = None
+            self.probe_from = None
+            self.recent.clear()
+            self.window = []
+            self.window_start = self.clock()
+            return
+        if not self.owned and self.external_at is not None:
+            # External controls win. A subsequent SteamOS reclaim can use
+            # the last good level instead of the abandoned lower limit.
+            self.tdp = min(target, self._top())
+            self.acquisition_restore = None
+            self.probe_from = None
+        elif self.owned and self._act().get("owned") is False:
+            result = self._wrote(self.actuator.restore_if_owned())
+            if result.get("success") is False or result.get("error"):
+                self.restore_pending = True
+            else:
+                self.acquisition_restore = None
+                self.probe_from = None
+                self._unlock("actuator-recovery")
+                self._pause("TDP rollback could not be verified; player limits restored if owned")
+
+    def _predictive_recover(self, now: float, sample: Dict[str, Any], temp: Optional[float]) -> bool:
+        """Bounded early recovery for a confirmed, power-bound native-FPS deficit."""
+        from .governor_predictive import number
+        if (self.probe_from is not None or self.tdp is None or self.ceiling is None
+                or self.cap <= 0 or temp is None or temp >= HOT_C
+                or now-self.changed_at < SETTLE_S or now-self.fast_at < FAST_GAP_S
+                or not sample.get("predictive_fresh", True)):
+            return False
+        draw = number(sample.get("draw_w"))
+        if draw is None or not self._binding(draw) or self.tdp >= self._top()-.05:
+            return False
+        recent = list(self.recent)
+        severe = len(recent) >= 2 and all(number(v) is not None and v < SEVERE_RATIO*self.cap for v in recent[-2:])
+        short = len(recent) >= 3 and all(number(v) is not None and v < SHORT_RATIO.get(self.objective, FAST_SHORT_RATIO)*self.cap for v in recent[-3:])
+        if not severe and not short:
+            return False
+        previous = self.tdp
+        self.fast = False
+        self.fast_at = now
+        self.healthy_since = None
+        self.recent.clear()
+        self._unlock("predictive-load-recovery")
+        if not self._write(previous + (2 if severe else 1), "predictive-load-recovery") and self.owned:
+            self._restore_acquisition(previous, "predictive-recovery-write-failed")
+        return True
+
+    def _fast_guard(self, now: float, sample: Dict[str, Any]) -> bool:
+        """Up fast: the last 3 s short of the cap at a binding limit get watts back at once."""
+        probing = self.probe_from is not None and now - self.changed_at < 30.0
+        # Our own step down that did not hold is taken back after 3 s: that is not a raise, the
+        # level was checked already. Anything else in Autopilot needs 5 of 6 s short.
+        n = SUSTAIN_S if self.objective == "autopilot" and not probing else 3
+        last = list(self.recent)[-n:]
+        if self.tdp is None or self.ceiling is None or len(last) < n or None in last:
+            return False
+        ceiling = self._top()
+        if self.tdp >= ceiling - 0.05 or now - self.fast_at < FAST_GAP_S:
+            return False
+        # Autopilot: the second-best of 6 s (5 of 6 short); the modes: the median of 3 s.
+        med = sorted(last)[-2] if n == SUSTAIN_S else statistics.median(last)  # type: ignore[arg-type]
+        if med >= SHORT_RATIO.get(self.objective, FAST_SHORT_RATIO) * self.cap or not self._binding(sample.get("draw_w")):
+            return False
+        severe = med < SEVERE_RATIO * self.cap
+        bold = self.objective in BOLD
+        if self.probe_from is not None and now - self.changed_at < 30.0:
+            # The step down did not hold: back to where it came from, and a floor at this level.
+            target, why = self.probe_from, "fast-restore"
+        elif bold and not severe:
+            return False   # a mild shortfall waits for the windows to confirm it
+        elif bold:
+            target, why = self.tdp + STEP_UP_W, "fast-severe"   # a collapse: 2 W, not the ceiling
+        elif severe:
+            target, why = ceiling, "fast-severe"   # a collapse, not a shortfall: full power now
+        else:
+            target, why = self.tdp + STEP_UP_W, "fast-raise"
+        self.fast = False
+        self.fast_at = now
+        self.healthy_since = None
+        self.recent.clear()
+        if why == "fast-restore":
+            self._restore_acquisition(target, f"{why}:{med:.0f}/{self.cap}")
+        else:
+            self.probe_from = None
+            self._write(target, f"{why}:{med:.0f}/{self.cap}")
+        return True
+
+    def _decide(self, now: float, verdict: Dict[str, Any], temp: Optional[float]) -> None:
+        assert self.tdp is not None and self.ceiling is not None
+        if self.search_probe:
+            if verdict["ok"] is None:
+                return
+            accepted = self._search_healthy(verdict) and (temp is None or temp < HOT_C)
+            if self.experimental_hpcg:
+                accepted = accepted and verdict.get("predictive_evidence") is True
+            self._finish_search(now, accepted)
+            return
+        if temp is not None and temp >= HOT_C:
+            # Too hot: the ceiling comes down a watt per window until it cools.
+            self.thermal_ceiling = max(self._limits()["low"] or MIN_TDP_W, (self.thermal_ceiling or self.tdp) - 1.0)
+            self._write(self.tdp, "hot")
+            return
+        if verdict["ok"] is False:
+            self.healthy_since = None
+            self.fast = False
+            if verdict["reason"] in ("below-cap", "pace", "gpu-budget", "ring-miss"):
+                severe = verdict.get("real", 0.0) < SEVERE_RATIO * self.cap
+                self.fail_streak += 1
+                self._unlock(f"window-failed:{verdict['reason']}")
+                if self.probe_from is not None:
+                    # The last step down did not hold a whole window: back up, a floor here.
+                    target = self.probe_from if self.objective in BOLD else max(self.probe_from, self.tdp + STEP_UP_W)
+                    self.fail_streak = 0
+                    self._restore_acquisition(target, f"window-failed:{verdict['reason']}" + (":severe" if severe else ""))
+                    return
+                elif self.objective in BOLD:
+                    if self.fail_streak < CONFIRM_WINDOWS:
+                        return   # one window is not proof: check again before adding watts
+                    target = self.tdp + (STEP_UP_W if severe else BOLD_UP_W)
+                else:
+                    target = self.tdp + (SEVERE_STEP_W if severe else STEP_UP_W)
+                self.probe_from = None
+                self.fail_streak = 0
+                self._write(target, f"window-failed:{verdict['reason']}" + (":severe" if severe else ""))
+            return
+        if verdict["ok"] is not True:
+            self.healthy_since = None
+            self.same_windows = 0
+            self.fail_streak = 0
+            return
+        if self.experimental_hpcg and self.probe_from is not None and verdict.get("predictive_evidence") is not True:
+            self._restore_acquisition(self.probe_from, "predictive-insufficient-evidence")
+            return
+        if self.probe_from is not None and verdict.get("real", self.cap) < DOWN_RATIO * self.cap:
+            # Our own step down made the dip: a dip is tolerated, not bought with a step. Back
+            # to the level it came from, a floor here.
+            self._restore_acquisition(self.probe_from, "step-dipped")
+            return
+        # The level holds a whole window.
+        self.fail_streak = 0
+        self.same_windows = self.same_windows + 1 if self.held_at_tdp else 1
+        if self.probe_from is not None:
+            self.probe_from = None
+            prev = self.floors.get(self.cap)
+            if prev and self.tdp <= prev[0] and self.model:
+                self.model.record_floor_failure(self.key, f"cap{self.cap}", None)  # lighter now
+        self.last_good[self.cap] = min(self.last_good.get(self.cap, self.tdp), self.tdp)
+        self.lowest_ok = self.tdp if self.lowest_ok is None else min(self.lowest_ok, self.tdp)
+        self.held_at_tdp = True
+        if self.healthy_since is None:
+            self.healthy_since = now
+        if not self.learned and now - self.healthy_since >= LEARN_AFTER_S and self.model:
+            self.learned = bool(self.model.record(f"{self.key}|cap{self.cap}", "tdp", self.tdp))
+        if self.objective == "quality":
+            return
+        dips = verdict.get("p5", self.cap) < P5_RATIO.get(self.objective, 0.90) * self.cap
+        if dips != self.dips:
+            self.dips = dips
+            if dips:
+                self._note("governor-dips", tdp_w=self.tdp, p5=verdict.get("p5"), cap=self.cap)
+        if dips or verdict.get("real", self.cap) < DOWN_RATIO * self.cap:
+            return
+        draw = verdict.get("draw")
+        if self._stable_check(draw):
+            self._maybe_search(now, draw, verdict)
+            return
+        floor = self._floor(self.cap) or self._limits()["low"] or MIN_TDP_W
+        step = FAST_STEP_W if self.fast or self.objective in BOLD else STEP_DOWN_W
+        target = self.tdp - step
+        if isinstance(draw, (int, float)) and self.tdp - draw >= DRAW_JUMP_W:
+            # The game uses clearly less than the limit: the limit goes to what it draws.
+            target = min(target, draw + DRAW_MARGIN_W)
+        target = max(target, floor)
+        if self.experimental_hpcg:
+            target = verdict.get("predictive_target")
+            if target is None or self.warm or self.thermal_ceiling is not None:
+                return
+            target = max(target, floor)
+        if target > self.tdp - 0.45:
+            return
+        frm = self.tdp
+        if self._write(target, "window-held"):
+            if not self.experimental_hpcg or self.tdp < frm - .45:
+                self.probe_from = frm
+                self.probe_bad = self._predictive_invalid = 0
+                self.healthy_since = None
+                self.learned = False
+        elif self.experimental_hpcg and self.owned:
+            self._restore_acquisition(frm, "predictive-write-failed")
+
+    def is_settling(self) -> bool:
+        return bool(self.search_probe or self.acquisition_restore is not None or self.restore_pending
+                    or (self.experimental_hpcg and self.probe_from is not None))
+
+    def settled(self) -> bool:
+        """Holding a point with no TDP step for two windows: other experiments (Power Split)
+        may run now without mixing into a Governor trial."""
+        return bool(self.owned and not self.paused and not self.hold and self.cap > 0 and self.probe_from is None
+                    and self.last.get("ok") is True and self.clock() - self.changed_at >= 2 * WINDOW_S)
+
+    def at_ceiling(self) -> bool:
+        """Nothing left to raise: the TDP is at its ceiling, or the Governor does not manage it."""
+        if not self.owned or self.paused or self.tdp is None or self.ceiling is None:
+            return True
+        ceiling = self._top()
+        return self.tdp >= ceiling - 0.05
+
+    def _wrote(self, result: Any) -> Any:
+        self._act_cache = None
+        return result
+
+    def _verified(self) -> Dict[str, Any]:
+        """The ownership check returns the actuator's readings too: they serve the rest of the tick."""
+        value = self.actuator.verify_ownership()
+        self._act_cache = (self.clock(), value)
+        return value
+
+    def _act(self) -> Dict[str, Any]:
+        """The actuator's readings (three sysfs files, the draw one an SMU query) once per tick:
+        the service asks for the Governor's status four or five times a second (3.2.2)."""
+        if not self.actuator:
+            return {}
+        now = self.clock()
+        if self._act_cache is not None and 0.0 <= now - self._act_cache[0] < ACT_CACHE_S:
+            return self._act_cache[1]
+        value = self.actuator.status()
+        self._act_cache = (now, value)
+        return value
+
+    def status(self) -> Dict[str, Any]:
+        act = self._act()
+        return {
+            "enabled": self.enabled,
+            "owned": self.owned,
+            "restore_pending": self.restore_pending,
+            "paused": self.paused,
+            "objective": self.objective,
+            "managing": bool(self.owned and self.cap > 0 and not self.paused),
+            "tdp_w": self.tdp,
+            "ceiling_w": self.ceiling,
+            "thermal_ceiling_w": self.thermal_ceiling,
+            "warm": self.warm,
+            "floor_fail_w": self.floor_fail.get(self.cap),
+            "probing": self.probe_from is not None,
+            "search_restore_pending": self.search_restore_pending,
+            "acquisition_restore_pending": self.acquisition_restore is not None,
+            "dips": self.dips,
+            "stable": self.stable and not self.search_probe,
+            "hold": self.hold,
+            "at_ceiling": self.at_ceiling(),
+            "settled": self.settled(),
+            "cap": self.cap,
+            "window": self.last,
+            "draw_w": act.get("draw_w"),
+            "observed_tdp_w": act.get("observed_tdp_w"),
+            "method": act.get("method"),
+        }
+
+
+==== FILE: py_modules/gfg_plugin/governor_battery.py | BLOB: 42b79bda7c8ccdb8683320d4f3075060119fa929 ====
+"""Battery state and time-to-empty from sysfs (smoothed, never guessed)."""
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Any, Dict, Optional
+
+POWER_SUPPLY = Path("/sys/class/power_supply")
+
+
+def _read(path: Path) -> Optional[str]:
+    try:
+        return path.read_text(encoding="utf-8").strip()
+    except (OSError, UnicodeError):
+        return None
+
+
+def _num(path: Path) -> Optional[float]:
+    value = _read(path)
+    try:
+        return float(value) if value is not None else None
+    except ValueError:
+        return None
+
+
+def read_battery(root: Path = POWER_SUPPLY) -> Dict[str, Any]:
+    """Battery readings plus external power, including a full battery on AC."""
+    online = []
+    for supply in sorted(root.glob("*")):
+        if (_read(supply / "type") or "").lower() in {"mains", "usb", "usb_c", "usb_pd", "wireless"}:
+            value = _read(supply / "online")
+            if value in {"0", "1"}:
+                online.append(value == "1")
+    external_power = any(online) if online else None
+    try:
+        candidates = sorted(root.glob("BAT*"))
+    except OSError:
+        candidates = []
+    for bat in candidates:
+        energy = _num(bat / "energy_now")
+        power = _num(bat / "power_now")
+        if energy is None:  # charge-based batteries report charge_now/current_now
+            charge, voltage, current = _num(bat / "charge_now"), _num(bat / "voltage_now"), _num(bat / "current_now")
+            if charge is not None and voltage is not None:
+                energy = charge * voltage / 1_000_000.0
+                power = abs(current) * voltage / 1_000_000.0 if current is not None else None
+        if energy is None:
+            continue
+        status = (_read(bat / "status") or "").lower()
+        # Charging proves external power when no online supply is exposed. Full
+        # and Not charging do not: some batteries report them while unplugged.
+        on_ac = external_power if external_power is not None else (True if status == "charging" else False if status == "discharging" else None)
+        return {
+            "external_power": on_ac,
+            "available": True,
+            "percent": _num(bat / "capacity"),
+            "discharging": status == "discharging",
+            "energy_uwh": energy,
+            "power_uw": abs(power) if power is not None else None,
+        }
+    return {"available": False, "external_power": external_power}
+
+
+class BatteryEstimator:
+    """Time to empty from an EMA of the discharge power, so it doesn't jitter."""
+
+    ALPHA = 0.08
+
+    def __init__(self) -> None:
+        self._ema: Optional[float] = None
+
+    def update(self, battery: Dict[str, Any]) -> Dict[str, Any]:
+        if not battery.get("available") or not battery.get("discharging"):
+            self._ema = None
+            return {**battery, "minutes_left": None}
+        power = battery.get("power_uw")
+        if power and power > 0:
+            self._ema = power if self._ema is None else self._ema + self.ALPHA * (power - self._ema)
+        minutes = None
+        if self._ema and self._ema > 500_000:  # ignore <0.5 W readings: noise
+            minutes = int(round(battery["energy_uwh"] / self._ema * 60.0))
+        return {**battery, "minutes_left": minutes}
+
+
+def format_minutes(minutes: Optional[int]) -> Optional[str]:
+    if minutes is None or minutes < 0:
+        return None
+    return f"{minutes // 60}h{minutes % 60:02d}" if minutes >= 60 else f"{minutes}m"
+
+
+==== FILE: py_modules/gfg_plugin/governor_device.py | BLOB: 836e08f8a3f8239a548cafcd037939b48261ef91 ====
+"""Device and display-mode detection for the Governor target policy.
+
+Targets (output FPS):
+
+* Steam Deck OLED (DMI ``Galileo``), handheld ........ 90
+* Steam Deck LCD  (DMI ``Jupiter``), handheld ........ 60 (an unlocked panel: its running 61-80 Hz)
+* Any device docked to an external display ........... 60
+
+Unknown hardware falls back to the internal panel's highest valid refresh rate.  60 FPS is a
+target only on the LCD and in the dock: on a 90 Hz panel (OLED) the target stays 90 even when
+the panel reports a lower refresh, and Autopilot's reduced goal is 45 (half the panel, even
+frame times), never 60.  On the LCD the target still follows a lower running refresh.
+"""
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Any, Dict, Iterable, Optional
+
+DMI_ROOT = Path("/sys/class/dmi/id")
+_MODELS = {"galileo": "oled", "jupiter": "lcd"}
+TARGET_OLED = 90
+TARGET_LCD = 60
+TARGET_DOCK = 60
+LCD_UNLOCKED_MAX_HZ = 80
+
+
+def detect_model(dmi_root: Path = DMI_ROOT) -> Dict[str, str]:
+    """Return ``{"model": "oled|lcd|unknown", "product": <dmi product name>}``."""
+    product = ""
+    for name in ("product_name", "board_name"):
+        try:
+            product = (Path(dmi_root) / name).read_text(encoding="utf-8").strip()
+        except (OSError, UnicodeError):
+            continue
+        if product:
+            break
+    return {"model": _MODELS.get(product.casefold(), "unknown"), "product": product}
+
+
+def target_for(
+    model: str, *, external: bool, valid_rates: Optional[Iterable[Any]] = None,
+    current_hz: Optional[Any] = None,
+) -> Dict[str, Any]:
+    """Pick the output-FPS target and say why (shown verbatim in the UI)."""
+    policy = _device_target(model, external=external, valid_rates=valid_rates)
+    if (not external and model == "lcd" and isinstance(current_hz, (int, float)) and not isinstance(current_hz, bool)
+            and TARGET_LCD < current_hz <= LCD_UNLOCKED_MAX_HZ):
+        # Some LCD Decks run their panel unlocked above 60 Hz (often 70-75): the running refresh
+        # is the target then (user, 3.1.0).
+        hz = int(round(current_hz))
+        return {"target": hz, "mode": "lcd", "reason": f"steam-deck-lcd-unlocked-{hz}hz"}
+    if (not external and policy["target"] < TARGET_OLED
+            and isinstance(current_hz, (int, float)) and not isinstance(current_hz, bool)
+            and 20 <= current_hz < policy["target"]):
+        hz = int(round(current_hz))
+        return {"target": hz, "mode": policy["mode"], "reason": f"panel-running-{hz}hz"}
+    return policy
+
+
+def _device_target(
+    model: str, *, external: bool, valid_rates: Optional[Iterable[Any]] = None
+) -> Dict[str, Any]:
+    if external:
+        return {"target": TARGET_DOCK, "mode": "dock", "reason": "external-display"}
+    if model == "oled":
+        return {"target": TARGET_OLED, "mode": "oled", "reason": "steam-deck-oled-90hz"}
+    if model == "lcd":
+        return {"target": TARGET_LCD, "mode": "lcd", "reason": "steam-deck-lcd-60hz"}
+    rates = [float(r) for r in (valid_rates or []) if isinstance(r, (int, float)) and 20 <= float(r) <= 240]
+    if rates and max(rates) >= 90:
+        return {"target": TARGET_OLED, "mode": "oled", "reason": "unknown-device-90hz-panel"}
+    return {"target": TARGET_LCD, "mode": "lcd", "reason": "unknown-device-default-60"}
+
+
+def external_display_connected(drm_root: Path = Path("/sys/class/drm")) -> bool:
+    """True while a DisplayPort or HDMI connector reports a connected display (the dock)."""
+    try:
+        connectors = sorted(Path(drm_root).glob("card*-*"))
+    except OSError:
+        return False
+    for connector in connectors:
+        name = connector.name.split("-", 1)[-1]
+        if not name.startswith(("DP", "HDMI")):
+            continue
+        try:
+            if (connector / "status").read_text(encoding="utf-8").strip() == "connected":
+                return True
+        except (OSError, UnicodeError):
+            continue
+    return False
+
+
+==== FILE: py_modules/gfg_plugin/governor_power.py | BLOB: b9408708a76000ffda6f1b75834a9487d40944c7 ====
+"""Steam Deck power-cap actuator for GFG Governor.
+
+The actuator is deliberately conservative.  It discovers the amdgpu hwmon PPT
+controls, snapshots the user's current caps as the session ceiling, preserves
+fast/slow PPT proportion within an explicit ceiling, and refuses to overwrite caps that changed outside
+Governor ownership.
+
+Intent journal (Governor 2.0): before a cap write the user's caps and the caps GFG may leave
+behind are saved to a marker file. If the plugin dies with the TDP lowered, the next claim finds
+the marker: caps that still read one of ours go back to the user's, anything else was set by
+someone else and stays. No marker can be saved: no write.
+"""
+from __future__ import annotations
+
+import json
+import os
+import math
+import threading
+import time
+from dataclasses import asdict, dataclass
+from pathlib import Path
+from typing import Any, Callable, Dict, Iterable, Optional
+
+from .privileged_power import HelperTimeout, allowed_cap_path, writer as privileged_writer
+
+
+_FAST_LABELS = {"fastppt", "ppt1", "fast ppt"}
+_SLOW_LABELS = {"slowppt", "ppt", "slow ppt"}
+
+
+def _norm_label(value: str) -> str:
+    return " ".join(value.strip().casefold().replace("_", " ").split())
+
+
+def _read_int(path: Path) -> Optional[int]:
+    try:
+        return int(path.read_text(encoding="utf-8").strip())
+    except (OSError, ValueError, UnicodeError):
+        return None
+
+
+@dataclass
+class PowerControlState:
+    available: bool = False
+    writable: bool = False
+    owned: bool = False
+    external_change: bool = False
+    error: Optional[str] = None
+    hwmon_path: Optional[str] = None
+    fast_cap_path: Optional[str] = None
+    slow_cap_path: Optional[str] = None
+    initial_fast_uw: Optional[int] = None
+    initial_slow_uw: Optional[int] = None
+    expected_fast_uw: Optional[int] = None
+    expected_slow_uw: Optional[int] = None
+    fast_min_uw: Optional[int] = None
+    slow_min_uw: Optional[int] = None
+    fast_max_uw: Optional[int] = None
+    slow_max_uw: Optional[int] = None
+    ceiling_override_uw: Optional[int] = None
+    strict_ceiling: bool = False
+    method: Optional[str] = None
+
+    def to_dict(self) -> Dict[str, Any]:
+        value = asdict(self)
+        value["current_tdp_w"] = (
+            round(self.expected_slow_uw / 1_000_000.0, 3)
+            if self.expected_slow_uw is not None else None
+        )
+        ceiling = self.ceiling_override_uw if self.ceiling_override_uw is not None else self.initial_slow_uw
+        value["ceiling_tdp_w"] = round(ceiling / 1_000_000.0, 3) if ceiling is not None else None
+        # The user's own limit before GFG took over (the ceiling may be a Battery-mode override).
+        value["initial_tdp_w"] = (
+            round(self.initial_slow_uw / 1_000_000.0, 3) if self.initial_slow_uw is not None else None
+        )
+        value["maximum_tdp_w"] = (
+            round(self.slow_max_uw / 1_000_000.0, 3) if self.slow_max_uw is not None else None
+        )
+        value["minimum_tdp_w"] = (
+            round(self.slow_min_uw / 1_000_000.0, 3)
+            if self.slow_min_uw is not None else None
+        )
+        return value
+
+
+class SteamDeckPowerActuator:
+    """Ownership-aware writer for Steam Deck fastPPT/slowPPT hwmon caps."""
+
+    def __init__(
+        self,
+        *,
+        drm_root: Path = Path("/sys/class/drm"),
+        hwmon_root: Path = Path("/sys/class/hwmon"),
+        access: Any = os.access,
+        helper: Any = privileged_writer,
+        manager: Any = None,
+        verify_seconds: float = 1.5,
+        sleep: Callable[[float], None] = time.sleep,
+        marker: Optional[Path] = None,
+    ) -> None:
+        self.marker = Path(marker) if marker is not None else None
+        # steamos-manager (Steam's own TDP path) when present; direct hwmon writes otherwise.
+        self.manager = manager
+        self._verify_seconds = verify_seconds
+        self._sleep = sleep
+        self.drm_root = Path(drm_root)
+        self.hwmon_root = Path(hwmon_root)
+        self._access = access
+        self._helper = helper
+        self.journal: Optional[Callable[..., None]] = None
+        self.state = PowerControlState()
+        self._fast_path: Optional[Path] = None
+        self._seen_caps: Optional[tuple] = None
+        self._slow_path: Optional[Path] = None
+        self._draw_path: Optional[Path] = None
+        self._keep_initial = False
+        # One writer at a time: an unload restore must not be overtaken by a slow write that was
+        # already running in a worker thread (audit 1.0.8).  ``_closed`` refuses writes after it.
+        self._lock = threading.RLock()
+        self._closed = False
+        self._unverified_caps: set = set()
+
+    def reopen(self) -> None:
+        with self._lock:
+            self._closed = False
+
+    def shutdown(self) -> Dict[str, Any]:
+        """Plugin stop: wait for any write in flight, put the user's caps back, refuse later writes."""
+        with self._lock:
+            self._closed = True
+            return self.restore_if_owned()
+
+    @staticmethod
+    def _candidate_hwmons(drm_root: Path, hwmon_root: Path) -> Iterable[Path]:
+        seen: set[str] = set()
+        patterns = (
+            (drm_root, "card*/device/hwmon/hwmon*"),
+            (hwmon_root, "hwmon*"),
+        )
+        for root, pattern in patterns:
+            try:
+                paths = sorted(root.glob(pattern))
+            except OSError:
+                paths = []
+            for path in paths:
+                try:
+                    key = str(path.resolve())
+                except OSError:
+                    key = str(path)
+                if key in seen:
+                    continue
+                seen.add(key)
+                yield path
+
+    @staticmethod
+    def _power_channels(hwmon: Path) -> Dict[str, Path]:
+        result: Dict[str, Path] = {}
+        try:
+            labels = sorted(hwmon.glob("power*_label"))
+        except OSError:
+            return result
+        for label_path in labels:
+            try:
+                label = _norm_label(label_path.read_text(encoding="utf-8"))
+            except (OSError, UnicodeError):
+                continue
+            stem = label_path.name[:-6]  # remove _label
+            cap = hwmon / f"{stem}_cap"
+            if not cap.exists():
+                continue
+            if label.replace(" ", "") in {v.replace(" ", "") for v in _FAST_LABELS}:
+                result["fast"] = cap
+            if label.replace(" ", "") in {v.replace(" ", "") for v in _SLOW_LABELS}:
+                result["slow"] = cap
+        return result
+
+    @staticmethod
+    def _limits(cap_path: Path) -> tuple[Optional[int], Optional[int]]:
+        stem = cap_path.name[:-4]  # powerN
+        minimum = _read_int(cap_path.parent / f"{stem}_cap_min")
+        maximum = _read_int(cap_path.parent / f"{stem}_cap_max")
+        return minimum, maximum
+
+    @staticmethod
+    def _draw_sensor(hwmon: Path, slow_cap: Path) -> Optional[Path]:
+        """Measured APU power: the cap only says what was allowed, this says what was used."""
+        stem = slow_cap.name[:-4]
+        preferred = [hwmon / f"{stem}_average", hwmon / f"{stem}_input"]
+        try:
+            preferred += sorted(hwmon.glob("power*_average")) + sorted(hwmon.glob("power*_input"))
+        except OSError:
+            pass
+        for path in preferred:
+            if _read_int(path) is not None:
+                return path
+        return None
+
+    def discover(self) -> Dict[str, Any]:
+        for hwmon in self._candidate_hwmons(self.drm_root, self.hwmon_root):
+            channels = self._power_channels(hwmon)
+            fast = channels.get("fast")
+            slow = channels.get("slow")
+            if fast is None or slow is None:
+                continue
+            fast_value = _read_int(fast)
+            slow_value = _read_int(slow)
+            if not fast_value or not slow_value:
+                continue
+            fast_min, fast_max = self._limits(fast)
+            slow_min, slow_max = self._limits(slow)
+            # hwmon caps are root-only: a plugin running as the desktop user can
+            # read them but every write fails.  Report that up front instead of
+            # claiming control that cannot work.
+            helper = self._helper()
+            if helper is not None:
+                direct = bool(allowed_cap_path(str(fast)) and allowed_cap_path(str(slow)))
+            else:
+                direct = bool(self._access(fast, os.W_OK) and self._access(slow, os.W_OK))
+            via_manager = False
+            if self.manager is not None:
+                try:
+                    via_manager = bool(self.manager.probe())
+                except Exception:
+                    via_manager = False
+            writable = via_manager or direct
+            mgr_range = getattr(self.manager, "range", None) if via_manager else None
+            if mgr_range and not direct:
+                # Only Steam's path is available: its range is the real limit.
+                low_uw, high_uw = int(mgr_range[0]) * 1_000_000, int(mgr_range[1]) * 1_000_000
+                slow_min = max(slow_min or 0, low_uw) or None
+                slow_max = min(slow_max, high_uw) if slow_max else high_uw
+            method = "steamos-manager" if via_manager else ("sysfs" if direct else None)
+            self._fast_path = fast
+            self._slow_path = slow
+            self._draw_path = self._draw_sensor(hwmon, slow)
+            self.state = PowerControlState(
+                available=writable,
+                writable=writable,
+                error=None if writable else "Steam Deck fastPPT/slowPPT caps are not writable by the plugin",
+                hwmon_path=str(hwmon),
+                fast_cap_path=str(fast),
+                slow_cap_path=str(slow),
+                fast_min_uw=fast_min,
+                slow_min_uw=slow_min,
+                fast_max_uw=fast_max,
+                slow_max_uw=slow_max,
+                method=method,
+            )
+            return self.status()
+        self._fast_path = None
+        self._slow_path = None
+        self._draw_path = None
+        self.state = PowerControlState(
+            available=False,
+            error="Steam Deck fastPPT/slowPPT controls were not found",
+        )
+        return self.status()
+
+    def _note(self, kind: str, **fields: Any) -> None:
+        if self.journal is not None:
+            try:
+                self.journal(kind, **fields)
+            except Exception:
+                pass
+
+    def claim(self) -> Dict[str, Any]:
+        with self._lock:
+            if self._closed:
+                return self.status()
+            result = self._claim()
+        self._note("tdp-claim", owned=result.get("owned"), available=result.get("available"),
+                   writable=result.get("writable"), current_w=result.get("current_tdp_w"),
+                   error=result.get("error"))
+        return result
+
+    def claim_at_ceiling_w(self, watts: Optional[float] = None) -> Dict[str, Any]:
+        """Claim and clamp both PPT channels to measured inherited/hardware limits.
+
+        With no explicit watt value, derive the cap from the freshly captured
+        user fast/slow caps and hardware maximum; never impose a fixed 15 W.
+        Keep the originals for ownership-safe restoration on exit.
+        """
+        with self._lock:
+            if self._closed:
+                return {**self.status(), "success": False}
+            result = self._claim()
+            if not result.get("owned"):
+                return {**result, "success": False}
+            candidates = [v for v in (
+                self.state.initial_slow_uw, self.state.initial_fast_uw,
+                self.state.slow_max_uw, self.state.fast_max_uw)
+                if isinstance(v, int) and v > 0]
+            if watts is not None:
+                try:
+                    numeric = float(watts)
+                except (TypeError, ValueError):
+                    numeric = float("nan")
+                if not math.isfinite(numeric) or numeric <= 0:
+                    return {**self.status(), "success": False, "error": "Invalid PPT ceiling"}
+                candidates.append(int(numeric * 1_000_000))
+            if not candidates:
+                return {**self.status(), "success": False, "error": "PPT limits unavailable"}
+            target = min(candidates) / 1_000_000.0
+            self.set_strict_ceiling_w(target)
+            result = self._set_tdp_w(target)
+            return {**self.status(), "success": bool(result.get("success"))}
+
+    def _claim(self) -> Dict[str, Any]:
+        if not self.state.available:
+            self.discover()
+        if not self.state.available or self._fast_path is None or self._slow_path is None:
+            return self.status()
+        if not self._keep_initial:
+            self._recover_marker()
+        fast = _read_int(self._fast_path)
+        slow = _read_int(self._slow_path)
+        if not fast or not slow:
+            self.state.error = "Could not read current PPT caps"
+            return self.status()
+        if not (self._keep_initial and self.state.initial_fast_uw and self.state.initial_slow_uw):
+            self.state.initial_fast_uw = fast
+            self.state.initial_slow_uw = slow
+        self._keep_initial = False
+        self.state.expected_fast_uw = fast
+        self.state.expected_slow_uw = slow
+        self.state.owned = True
+        self.state.external_change = False
+        self.state.error = None
+        return self.status()
+
+    def _verify_ownership(self) -> bool:
+        if not self.state.owned or self._fast_path is None or self._slow_path is None:
+            return False
+        fast = _read_int(self._fast_path)
+        slow = _read_int(self._slow_path)
+        self._seen_caps = (fast, slow)
+        if fast != self.state.expected_fast_uw or slow != self.state.expected_slow_uw:
+            self.state.external_change = True
+            self.state.owned = False
+            self._keep_initial = False
+            self.state.error = "PPT caps changed outside GFG Governor; automatic power control paused"
+            self._note("tdp-external-change", expected_slow_uw=self.state.expected_slow_uw, found_slow_uw=slow,
+                       expected_fast_uw=self.state.expected_fast_uw, found_fast_uw=fast)
+            return False
+        return True
+
+    @staticmethod
+    def _clamp(value: int, minimum: Optional[int], maximum: Optional[int]) -> int:
+        if minimum is not None:
+            value = max(value, minimum)
+        if maximum is not None:
+            value = min(value, maximum)
+        return value
+
+    def _write_value(self, path: Path, value: int) -> None:
+        helper = self._helper()
+        if helper is not None:
+            helper.write(path, int(value))
+        else:
+            path.write_text(f"{int(value)}\n", encoding="utf-8")
+
+    def _direct_possible(self) -> bool:
+        if self._fast_path is None or self._slow_path is None:
+            return False
+        if self._helper() is not None:
+            return bool(allowed_cap_path(str(self._slow_path)) and allowed_cap_path(str(self._fast_path)))
+        return bool(self._access(self._slow_path, os.W_OK) and self._access(self._fast_path, os.W_OK))
+
+    def _apply(self, slow: int, fast: int, *, exact: bool = False) -> Optional[tuple[str, str]]:
+        """Put the caps at slow/fast; returns (kind, message) on failure, None on success.
+
+        Kinds: ``unverified`` (a write was accepted but the cap reads something
+        else, or the root helper timed out and the write may still land) and
+        ``write-failed``.  Updates the expected caps on success.
+        ``exact`` (restore) prefers the direct write, which keeps fast != slow.
+        """
+        assert self._fast_path is not None and self._slow_path is not None
+        manager = self.manager if self.state.method == "steamos-manager" else None
+        direct = self._direct_possible()
+        if manager is not None and not exact and self.state.strict_ceiling:
+            # Steam's integer TdpLimit API does not promise the fastPPT cap. A strict
+            # ceiling requires control of both channels, without a transient overshoot.
+            if not direct:
+                return "write-failed", "Explicit PPT ceiling requires writable fast/slow caps"
+            manager = None
+        if manager is not None and exact and direct:
+            # Put Steam's own TdpLimit back too, so a later re-apply by Steam
+            # (sleep, game change) does not bring our last value back.
+            low, high = getattr(manager, "range", None) or (1, 60)
+            try:
+                manager.set(max(low, min(high, int(round(slow / 1_000_000.0)))))
+            except Exception:
+                pass
+        if manager is not None and not (exact and direct):
+            watts = max(1, int(round(slow / 1_000_000.0)))
+            low, high = getattr(manager, "range", None) or (watts, watts)
+            if exact:
+                if slow != fast or slow % 1_000_000 or not low <= slow // 1_000_000 <= high:
+                    return "write-failed", "Exact PPT restore requires writable fast/slow caps"
+            else:
+                ceiling = self.state.ceiling_override_uw
+                slow_limits = [v for v in (self.state.slow_max_uw,
+                              ceiling if ceiling is not None else self.state.initial_slow_uw) if v is not None]
+                fast_limits = [v for v in (self.state.fast_max_uw,
+                              ceiling if ceiling is not None else self.state.initial_fast_uw) if v is not None]
+                safe_max = min(slow_limits + fast_limits) if slow_limits or fast_limits else slow
+                if (watts > high or watts < low or watts * 1_000_000 > safe_max) and direct:
+                    manager = None  # preserve fractional limits through the verified pair writer
+                else:
+                    watts = min(watts, high, safe_max // 1_000_000)
+                    if (watts < low or watts < 1
+                            or any(v is not None and watts * 1_000_000 < v
+                                   for v in (self.state.slow_min_uw, self.state.fast_min_uw))):
+                        return "write-failed", "No SteamOS Manager watt step fits the PPT limits"
+        if manager is not None and not (exact and direct):
+            ok, message = manager.set(watts)
+            if ok:
+                deadline = time.monotonic() + self._verify_seconds
+                while True:
+                    read_slow = _read_int(self._slow_path)
+                    read_fast = _read_int(self._fast_path)
+                    # The manager promises an equal pair. Reading slow alone can
+                    # accept a half-applied write or leave a high short-duration cap.
+                    if read_slow == read_fast == watts * 1_000_000:
+                        self.state.expected_slow_uw = read_slow
+                        self.state.expected_fast_uw = read_fast
+                        return None
+                    if time.monotonic() >= deadline:
+                        break
+                    self._sleep(0.1)
+                return "unverified", f"steamos-manager accepted {watts} W but the cap reads slow={read_slow}, fast={read_fast}"
+            self._note("tdp-manager-failed", error=message, requested_w=watts)
+            if not direct:
+                return "write-failed", f"steamos-manager: {message}"
+        try:
+            self._write_value(self._slow_path, slow)
+            self._write_value(self._fast_path, fast)
+        except HelperTimeout as error:
+            # A late write is ours, not an outside change: keep the restore path open.
+            return "unverified", str(error)
+        except OSError as error:
+            return "write-failed", str(error)
+        read_slow = _read_int(self._slow_path)
+        read_fast = _read_int(self._fast_path)
+        if read_slow != slow or read_fast != fast:
+            return "unverified", "PPT write did not verify"
+        self.state.expected_slow_uw = slow
+        self.state.expected_fast_uw = fast
+        return None
+
+    def set_ceiling_w(self, watts: Optional[float], *, strict: bool = False) -> None:
+        """Budget ceiling; strict (Extreme) requires verified control of both PPT caps."""
+        with self._lock:
+            self.state.strict_ceiling = bool(strict and watts is not None)
+            if watts is None:
+                self.state.ceiling_override_uw = None
+                return
+            value = int(round(float(watts) * 1_000_000.0))
+            if self.state.slow_max_uw is not None:
+                value = min(value, self.state.slow_max_uw)
+            self.state.ceiling_override_uw = value
+
+    def set_strict_ceiling_w(self, watts: float) -> None:
+        """Extreme's inherited device/player ceiling on both PPT channels."""
+        self.set_ceiling_w(watts, strict=True)
+
+    def set_tdp_w(self, watts: float) -> Dict[str, Any]:
+        with self._lock:
+            if self._closed:
+                return {"success": False, "error": "power control closed", "state": self.status()}
+            result = self._set_tdp_w(watts)
+        state = result.get("state") or {}
+        self._note("tdp-write", requested_w=watts, success=result.get("success"), error=result.get("error"),
+                   observed_w=state.get("observed_tdp_w"), observed_fast_w=state.get("observed_fast_w"),
+                   draw_w=state.get("draw_w"), cap_path=self.state.slow_cap_path, method=self.state.method)
+        return result
+
+    def _set_tdp_w(self, watts: float) -> Dict[str, Any]:
+        if not self.state.owned:
+            return {"success": False, "error": self.state.error or "Power control is not owned", "state": self.status()}
+        if not self._verify_ownership():
+            return {"success": False, "error": self.state.error, "state": self.status()}
+        assert self._fast_path is not None and self._slow_path is not None
+        assert self.state.initial_fast_uw is not None and self.state.initial_slow_uw is not None
+        requested_slow = int(round(float(watts) * 1_000_000.0))
+        ratio = self.state.initial_fast_uw / max(1, self.state.initial_slow_uw)
+        requested_fast = int(round(requested_slow * ratio))
+        slow = self._clamp(requested_slow, self.state.slow_min_uw, self.state.slow_max_uw)
+        fast = self._clamp(requested_fast, self.state.fast_min_uw, self.state.fast_max_uw)
+        # Default session ceiling: whatever the user/QAM had selected when
+        # Governor claimed the controls.  Budget mode sets an explicit ceiling
+        # (at most the hardware maximum) because it may need to go above it.
+        if self.state.ceiling_override_uw is None:
+            slow = min(slow, self.state.initial_slow_uw)
+            fast = min(fast, self.state.initial_fast_uw)
+        else:
+            slow = min(slow, self.state.ceiling_override_uw)
+            fast = min(fast, self.state.ceiling_override_uw)
+        if ((self.state.slow_min_uw is not None and slow < self.state.slow_min_uw)
+                or (self.state.fast_min_uw is not None and fast < self.state.fast_min_uw)):
+            return {"success": False, "error": "PPT ceiling is below the hardware minimum", "state": self.status()}
+        whole = max(1, int(round(slow / 1_000_000.0))) * 1_000_000   # steamos-manager writes whole watts
+        if not self._save_marker([(slow, fast), (whole, whole), (self.state.expected_slow_uw, self.state.expected_fast_uw)]):
+            return {"success": False, "error": self.state.error, "state": self.status()}
+        failure = self._apply(slow, fast)
+        if failure is not None:
+            kind, error = failure
+            self.state.error = error
+            if kind == "write-failed":
+                # A half-done write (slow written, fast refused) is still ours: track what the caps
+                # read now, so the next check does not call it an outside change and skip restore.
+                self.state.expected_slow_uw = _read_int(self._slow_path)
+                self.state.expected_fast_uw = _read_int(self._fast_path)
+            if kind == "unverified":
+                # What the caps may read if our write did land (late or rounded): restore only
+                # from these, never over a value another tool wrote meanwhile.
+                self._unverified_caps = {(_read_int(self._slow_path), _read_int(self._fast_path)),
+                                         (slow, fast), (slow, self.state.expected_fast_uw),
+                                         (self.state.expected_slow_uw, self.state.expected_fast_uw)}
+                self.state.owned = False
+                # Our own write failed, nobody else touched the caps: a re-claim in
+                # this session must keep the user's original values for restore.
+                self._keep_initial = True
+            return {"success": False, "error": error, "state": self.status()}
+        self.state.error = None
+        return {"success": True, "error": None, "state": self.status()}
+
+    def restore_if_owned(self) -> Dict[str, Any]:
+        with self._lock:
+            result = self._restore_if_owned()
+        if result.get("restored") or not result.get("success", True):
+            self._note("tdp-restore", restored=result.get("restored"), reason=result.get("reason"),
+                       error=result.get("error"), observed_w=(result.get("state") or {}).get("observed_tdp_w"))
+        return result
+
+    def _restore_if_owned(self) -> Dict[str, Any]:
+        if not self.state.owned:
+            # Our own write did not verify (ownership dropped, nobody else touched the caps):
+            # the user's values must still come back (audit 1.0.8).
+            if not (self._keep_initial and self.state.initial_slow_uw and self.state.initial_fast_uw
+                    and self._fast_path is not None and self._slow_path is not None):
+                return {"success": True, "restored": False, "reason": "not-owned", "state": self.status()}
+            now_caps = (_read_int(self._slow_path), _read_int(self._fast_path))
+            if now_caps not in self._unverified_caps:
+                # Someone else set the caps after our write failed: theirs stay (review 1.0.10).
+                self._keep_initial = False
+                self._clear_marker()
+                return {"success": True, "restored": False, "reason": "external-change", "state": self.status()}
+        elif not self._verify_ownership():
+            self._clear_marker()
+            return {"success": True, "restored": False, "reason": "external-change", "state": self.status()}
+        assert self._fast_path is not None and self._slow_path is not None
+        assert self.state.initial_fast_uw is not None and self.state.initial_slow_uw is not None
+        failure = self._apply(self.state.initial_slow_uw, self.state.initial_fast_uw, exact=True)
+        if failure is not None:
+            # The user's caps are still owed: the next claim must not learn our lowered caps
+            # as theirs (audit 3.0.0 P1).
+            self._keep_initial = True
+            self.state.error = failure[1]
+            return {"success": False, "restored": False, "error": failure[1], "state": self.status()}
+        self._keep_initial = False
+        self._clear_marker()
+        self.state.expected_fast_uw = self.state.initial_fast_uw
+        self.state.expected_slow_uw = self.state.initial_slow_uw
+        self.state.owned = False
+        self.state.error = None
+        return {"success": True, "restored": True, "reason": "restored", "state": self.status()}
+
+    # ------------------------------------------------------------------ intent journal
+    def _save_marker(self, caps: Iterable[tuple]) -> bool:
+        """Persist the user's caps and the caps this write may leave, before the write."""
+        if self.marker is None:
+            return True
+        ours = []
+        try:
+            old = json.loads(self.marker.read_text(encoding="utf-8")) if self.marker.exists() else {}
+            ours = [tuple(c) for c in old.get("ours", [])] if old.get("initial") == [self.state.initial_slow_uw, self.state.initial_fast_uw] else []
+        except (OSError, ValueError, TypeError, AttributeError):
+            ours = []
+        for c in caps:
+            if all(isinstance(v, int) and v > 0 for v in c) and tuple(c) not in ours:
+                ours.append(tuple(c))
+        data = {"initial": [self.state.initial_slow_uw, self.state.initial_fast_uw], "ours": [list(c) for c in ours[-8:]]}
+        try:
+            self.marker.parent.mkdir(parents=True, exist_ok=True)
+            tmp = self.marker.with_name(self.marker.name + ".tmp")
+            with open(tmp, "w", encoding="utf-8") as f:
+                f.write(json.dumps(data))
+                f.flush()
+                os.fsync(f.fileno())
+            os.replace(tmp, self.marker)
+            return True
+        except OSError as error:
+            self.state.error = f"TDP recovery marker could not be saved: {error}"
+            return False  # no cap write without its undo record
+
+    def _clear_marker(self) -> None:
+        if self.marker is not None:
+            try:
+                self.marker.unlink()
+            except OSError:
+                pass
+
+    def _recover_marker(self) -> None:
+        """A marker left by a plugin that died while it held the TDP: give the user's caps back
+        when the caps still read one of ours."""
+        if self.marker is None or not self.marker.exists() or self._fast_path is None or self._slow_path is None:
+            return
+        try:
+            data = json.loads(self.marker.read_text(encoding="utf-8"))
+            slow0, fast0 = (int(v) for v in data["initial"])
+            ours = {tuple(int(v) for v in c) for c in data.get("ours", [])}
+        except (OSError, ValueError, TypeError, KeyError):
+            self._clear_marker()
+            return
+        now = (_read_int(self._slow_path), _read_int(self._fast_path))
+        if now == (slow0, fast0) or now not in ours or slow0 <= 0 or fast0 <= 0:
+            self._clear_marker()   # already the user's, or set by someone else since: theirs stay
+            return
+        failure = self._apply(slow0, fast0, exact=True)
+        if failure is None:
+            self._clear_marker()
+            self._note("tdp-recovered", slow_w=slow0 / 1e6, fast_w=fast0 / 1e6, found_w=(now[0] or 0) / 1e6)
+        else:
+            # Still owed: this claim keeps the marker's caps as the user's, never our leftover.
+            self.state.initial_slow_uw, self.state.initial_fast_uw = slow0, fast0
+            self._keep_initial = True
+            self._note("tdp-recover-failed", error=failure[1])
+
+    def verify_ownership(self) -> Dict[str, Any]:
+        """Check that external Steam/QAM tooling has not changed our caps."""
+        with self._lock:
+            seen = None
+            if self.state.owned:
+                self._verify_ownership()
+                seen = self._seen_caps
+            return self.status(seen)
+
+    def status(self, seen: Optional[tuple] = None) -> Dict[str, Any]:
+        """seen: the (fast, slow) caps the ownership check has just read, not read again."""
+        value = self.state.to_dict()
+        # Cached SteamOSManager TdpLimitMax is the upper bound of Steam's
+        # Gamescope/QAM slider, independent of Governor's current 15 W ceiling.
+        manager_range = getattr(self.manager, "range", None)
+        slider_max = manager_range[1] if isinstance(manager_range, (tuple, list)) and len(manager_range) == 2 else None
+        if isinstance(slider_max, (int, float)) and not isinstance(slider_max, bool) and 0 < slider_max <= 60:
+            value["gamescope_max_tdp_w"] = float(slider_max)
+            value["energy_reference_source"] = "steamos-manager-slider"
+        else:
+            value["gamescope_max_tdp_w"] = None
+            value["energy_reference_source"] = "hwmon-maximum"
+        if self._fast_path is not None and self._slow_path is not None:
+            current_fast, current_slow = seen if seen else (_read_int(self._fast_path), _read_int(self._slow_path))
+            value["observed_fast_uw"] = current_fast
+            value["observed_slow_uw"] = current_slow
+            value["observed_tdp_w"] = round(current_slow / 1_000_000.0, 3) if current_slow else None
+            value["observed_fast_w"] = round(current_fast / 1_000_000.0, 3) if current_fast else None
+        draw = _read_int(self._draw_path) if self._draw_path is not None else None
+        value["draw_w"] = round(draw / 1_000_000.0, 2) if draw is not None else None
+        return value
+
+
+==== FILE: py_modules/gfg_plugin/governor_predictive.py | BLOB: 5daf99e1ddfc148827cabcd284052831bf4e95b1 ====
+"""Experimental bounded-window predictive descent; no actuator or ownership state.
+
+The original PowerGovernor alone owns writes, rollback, safety and learning.
+The predictor uses only complete, post-settle windows. A lower TDP cap is
+not itself evidence of lower battery consumption.
+"""
+from __future__ import annotations
+
+import math
+from typing import Any, Dict, List, Optional
+
+
+def number(value: Any) -> Optional[float]:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    try:
+        return float(value) if math.isfinite(value) else None
+    except OverflowError:
+        return None
+
+
+def choose_descent(window: List[Dict[str, Any]], *, cap: int, objective: str,
+                   current: float, floor: float, duration: float) -> Optional[float]:
+    """Conservative one-step boundary search, faster only with measured headroom."""
+    if objective == "quality":
+        return None
+    draws = verified_draws(window, cap=cap, current=current, duration=duration)
+    if draws is None:
+        return None
+    peak = max(draws)
+    spread = peak - min(draws)
+    if spread > 1.5:
+        return None
+    # Guard the entire observed window, not a smoothed value from another TDP.
+    # Near the boundary use a single watt and retain the existing failure floor.
+    margin = (0.8 if objective == "balanced" else 0.45) + .5 * spread
+    headroom = current - peak - margin
+    step = min(3, max(1, math.floor(headroom))) if headroom >= 2 else 1
+    target = max(floor, current - step)
+    return round(target, 1) if target <= current - .95 else None
+
+
+def verified_draws(window: List[Dict[str, Any]], *, cap: int, current: float,
+                   duration: float) -> Optional[List[float]]:
+    """Only complete, fresh, post-settle and quality-preserving evidence may commit."""
+    if cap <= 0 or duration < 4 or len(window) < max(4, .8 * duration):
+        return None
+    draws = []
+    for sample in window:
+        real, pace, draw, temp = (number(sample.get(k)) for k in ("real", "pace", "draw_w", "temp_c"))
+        if (real is None or real < .985 * cap or
+                (sample.get("pace_required") and pace is None) or
+                (pace is not None and not .99 <= pace <= 1.01) or
+                draw is None or not 0 < draw <= current + .5 or
+                temp is None or not 0 < temp < 80 or
+                not sample.get("predictive_fresh", True)):
+            return None
+        for field in ("over_budget", "ring_miss"):
+            value = number(sample.get(field, 0.0))
+            if value is None or value != 0:
+                return None
+        draws.append(draw)
+    return draws
+
+
+==== FILE: py_modules/gfg_plugin/host_sensors.py | BLOB: 7ef2a04fbd8bfdfcb42ee297af792f2644d4fb74 ====
+"""Cheap, read-only host sensors for the Governor: temperature, GPU/CPU load, fan, battery draw.
+
+Everything is read from sysfs/procfs without privileges or subprocesses, every path is optional,
+and a missing sensor is reported as ``None`` rather than guessed.  ``HostSensors.sample`` is
+called by the Governor loop at most every ``MIN_INTERVAL`` seconds, so the cost is a handful of
+tiny file reads.
+"""
+from __future__ import annotations
+
+import math
+import time
+from collections import deque
+from pathlib import Path
+from typing import Any, Deque, Dict, Optional, Tuple
+
+
+def _read(path: Path) -> Optional[str]:
+    try:
+        return path.read_text(encoding="utf-8", errors="replace").strip()
+    except OSError:
+        return None
+
+
+def _num(path: Path) -> Optional[float]:
+    text = _read(path)
+    if text is None:
+        return None
+    try:
+        value = float(text.split()[0])
+        return value if math.isfinite(value) else None
+    except (ValueError, IndexError):
+        return None
+
+
+class HostSensors:
+    MIN_INTERVAL = 2.0
+    DISCOVER_S = 60.0
+    SLOPE_WINDOW_S = 120.0
+    THROTTLE_C = 90.0
+
+    def __init__(
+        self,
+        *,
+        hwmon_root: Path = Path("/sys/class/hwmon"),
+        drm_root: Path = Path("/sys/class/drm"),
+        power_supply_root: Path = Path("/sys/class/power_supply"),
+        proc_stat: Path = Path("/proc/stat"),
+        cpufreq_root: Path = Path("/sys/devices/system/cpu/cpufreq/policy0"),
+        clock=time.monotonic,
+        include_battery: bool = True,
+        include_gpu_clock: bool = True,
+    ) -> None:
+        self.hwmon_root, self.drm_root = Path(hwmon_root), Path(drm_root)
+        self.power_supply_root, self.proc_stat = Path(power_supply_root), Path(proc_stat)
+        self.cpufreq_root = Path(cpufreq_root)
+        self.clock = clock
+        self.include_battery = include_battery
+        self.include_gpu_clock = include_gpu_clock
+        self._last: Dict[str, Any] = {}
+        self._last_at = -1e9
+        self._cpu_prev: Optional[Tuple[int, int, Dict[str, Tuple[int, int]]]] = None
+        self._temps: Deque[Tuple[float, float]] = deque(maxlen=120)
+        self._hw: Optional[Tuple[float, list]] = None
+
+    # ------------------------------------------------------------------ public
+    def sample(self, force: bool = False) -> Dict[str, Any]:
+        now = self.clock()
+        if not force and 0 <= now - self._last_at < self.MIN_INTERVAL and self._last:
+            return self._last
+        self._last_at = now
+        temp = self._temperature()
+        value: Dict[str, Any] = {
+            "temp_c": temp,
+            "temp_slope_c_per_min": self._slope(now, temp),
+            "thermal_headroom_c": round(self.THROTTLE_C - temp, 1) if temp is not None else None,
+            "fan_rpm": self._fan(),
+            **self._gpu(),
+            **self._cpu(),
+            "cpu_cap_khz": _num(self.cpufreq_root / "scaling_max_freq"),
+            "cpu_max_khz": _num(self.cpufreq_root / "cpuinfo_max_freq"),
+            **(self._battery() if self.include_battery else {}),
+        }
+        self._last = value
+        return value
+
+    # ------------------------------------------------------------- temperature
+    def _hwmons(self):
+        """The hwmon folders, globbed again every DISCOVER_S (3.2.2): a sample used to glob them
+        twice and read every name file."""
+        now = self.clock()
+        if self._hw is None or now - self._hw[0] >= self.DISCOVER_S or now < self._hw[0]:
+            try:
+                found = sorted(self.hwmon_root.glob("hwmon*"))
+            except OSError:
+                found = []
+            self._hw = (now, [(h, _read(h / "name")) for h in found])
+        return self._hw[1]
+
+    def _temperature(self) -> Optional[float]:
+        """APU/GPU edge temperature in °C: the amdgpu hwmon, else k10temp."""
+        best: Optional[float] = None
+        for hwmon, name in self._hwmons():
+            if name not in ("amdgpu", "k10temp"):
+                continue
+            raw = _num(hwmon / "temp1_input")
+            if raw is None:
+                continue
+            value = raw / 1000.0
+            if name == "amdgpu":
+                return round(value, 1)
+            best = round(value, 1)
+        return best
+
+    def _slope(self, now: float, temp: Optional[float]) -> Optional[float]:
+        if temp is None:
+            return None
+        self._temps.append((now, temp))
+        while self._temps and now - self._temps[0][0] > self.SLOPE_WINDOW_S:
+            self._temps.popleft()
+        first = self._temps[0]
+        if now - first[0] < 20.0:
+            return None  # not enough history to call it a trend
+        return round((temp - first[1]) / ((now - first[0]) / 60.0), 2)
+
+    def _fan(self) -> Optional[float]:
+        for hwmon, _name in self._hwmons():
+            rpm = _num(hwmon / "fan1_input")
+            if rpm is not None:
+                return rpm
+        return None
+
+    # --------------------------------------------------------------------- GPU
+    def _gpu(self) -> Dict[str, Any]:
+        out: Dict[str, Any] = {"gpu_busy_pct": None, "gpu_clock_mhz": None}
+        try:
+            devices = sorted(self.drm_root.glob("card*/device"))
+        except OSError:
+            devices = []
+        for device in devices:
+            busy = _num(device / "gpu_busy_percent")
+            if busy is None:
+                continue
+            out["gpu_busy_pct"] = busy
+            sclk = _read(device / "pp_dpm_sclk") if self.include_gpu_clock else None
+            if sclk:
+                for line in sclk.splitlines():
+                    if line.rstrip().endswith("*"):
+                        try:
+                            out["gpu_clock_mhz"] = float(line.split(":")[1].strip().split("Mhz")[0].strip().rstrip("*"))
+                        except (IndexError, ValueError):
+                            pass
+            break
+        return out
+
+    # --------------------------------------------------------------------- CPU
+    def _cpu(self) -> Dict[str, Any]:
+        """Total and busiest-core utilisation since the previous sample (a CPU-bound game can show 40% total)."""
+        text = _read(self.proc_stat)
+        out: Dict[str, Any] = {"cpu_total_pct": None, "cpu_top_core_pct": None}
+        if not text:
+            return out
+        cores: Dict[str, Tuple[int, int]] = {}
+        total: Optional[Tuple[int, int]] = None
+        for line in text.splitlines():
+            if not line.startswith("cpu"):
+                continue
+            parts = line.split()
+            try:
+                values = [int(v) for v in parts[1:9]]
+            except ValueError:
+                continue
+            if len(values) < 4 or any(v < 0 for v in values):
+                continue
+            idle = values[3] + (values[4] if len(values) > 4 else 0)
+            busy_total = sum(values)
+            if parts[0] == "cpu":
+                total = (busy_total - idle, busy_total)
+            else:
+                cores[parts[0]] = (busy_total - idle, busy_total)
+        if total is None:
+            return out
+        previous = self._cpu_prev
+        self._cpu_prev = (total[0], total[1], cores)
+        if previous is None:
+            return out
+
+        def pct(now_pair: Tuple[int, int], old_pair: Tuple[int, int]) -> Optional[float]:
+            dt = now_pair[1] - old_pair[1]
+            busy = now_pair[0] - old_pair[0]
+            return round(100.0 * busy / dt, 1) if dt > 0 and 0 <= busy <= dt else None
+
+        out["cpu_total_pct"] = pct(total, (previous[0], previous[1]))
+        tops = [p for name, pair in cores.items() if name in previous[2] for p in [pct(pair, previous[2][name])] if p is not None]
+        out["cpu_top_core_pct"] = max(tops) if tops else None
+        return out
+
+    # ----------------------------------------------------------------- battery
+    def _battery(self) -> Dict[str, Any]:
+        out: Dict[str, Any] = {"battery_pct": None, "battery_status": None, "battery_discharge_w": None}
+        try:
+            supplies = sorted(self.power_supply_root.glob("BAT*"))
+        except OSError:
+            supplies = []
+        for supply in supplies:
+            out["battery_pct"] = _num(supply / "capacity")
+            out["battery_status"] = _read(supply / "status")
+            power = _num(supply / "power_now")
+            if power is None:
+                current, voltage = _num(supply / "current_now"), _num(supply / "voltage_now")
+                power = current * voltage / 1e6 if current is not None and voltage is not None else None
+            charging = str(out["battery_status"] or "").lower() in ("charging", "full")
+            if power is not None and not charging:  # a charging battery's power is not the game's draw
+                out["battery_discharge_w"] = round(abs(power) / 1e6, 2)  # power is in µW here
+            break
+        return out
+
+
+def diagnose(sensors: Dict[str, Any], *, cap_w: Optional[float] = None, draw_w: Optional[float] = None,
+             frametime: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+    """One plain-language verdict: what limits the game and whether the machine is healthy."""
+    gpu, top = sensors.get("gpu_busy_pct"), sensors.get("cpu_top_core_pct")
+    if cap_w and draw_w is not None and draw_w >= 0.97 * cap_w:
+        bottleneck = "power"
+    elif gpu is not None and gpu >= 90:
+        bottleneck = "gpu"
+    elif top is not None and top >= 90 and (gpu is None or gpu < 80):
+        bottleneck = "cpu"
+    elif gpu is None and top is None:
+        bottleneck = "unknown"
+    else:
+        bottleneck = "none"
+    headroom, slope = sensors.get("thermal_headroom_c"), sensors.get("temp_slope_c_per_min")
+    if headroom is not None and headroom < 8:
+        thermal = "hot"
+    elif slope is not None and slope > 1.5 and (sensors.get("temp_c") or 0) > 70:
+        thermal = "heating"
+    else:
+        thermal = "ok" if headroom is not None else "unknown"
+    stutter = (frametime or {}).get("stutter_ratio")
+    smooth = "unknown" if stutter is None else ("stuttering" if stutter > 0.05 else "smooth")
+    return {"bottleneck": bottleneck, "thermal": thermal, "smoothness": smooth}
+
+
+def device_name(dmi: Path = Path("/sys/class/dmi/id"), drm: Path = Path("/sys/class/drm")) -> str:
+    """Steam Deck OLED, Steam Deck LCD or Dock (an external display is connected)."""
+    try:
+        for status in drm.glob("card*-*/status"):
+            name = status.parent.name
+            if ("-DP-" in name or "-HDMI-" in name) and status.read_text().strip() == "connected":
+                return "Dock"
+    except OSError:
+        pass
+    try:
+        product = (dmi / "product_name").read_text().strip()
+    except OSError:
+        product = ""
+    return {"Galileo": "Steam Deck OLED", "Jupiter": "Steam Deck LCD"}.get(product, "Steam Deck" if not product else product)
+
+
+==== FILE: py_modules/gfg_plugin/kedavra/__init__.py | BLOB: 6b63ef65f0442cc7e208c0e8b63de469d94d4a97 ====
+"""KEDAVRA engine control, installer and HUD, vendored from GSF Kedavra (GPL-3.0-or-later)."""
+
+
+==== FILE: py_modules/gfg_plugin/kedavra/controller.py | BLOB: 46a61d8927fd2da5e8bf8446cc35444d5f5a8e9d ====
+"""Cross-plugin controller lease. All compositor mutations use the same flock.
+
+GFG has priority while loaded. Standalone regains control after release/death.
+The pid start time prevents a reused pid from retaining ownership.
+"""
+import contextlib
+import fcntl
+import json
+import os
+from pathlib import Path
+import uuid
+
+class ControllerUnavailable(RuntimeError):
+    pass
+
+
+def process_start(pid):
+    try:
+        return Path(f'/proc/{pid}/stat').read_text().rsplit(')',1)[1].split()[19]
+    except (OSError, IndexError):
+        return None
+
+
+class ControllerLease:
+    def __init__(self, name, root=Path('/var/lib/kedavra')):
+        self.name, self.root = name, Path(root)
+        self.token = uuid.uuid4().hex
+        self.pid, self.start = os.getpid(), process_start(os.getpid())
+        self.closed = False
+
+    @contextlib.contextmanager
+    def _locked(self):
+        self.root.mkdir(parents=True,exist_ok=True)
+        with (self.root/'controller.lock').open('a+') as f:
+            fcntl.flock(f,fcntl.LOCK_EX)
+            yield
+
+    def _read(self):
+        try:
+            record=json.loads((self.root/'controller.json').read_text())
+        except FileNotFoundError:
+            return {}
+        except (OSError,ValueError) as e:
+            raise ControllerUnavailable('Controller record unreadable') from e
+        return record if process_start(record.get('pid')) == record.get('start') and record.get('start') else {}
+
+    def _claim(self):
+        if self.closed: return False
+        record=self._read()
+        if record.get('token')==self.token: return True
+        if record and not (self.name=='gfg' and record.get('name')=='gsf'): return False
+        target=self.root/'controller.json'
+        tmp=target.with_suffix('.tmp')
+        tmp.write_text(json.dumps(dict(name=self.name,token=self.token,pid=self.pid,start=self.start)))
+        os.replace(tmp,target)
+        return True
+
+    def active(self):
+        with self._locked(): return self._claim()
+
+    @contextlib.contextmanager
+    def command(self):
+        with self._locked():
+            if not self._claim():
+                raise ControllerUnavailable('Another Kedavra controller is active')
+            yield
+
+    def release(self):
+        with self._locked():
+            if self._read().get('token')==self.token:
+                (self.root/'controller.json').unlink(missing_ok=True)
+            self.closed=True
+
+
+==== FILE: py_modules/gfg_plugin/kedavra/ctl.py | BLOB: a058db9df3ed10005d9967579070eb8cdcc645fc ====
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Read fresh compositor status and apply generation policy."""
+import json
+import os
+import shutil
+import subprocess
+import time
+from pathlib import Path
+
+from .install import clean_env
+
+STATUS_STALE_S = 3.0
+
+
+class Control:
+    VARS = ("kfg_multiplier", "kfg_base_fps", "kfg_auto_floor", "kfg_policy")
+
+    def __init__(self, home, plugin_dir, uid=1000, runner=subprocess.run, clock=time.time):
+        self.home = Path(home)
+        self.plugin_dir = Path(plugin_dir)
+        self.runtime = Path(f"/run/user/{uid}")
+
+        self.run = runner
+        self.clock = clock
+
+        self.uid = uid
+        # The KEDAVRA gamescopectl speaks the same protocol; prefer it once installed.
+        self.ctl_candidates = [Path("/var/lib/kedavra/runtime/bin/gamescopectl")]
+
+    # ------------------------------------------------------------ gamescopectl
+
+    def _env(self):
+        env = clean_env()
+        env["XDG_RUNTIME_DIR"] = str(self.runtime)
+        env.setdefault("GAMESCOPE_WAYLAND_DISPLAY", "gamescope-0")
+        return env
+
+    def _ctl(self, *args):
+        guard = getattr(self, "control_guard", None)
+        error = guard() if guard else ""
+        if error:
+            raise RuntimeError(error)
+        lease = getattr(self, "controller_lease", None)
+        if lease is not None:
+            with lease.command():
+                return self._ctl_owned(*args)
+        return self._ctl_owned(*args)
+
+    def _ctl_owned(self, *args):
+        exe = next((str(p) for p in self.ctl_candidates if p.exists()), None) or shutil.which("gamescopectl") or "gamescopectl"
+        r = self.run([exe, *map(str, args)], env=self._env(), capture_output=True, text=True, timeout=5)
+        if r.returncode != 0:
+            raise RuntimeError(f"gamescopectl {' '.join(map(str, args))}: {(r.stderr or r.stdout).strip() or r.returncode}")
+        return r.stdout
+
+    # ------------------------------------------------------------ status
+
+    def status(self):
+        path = self.runtime / "kedavra-status.json"
+        out = {"engine": "absent", "fresh": False}
+        try:
+            # Engine replaces its JSON atomically. Read contents and metadata
+            # from the same inode so a stale record cannot inherit a fresh mtime.
+            with path.open("r", encoding="utf-8") as handle:
+                raw = handle.read(1024 * 1024 + 1)
+                age = self.clock() - os.fstat(handle.fileno()).st_mtime
+            if len(raw) > 1024 * 1024:
+                raise ValueError("oversized engine status")
+            st = json.loads(raw)
+            if not isinstance(st, dict):
+                raise ValueError("invalid engine status object")
+        except (OSError, ValueError, UnicodeError):
+            out["message"] = "Gamescope KEDAVRA is not running: no engine status (stock Gamescope, or the engine is not installed)."
+            return out
+        out.update(st)
+        out["age_s"] = round(age, 1)
+        out["fresh"] = -1.0 <= age <= STATUS_STALE_S
+        out["engine"] = "running" if out["fresh"] else "stale"
+        if not out["fresh"]:
+            out["message"] = "Engine status is stale: Gamescope KEDAVRA does not respond."
+        return out
+
+    def set_var(self, name, value):
+        """One convar, as the Policy Coordinator sends them (values validated by the engine too)."""
+        if name not in self.VARS:
+            raise ValueError(f"unknown convar {name}")
+        value = str(value)
+        if any(c in value for c in "\n\r\0") or len(value) > 512:
+            raise ValueError(f"bad value for {name}")
+        self._ctl(name, value)
+
+
