@@ -2,7 +2,7 @@ name: Lite 4.1.1 RC1 context shadow
 on:
   push:
     branches: [research/lite-4.1.1-context-shadow]
-    paths: ['.github/workflows/lite-411-package.yml', 'sandbox/compare_lite.py', 'py_modules/gfg_plugin/governor*.py', 'py_modules/gfg_plugin/service.py', 'tests/test_predictive_governor.py', 'py_modules/gfg_plugin/context_shadow.py', 'py_modules/gfg_plugin/host_sensors.py', 'tests/test_context_shadow.py', 'sandbox/context_replay.py', 'sandbox/context_service_replay.py']
+    paths: ['.github/workflows/lite-411-package.yml', 'sandbox/compare_lite.py', 'py_modules/gfg_plugin/governor*.py', 'py_modules/gfg_plugin/service.py', 'tests/test_predictive_governor.py', 'py_modules/gfg_plugin/context_shadow.py', 'py_modules/gfg_plugin/host_sensors.py', 'tests/test_context_shadow.py', 'sandbox/context_replay.py', 'sandbox/context_service_replay.py', 'sandbox/context_bench.py']
   workflow_dispatch:
 permissions:
   contents: read
@@ -22,6 +22,7 @@ jobs:
       - name: Complete backend regression and real paired sandbox
         run: |
           python -m compileall -q py_modules
+          test "$(git hash-object py_modules/gfg_plugin/governor.py)" = "ac6e719f14c4f2416f03d5de47daec051de3c6a8"
           env -u GFG_EXPERIMENTAL_HPCG python -m unittest discover -s tests -p 'test_*.py' -v
           python sandbox/compare_lite.py --repo stable-source --experimental 0 --out evidence/stable.json
           GFG_CONTEXT_SHADOW=0 python sandbox/compare_lite.py --experimental 0 --out evidence/legacy.json
@@ -29,6 +30,7 @@ jobs:
           GFG_CONTEXT_SHADOW=1 python sandbox/compare_lite.py --experimental default --out evidence/default.json
           python sandbox/context_replay.py --out evidence/context-replay.json
           python sandbox/context_service_replay.py --out evidence/context-service-replay.json
+          python sandbox/context_bench.py --out evidence/context-bench.json
           python - <<'PY'
           import json,statistics
           from pathlib import Path

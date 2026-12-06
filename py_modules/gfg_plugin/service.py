@@ -266,8 +266,11 @@ class Service:
         g = gov.tick(sample)
         if shadow:
             try:
-                for event in shadow.drain(now=now, observed_tdp=g.get("tdp_w")):
-                    if self.journal and observation:
+                events = shadow.drain(now=now, observed_tdp=g.get("tdp_w"))
+                if observation:
+                    events.extend(shadow.diagnostics(now))
+                if self.journal and observation:
+                    for event in events:
                         self.journal("context-shadow", "observation", **event)
             except Exception:
                 self.context_shadow = None

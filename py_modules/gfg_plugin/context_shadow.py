@@ -31,6 +31,9 @@ class ContextShadow:
         self.pending = []
         self.last = {}
         self.response = None
+        self.context_since = None
+        self.last_logged_label = None
+        self.last_log_at = -1e9
 
     def reset(self):
         self.launch = self.launch_at = None
@@ -38,9 +41,12 @@ class ContextShadow:
         self.pending.clear()
         self.last = {}
         self.response = None
+        self.last_logged_label = None
+        self.last_log_at = -1e9
 
     def _clear(self):
         self.context = self.last_frame = self.last_at = self.last_sensor = None
+        self.context_since = None
         self.evidence.clear()
         self.clean_at = None
         self.phase = self.label = "unknown"
@@ -65,6 +71,7 @@ class ContextShadow:
             self._clear()
             self.response = trial
             self.context = key
+            self.context_since = now
         gap = self.last_at is not None and not 0 < now - self.last_at <= 2.5
         self.last_at = now
         frame = number(engine_at)
@@ -73,12 +80,12 @@ class ContextShadow:
                  and frame is not None and (self.last_frame is None or frame > self.last_frame)
                  and real is not None and real >= 0 and not gap
                  and (not sample.get("pace_required") or pace is not None))
-        if frame is not None:
+        if frame is not None and (self.last_frame is None or frame > self.last_frame):
             self.last_frame = frame
         tdp, draw = number(before_tdp), number(sample.get("draw_w"))
         sensor_at = number(sensor_at)
         cpu, gpu = number(sensors.get("cpu_top_core_pct")), number(sensors.get("gpu_busy_pct"))
-        sensor_valid = (sensor_at is not None and 0 <= now-sensor_at <= 3
+        sensor_valid = (sensor_at is not None and sensor_at >= self.context_since and 0 <= now-sensor_at <= 3
                         and cpu is not None and 0 <= cpu <= 100
                         and gpu is not None and 0 <= gpu <= 100)
         distinct = sensor_valid and (self.last_sensor is None or sensor_at > self.last_sensor)
@@ -133,7 +140,11 @@ class ContextShadow:
                          independent_sensor_samples=len(self.evidence),
                          cpu_top=cpu,gpu_busy=gpu,real=real,pace=pace,cap=cap,
                          tdp=tdp,draw=draw,stable=bool(status.get("stable")),
-                         probing=bool(status.get("probing")))
+                         probing=bool(status.get("probing")),app=app,monotonic_s=round(now,3),
+                         launch_at=round(self.launch_at,3),epoch=sample.get("epoch"),
+                         objective=sample.get("objective"),sensor_at=sensor_at,
+                         over_budget=number(sample.get("over_budget")),ring_miss=number(sample.get("ring_miss")),
+                         temp_c=number(sample.get("temp_c")),ac=sample.get("ac"),dock=sample.get("dock"))
         self._observe_response(now, fresh, before_tdp, real, pace)
         return dict(self.last)
 
@@ -163,6 +174,19 @@ class ContextShadow:
         self.last["raise_response"] = label
         self.last["response_fps_delta"] = round(gain,3)
         self.response = None
+
+    def diagnostics(self, now):
+        """Sparse field records independent of governor writes; no periodic disk polling."""
+        if not self.last:
+            return []
+        rows = []
+        if "raise_response" in self.last:
+            rows.append(dict(event="raise-response", **self.last))
+        if self.label != self.last_logged_label and now-self.last_log_at >= 5:
+            rows.append(dict(event="context-transition", **self.last))
+            self.last_logged_label = self.label
+            self.last_log_at = now
+        return rows
 
     def event(self, kind, fields):
         # Capture actual accepted writes, not attempted changes. Keep bounded.

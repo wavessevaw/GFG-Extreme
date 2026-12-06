@@ -83,3 +83,36 @@ class ContextShadowTest(unittest.TestCase):
         self.assertEqual(rig.power.tdp,10)
         self.assertIsNone(svc.context_shadow)
         svc.stop()
+
+    def test_pre_context_cached_sensor_not_counted(self):
+        self.sample(0)
+        self.sample(1)
+        self.assertEqual(self.sample(2,sensor_at=1,epoch=2)["independent_sensor_samples"],0)
+        self.assertEqual(self.sample(3,sensor_at=3,epoch=2)["independent_sensor_samples"],1)
+
+    def test_response_is_logged_even_without_new_governor_write(self):
+        self.sample(0)
+        self.sample(1)
+        self.o.event("governor-tdp",dict(why="fast-severe:18/30",was=9,watts=11))
+        self.o.drain(now=1,observed_tdp=11)
+        for t in (2,3,4,5):
+            self.o.observe(t,7,dict(game=True,cap=30,key="app:7|90",epoch=1,
+                           objective="battery",real=23,pace=.85,pace_required=True,draw_w=9.),
+                           {},dict(cpu_top_core_pct=85,gpu_busy_pct=25),t,t*10**9,
+                           confirmed=True,steam_ui=False,policy_matches=True,before_tdp=11.)
+        records=self.o.diagnostics(5)
+        self.assertTrue(any(r["event"]=="raise-response" and r["raise_response"]=="improved" for r in records))
+        self.assertEqual(self.o.response,None)
+
+    def test_transition_logging_rate_bound(self):
+        records=[]
+        for t in range(60):
+            self.sample(t,real=30 if t%2 else 18,pace=1 if t%2 else .7)
+            records.extend(self.o.diagnostics(t))
+        self.assertLessEqual(len(records),12)
+
+    def test_invalid_engine_timestamp_does_not_rewind_high_watermark(self):
+        self.sample(1)
+        self.sample(2)
+        self.assertEqual(self.sample(3,frame=10**9)["label"],"unknown")
+        self.assertEqual(self.sample(4,frame=2*10**9)["label"],"unknown")
