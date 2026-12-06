@@ -11,9 +11,11 @@
 
 Compositor-Native Frame Generation · Intelligent APU Control · Super Resolution · Kedavra Focus & Blade
 
-[**Скачать 4.1.0**](https://github.com/wavessevaw/GFG-Extreme/releases/download/v4.1.0-Pro/GFG-Extreme-v4_1_0-Pro.zip) · [Релиз](https://github.com/wavessevaw/GFG-Extreme/releases/tag/v4.1.0-Pro) · [Установка](#установка) · [Kedavra](#02--gsf-kedavra) · [Super Resolution](#super-resolution) · [Blade](#kedavra-blade) · [Autopilot](#04--gfg-autopilot) · [Режимы](#06--performance-modes) · [HUD](#08--observability)
+[![Скачать 4.1.0 Pro](https://img.shields.io/badge/%D0%A1%D0%BA%D0%B0%D1%87%D0%B0%D1%82%D1%8C-4.1.0%20PRO-fb0d00?style=for-the-badge)](https://github.com/wavessevaw/GFG-Extreme/releases/download/v4.1.0-Pro/GFG-Extreme-v4_1_0-Pro.zip) [![Скачать 4.1.0 Lite](https://img.shields.io/badge/%D0%A1%D0%BA%D0%B0%D1%87%D0%B0%D1%82%D1%8C-4.1.0%20LITE-52a849?style=for-the-badge)](https://github.com/wavessevaw/GFG-Extreme/releases/download/v4.1.0-Lite/GFG-Extreme-v4_1_0-Lite.zip)
 
-[![Release](https://img.shields.io/badge/release-4.1.0-fb0d00?style=flat-square)](https://github.com/wavessevaw/GFG-Extreme/releases/tag/v4.1.0-Pro)
+Релизы: [Pro](https://github.com/wavessevaw/GFG-Extreme/releases/tag/v4.1.0-Pro) · [Lite](https://github.com/wavessevaw/GFG-Extreme/releases/tag/v4.1.0-Lite) · [Версии](#редакции) · [Установка](#установка) · [Kedavra](#02--gsf-kedavra) · [Super Resolution](#super-resolution) · [Blade](#kedavra-blade) · [Autopilot](#04--gfg-autopilot) · [Режимы](#06--performance-modes) · [HUD](#08--observability)
+
+[![Release](https://img.shields.io/badge/release-4.1.0-fb0d00?style=flat-square)](https://github.com/wavessevaw/GFG-Extreme/releases)
 [![Downloads](https://img.shields.io/github/downloads/wavessevaw/GFG-Extreme/total?style=flat-square&color=20242e)](https://github.com/wavessevaw/GFG-Extreme/releases)
 [![Steam Deck](https://img.shields.io/badge/Steam%20Deck-OLED%20%7C%20LCD-20242e?style=flat-square)](#установка)
 [![Decky](https://img.shields.io/badge/Decky%20Loader-plugin-20242e?style=flat-square)](https://github.com/SteamDeckHomebrew/decky-loader)
@@ -24,12 +26,12 @@ Compositor-Native Frame Generation · Intelligent APU Control · Super Resolutio
 
 <img src="docs/img/card-overview.png" alt="GFG Extreme interface: Dash, Graphics, Engine and Setup tabs (earlier version)" width="900">
 
-<sub>Иллюстрация интерфейса предыдущей версии на примерных данных. В 4.1.0 блок Kedavra Core расположен на Dash. Это не замер игры.</sub>
+<sub>Иллюстрация интерфейса предыдущей версии на примерных данных. В Pro 4.1.0 блок Kedavra Core расположен на Dash; в Lite сохранён оригинальный Dash с зелёным акцентом. Это не замер игры.</sub>
 
 
 <table>
 <tr>
-<td width="33%" align="center"><b>GSF KEDAVRA</b><br><sub>Своя генерация кадров внутри Gamescope. Автоматический выбор рабочей точки; до ×3.75 при разрешении. SDR и HDR.</sub></td>
+<td width="33%" align="center"><b>GSF KEDAVRA</b><br><sub>Своя генерация кадров внутри Gamescope. Автоматический выбор рабочей точки; до ×3 в Lite, до ×3.75 в Pro при разрешении. SDR и HDR.</sub></td>
 <td width="33%" align="center"><b>AUTOPILOT</b><br><sub>Измерить, закрепить, охранять, адаптировать. Поиск минимального TDP, сохраняющего FPS и PACE.</sub></td>
 <td width="33%" align="center"><b>ОДИН ZIP</b><br><sub>Ставится из Decky. Сам ставит свой Gamescope и сам откатывается.</sub></td>
 </tr>
@@ -43,9 +45,9 @@ Compositor-Native Frame Generation · Intelligent APU Control · Super Resolutio
 
 ### A FUNDAMENTAL SHIFT IN STEAM DECK PERFORMANCE.
 
-GFG Extreme 4.1.0 объединяет собственный движок кадровой генерации GSF Kedavra, специализированную Super Resolution, Kedavra Focus, новую технологию Kedavra Blade и систему управления производительностью GFG Autopilot / Governor.
+GFG Extreme 4.1.0 объединяет собственный движок кадровой генерации GSF Kedavra и систему управления производительностью GFG Autopilot / Governor. В полной редакции Pro также доступны специализированная Super Resolution, Kedavra Focus и новая технология Kedavra Blade.
 
-Рендеринг игры, генерация кадров, пространственная реконструкция, предъявление кадров и оптимизация энергопотребления — части одной системы. Super Resolution снижает запрашиваемое разрешение рендеринга и реконструирует изображение, а кадровая генерация увеличивает частоту предъявления. Эти функции решают разные задачи и могут работать независимо.
+В Pro рендеринг игры, генерация кадров, пространственная реконструкция, предъявление кадров и оптимизация энергопотребления — части одной системы. Super Resolution снижает запрашиваемое разрешение рендеринга и реконструирует изображение, а кадровая генерация увеличивает частоту предъявления. Эти функции решают разные задачи и могут работать независимо.
 
 Kedavra выполняет GPU motion estimation и реконструкцию промежуточных кадров непосредственно внутри Gamescope. GFG анализирует производительность игры, вычислительную стоимость генерации и доступный энергетический бюджет Steam Deck.
 
@@ -53,7 +55,7 @@ Lossless Scaling и сторонние слои генерации не нужн
 
 **ДО 90 FPS В STEAMOS GAMING MODE.** Генерация работает на уровне композитора для нативных игр, эмуляторов (shadPS4, RPCS3, PCSX2, Dolphin, Cemu, PPSSPP, DuckStation и других) и потокового изображения, включая Xbox Remote Play (Greenlight), PlayStation Remote Play (Chiaki) и Moonlight. На OLED источник с устойчивыми 30 FPS может выводиться на экран с 90 FPS через Kedavra ×3.
 
-В основе версии 4.1.0 лежат пять взаимодополняющих технологических направлений:
+Полный набор технологий версии 4.1.0 включает пять взаимодополняющих направлений:
 
 **FRAME RECONSTRUCTION**
 Собственный Vulkan Compute pipeline для оценки движения и создания промежуточных изображений.
@@ -74,14 +76,36 @@ Lossless Scaling и сторонние слои генерации не нужн
 
 ---
 
+### Редакции
+
+Начиная с 4.1.0 доступны две самостоятельные редакции, каждая со своим нативным движком GSF Kedavra.
+
+| Возможности | Pro | Lite |
+|---|---|---|
+| Кадровая генерация SDR/HDR, PACE и Governor | Да | Да |
+| Режимы Quality, Balance, Battery, Autopilot | Да | Да |
+| Автоматическое управление TDP и профили игр | Да | Да |
+| Максимальный множитель | ×3.75 при разрешении | ×3 |
+| Super Resolution, Focus, Blade, графические фильтры | Да | — |
+| Бенчмарк, Boost, Power Split, управление частотой GPU | Да | — |
+| Интерфейс и HUD | Полный интерфейс, расширенный HUD | Оригинальный Dash с зелёным акцентом, HUD FPS/TDP |
+
+Lite предназначена для кадровой генерации и автоматического управления TDP без дополнительных средств обработки изображения. Неиспользуемые компоненты удалены из движка и плагина, а не просто скрыты в интерфейсе. Оптимизированы привязки текстур Vulkan, обработка телеметрии, системный опрос и отрисовка HUD. Основные шейдеры кадровой генерации сохранены. Фактический выигрыш зависит от нагрузки игры и устройства.
+
+Разделы ниже описывают полную архитектуру 4.1.0 (Pro); в Lite доступны общие функции генерации, PACE, Governor и четырёх режимов, перечисленные выше.
+
+---
+
 ## Установка
 
-1. Скачайте **ZIP-архив 4.1.0** со страницы [актуального релиза](https://github.com/wavessevaw/GFG-Extreme/releases/tag/v4.1.0-Pro).
+1. Скачайте ZIP-архив выбранной редакции: [4.1.0 Pro](https://github.com/wavessevaw/GFG-Extreme/releases/download/v4.1.0-Pro/GFG-Extreme-v4_1_0-Pro.zip) или [4.1.0 Lite](https://github.com/wavessevaw/GFG-Extreme/releases/download/v4.1.0-Lite/GFG-Extreme-v4_1_0-Lite.zip).
 2. В Decky Loader: **Settings → Developer → Install Plugin from ZIP**, выберите файл.
-3. Откройте GFG Extreme. При первой установке выберите **Install engine**, затем **Reboot now**. При обновлении со старой версии выполните **Setup → Engine Install → Reinstall** и перезагрузку. Вкладки откроются после запуска соответствующего Gamescope Kedavra.
+3. Откройте GFG Extreme. При первой установке выберите **Install engine**, затем **Reboot now**. При обновлении Pro выполните **Setup → Engine Install → Reinstall**; в Lite установка и замена движка доступны непосредственно на Dash. Перезагрузите устройство для запуска соответствующего Gamescope Kedavra.
 4. Запустите игру и выберите режим на вкладке **Dash**. Больше ничего настраивать не нужно: ни параметров запуска, ни скриптов в Desktop Mode.
 
-Для Super Resolution включите широкую кнопку **Dash → Kedavra Core → Super Resolution** перед запуском игры или во время игры. Focus и Blade управляются отдельными кнопками ниже. Специализированный режим рассчитан на вывод 1280×800. После обновления или изменения SR и настроек графики [повторите внутриигровой бенчмарк](#in-game-benchmark).
+**Переход между редакциями:** отключите предыдущий плагин и выгрузите или удалите его. Установите нужную редакцию, замените движок и перезагрузите устройство. Pro и Lite не должны одновременно управлять Gamescope.
+
+В Pro для Super Resolution включите широкую кнопку **Dash → Kedavra Core → Super Resolution** перед запуском игры или во время игры. Focus и Blade управляются отдельными кнопками ниже. Специализированный режим рассчитан на вывод 1280×800. После обновления или изменения SR и настроек графики [повторите внутриигровой бенчмарк](#in-game-benchmark).
 
 Контрольная сумма SHA256: файл `SHA256SUMS.txt` на странице релиза.
 
@@ -621,7 +645,7 @@ GFG Extreme 4.1.0 — единая система кадровой генера�
 
 Kedavra интегрируется на уровне Gamescope, поэтому в штатном Gaming Mode генерация не требует отдельной команды запуска для каждой игры.
 
-**Core capabilities**
+**Core capabilities — полный набор Pro**
 
 * Compositor-native frame generation, SDR and HDR.
 * Автоматическая FG по режиму / Off; ×3.75 опционально.
@@ -699,7 +723,10 @@ GFG Extreme 4.1.0 использует собственный графическ
 * Image reconstruction quality (SDR and HDR).
 * Long-session stability.
 
-Пакет 4.1.0 прошёл 318 автоматических backend-тестов, сценарии sandbox, сборку и smoke-тест интерфейса, программные Vulkan-проверки, проверку обновления и контрольных сумм. Это программная валидация, не доказательство производительности на любом устройстве. Совместное использование SR, Focus и Blade может заметно увеличить нагрузку GPU и ограничить экономию TDP. Сравнивайте режимы при одинаковых реальных FPS, частоте дисплея, графике и сцене. Исторические сравнения Focus и движения выше обозначены как программные замеры. [CI релиза](https://github.com/wavessevaw/GFG-Extreme/actions/runs/47505872745) · [Исходники движка](https://github.com/wavessevaw/GSF_Kedavra/tree/096007f831df8c074d5260cf3c90fbba218bd2e5).
+Пакет Pro 4.1.0 прошёл 318 автоматических backend-тестов, сценарии sandbox, сборку и smoke-тест интерфейса, программные Vulkan-проверки, проверку обновления и контрольных сумм. Это программная валидация, не доказательство производительности на любом устройстве. Совместное использование SR, Focus и Blade может заметно увеличить нагрузку GPU и ограничить экономию TDP. Сравнивайте режимы при одинаковых реальных FPS, частоте дисплея, графике и сцене. Исторические сравнения Focus и движения выше обозначены как программные замеры. [CI релиза](https://github.com/wavessevaw/GFG-Extreme/actions/runs/47505872745) · [Исходники движка](https://github.com/wavessevaw/GSF_Kedavra/tree/096007f831df8c074d5260cf3c90fbba218bd2e5).
+
+
+Lite 4.1.0 основана на проверенной сборке Lite.10: 141 backend-тест, сценарии sandbox, проверка Dash/HUD и программная Vulkan-валидация. [CI Lite](https://github.com/wavessevaw/GFG-Extreme/actions/runs/47584568803) · [Исходники движка Lite](https://github.com/wavessevaw/GSF_Kedavra/tree/cb8cf10f6adb585d1c258146335e873c9e33f269). Программная валидация не заменяет измерения производительности на Steam Deck.
 
 ---
 
