@@ -1,0 +1,1353 @@
+GSF Kedavra native sources for GFG Extreme 4.1.1 Lite RC1 Build 6 | c15a15e422a6738f43a36275c7e5952e71fb0120
+
+==== FILE: kedavra/shaders/kfg_me.comp | BLOB: b561e4fcbd2e5d113c6e49589fe47e8e7f049033 ====
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Hierarchical bidirectional block motion estimation, one level per dispatch.
+//
+// Slots: 0 = luma A at this level, 1 = luma B at this level, 2 = flow of the
+// coarser level (ignored on the coarsest level). Output texel = one block of
+// 2^level pixels: xy = forward motion A->B, zw = backward motion B->A, both in
+// full-resolution pixels.
+#version 450
+#extension GL_GOOGLE_include_directive : require
+#include "kfg_common.glsl"
+
+layout(local_size_x = 8, local_size_y = 8) in;
+
+// SAD window: 5x5 texels on the coarse levels, 3x3 on the finest searched level (2),
+// where a texel is already a 4x4 pixel block and the window cost dominated the
+// analysis on the Deck (2.4 of 4.8 ms). Constant bounds keep both loops unrolled.
+// The block's own window does not move with the candidate: it is read once per search
+// (shared halo) and only the displaced window is sampled per candidate.
+bool g_small = false;
+// Mean absolute luma difference under which a candidate is taken without searching further.
+const float k_good = 0.004;
+// 24-float stride separates rows in the common 8x4 Wave32 layout.
+// Retain the original normalized linear sample even for out-of-image halo
+// coordinates: replacing it with a clamped texelFetch is a separate experiment.
+shared float g_ref[12][24];
+
+void load_window(int sa, ivec2 size)
+{
+	const int W = g_small ? 1 : 2;
+	const int dim = 8 + 2 * W;
+	ivec2 origin = ivec2(gl_WorkGroupID.xy) * 8;
+	for (int i = int(gl_LocalInvocationIndex); i < dim * dim; i += 64) {
+		int y = i / dim, x = i % dim;
+		g_ref[y][x] = kfg_tap(sa, vec2(origin + ivec2(x - W, y - W)), size).r;
+	}
+	barrier();
+}
+
+float sad_w(int sb, vec2 q, vec2 d, ivec2 size, const int W)
+{
+	float e = 0.0;
+	for (int y = -W; y <= W; y++)
+		for (int x = -W; x <= W; x++)
+			e += abs(g_ref[int(gl_LocalInvocationID.y) + y + W][int(gl_LocalInvocationID.x) + x + W] - kfg_tap(sb, q + vec2(x, y) + d, size).r);
+	return e * (1.0 / float((2 * W + 1) * (2 * W + 1)));
+}
+
+float sad(int sa, int sb, vec2 q, vec2 d, ivec2 size)
+{
+	return g_small ? sad_w(sb, q, d, size, 1) : sad_w(sb, q, d, size, 2);
+}
+
+// Coarsest level: exhaustive search on a 2-texel lattice, then +-1 around the best lattice
+// point (a texel here is 16 pixels of a tent-filtered image, so the cost surface is smooth
+// at that scale). Temporal seeds (the previous pair's vectors) are scored against their own
+// prediction, so following a turning camera costs nothing; the lattice is scored against
+// zero motion as before.
+vec2 search_coarsest(int sa, int sb, vec2 q, ivec2 size, vec2 seeds[7], int nseed, out float best_cost)
+{
+	vec2 best = vec2(0.0);
+	best_cost = 1e9;
+	const float pen = u_lambda * 0.25 / float(u_radius + 1);
+	// The lattice is centred on the previous pair's camera motion (zero without one), so a
+	// turning camera is searched +-radius around where it already was rather than around
+	// zero: at a low base frame rate (24 FPS) a fast turn moves 150 px and more per source
+	// frame, past a lattice around zero. Zero motion stays a candidate of its own (HUD,
+	// static scenes), scored against the same centre.
+	// Only for a camera already moving more than half the radius: slower motion is well
+	// inside a lattice around zero, and moving the lattice there changed nothing but the
+	// ties on repeating texture (stairs).
+	vec2 g = nseed > 0 ? seeds[nseed - 1] : vec2(0.0);
+	vec2 lc = max(abs(g.x), abs(g.y)) > 0.5 * float(u_radius) ? 2.0 * round(g * 0.5) : vec2(0.0);
+	// The penalty still grows with the distance from zero, not from the centre: a camera
+	// estimate thrown off by repeating texture (stairs) must not pull the vectors with it.
+	best_cost = sad(sa, sb, q, vec2(0.0), size);
+	if (best_cost < k_good)
+		return vec2(0.0);  // static: no search (HUD, sky, a paused scene)
+	// Keep the raw SAD for the same predictor: the later penalty is unchanged.
+	float seedCosts[7];
+	float predictedCost = best_cost;
+	for (int i = 0; i < nseed; i++) {
+		// A temporal seed that already matches almost perfectly: the camera kept its motion.
+		float c = sad(sa, sb, q, seeds[i], size);
+		seedCosts[i] = c;
+		predictedCost = min(predictedCost, c);
+		if (c < k_good) {
+			best_cost = c;
+			return seeds[i];
+		}
+	}
+	// Fill the gaps in the coarse lattice only if the temporal seeds still disagree with the images.
+	int stride = u_t > 0.0 && predictedCost > 0.018 ? 1 : 2;
+	for (int y = -u_radius; y <= u_radius; y += stride)
+		for (int x = -u_radius; x <= u_radius; x += stride) {
+			vec2 d = lc + vec2(x, y);
+			float c = sad(sa, sb, q, d, size) + pen * (abs(d.x) + abs(d.y));
+			if (c < best_cost) {
+				best_cost = c;
+				best = d;
+			}
+		}
+	vec2 centre = best;
+	vec2 origin = vec2(0.0);
+	for (int i = 0; i < nseed; i++) {
+		vec2 o = i == nseed - 1 ? seeds[i] : seeds[0];  // the last seed is the global motion
+		float c = seedCosts[i] + pen * (abs(seeds[i].x - o.x) + abs(seeds[i].y - o.y));
+		if (c < best_cost) {
+			best_cost = c;
+			best = seeds[i];
+			centre = seeds[i];
+			origin = o;
+		}
+	}
+	for (int y = -1; y <= 1; y++)
+		for (int x = -1; x <= 1; x++) {
+			if (x == 0 && y == 0)
+				continue;
+			vec2 d = centre + vec2(x, y);
+			float c = sad(sa, sb, q, d, size) + pen * (abs(d.x - origin.x) + abs(d.y - origin.y));
+			if (c < best_cost) {
+				best_cost = c;
+				best = d;
+			}
+		}
+	return best;
+}
+
+// Best displacement (texels at this level) of block q from slot sa into slot sb.
+vec2 search(int sa, int sb, vec2 q, ivec2 size, vec2 preds[7], int npred, bool coarsest)
+{
+	vec2 best = vec2(0.0);
+	float best_cost = 1e9;
+	vec2 base = preds[0];
+	if (coarsest) {
+		best = search_coarsest(sa, sb, q, size, preds, npred, best_cost);
+		base = best;
+	} else {
+		// Evaluate predictors from the coarser level, then refine around the best. The last
+		// predictor is the pair's global (camera) motion: scored against itself, so a block
+		// whose coarse vector landed on a wrong but similar-looking match (flat or repeating
+		// texture) takes the camera motion when it fits as well.
+		vec2 origin = base;
+		for (int i = 0; i < npred; i++) {
+			// Earlier spatial predictors use the same penalty origin. The final
+			// camera predictor has a different origin; only skip it when it
+			// equals base (whose penalty was also zero). Keep strict tie order.
+			bool duplicate = false;
+			if (i < npred - 1) {
+				for (int m = 0; m < i; m++) {
+					if (preds[m] == preds[i]) {
+						duplicate = true;
+						break;
+					}
+				}
+			} else if (npred > 1 && preds[i] == base) {
+				duplicate = true;
+			}
+			if (duplicate)
+				continue;
+			vec2 o = i == npred - 1 ? preds[i] : base;
+			float c = sad(sa, sb, q, preds[i], size) + u_lambda * 0.1 * (abs(preds[i].x - o.x) + abs(preds[i].y - o.y));
+			if (c < best_cost) {
+				best_cost = c;
+				best = preds[i];
+				origin = o;
+			}
+		}
+		// A predictor that already matches almost perfectly (static content, the camera
+		// motion of a turn that the coarser level found) needs no search around it.
+		if (best_cost < k_good)
+			return best;
+		vec2 centre = best;
+		for (int y = -u_radius; y <= u_radius; y++)
+			for (int x = -u_radius; x <= u_radius; x++) {
+				if (x == 0 && y == 0)
+					continue;
+				vec2 d = centre + vec2(x, y);
+				float c = sad(sa, sb, q, d, size) + u_lambda * 0.1 * (abs(d.x - origin.x) + abs(d.y - origin.y));
+				if (c < best_cost) {
+					best_cost = c;
+					best = d;
+				}
+			}
+		base = origin;
+	}
+	if (best_cost < k_good)
+		return best;
+	// Half-texel refinement with bilinear taps.
+	vec2 centre = best;
+	for (int y = -1; y <= 1; y++)
+		for (int x = -1; x <= 1; x++) {
+			if (x == 0 && y == 0)
+				continue;
+			vec2 d = centre + 0.5 * vec2(x, y);
+			float c = sad(sa, sb, q, d, size) + u_lambda * 0.1 * (abs(d.x - base.x) + abs(d.y - base.y));
+			if (c < best_cost) {
+				best_cost = c;
+				best = d;
+			}
+		}
+	return best;
+}
+
+void main()
+{
+	ivec2 p = ivec2(gl_GlobalInvocationID.xy);
+	const bool in_bounds = all(lessThan(p, u_dstSize));
+	ivec2 size = u_srcSize;            // luma size at this level == flow grid size
+	float scale = float(1 << u_level); // pixels per texel
+	vec2 q = vec2(p);
+	bool coarsest = (u_flags & KFG_FLAG_COARSEST) != 0;
+	g_small = u_level <= 2;
+
+	vec2 pf[7];
+	vec2 pb[7];
+	int npred = 0;
+	if (in_bounds) {
+	if (!coarsest) {
+		ivec2 csize = (u_dstSize + 1) / 2;
+		ivec2 cp = p / 2;
+		ivec2 offs[5] = ivec2[5](ivec2(0, 0), ivec2(-1, 0), ivec2(1, 0), ivec2(0, -1), ivec2(0, 1));
+		for (int i = 0; i < 5; i++) {
+			ivec2 c = clamp(cp + offs[i], ivec2(0), csize - 1);
+			vec4 f = texelFetch(s_samplers[2], c, 0);
+			pf[i] = f.xy / scale;
+			pb[i] = f.zw / scale;
+		}
+		vec4 g = kfg_global_at(3, (q + 0.5) * scale);
+		pf[5] = g.xy / scale;
+		pb[5] = g.zw / scale;
+		npred = 6;
+	} else if ((u_flags & KFG_FLAG_TEMPORAL) != 0) {
+		// Previous pair's vectors at this block and its neighbours two texels away, and its
+		// global motion.
+		ivec2 offs[5] = ivec2[5](ivec2(0, 0), ivec2(-2, 0), ivec2(2, 0), ivec2(0, -2), ivec2(0, 2));
+		for (int i = 0; i < 5; i++) {
+			vec4 f = texelFetch(s_samplers[2], clamp(p + offs[i], ivec2(0), u_dstSize - 1), 0);
+			pf[i] = f.xy / scale;
+			pb[i] = f.zw / scale;
+		}
+		vec4 g = kfg_global_at(3, (q + 0.5) * scale);
+		pf[5] = g.xy / scale;
+		pb[5] = g.zw / scale;
+		npred = 6;
+	} else {
+		for (int i = 0; i < 6; i++) {
+			pf[i] = vec2(0.0);
+			pb[i] = vec2(0.0);
+		}
+	}
+
+	// During uneven frame delivery the previous displacement represents a different
+	// duration. Keep the camera predictor last, as required by both search routines.
+	if (u_t >= 0.45 && u_t <= 2.25 && npred == 6) {
+		if (coarsest) {
+			pf[5] *= u_t;
+			pb[5] *= u_t;
+		}
+		pf[6] = pf[5];
+		pb[6] = pb[5];
+		// The previous backward field is defined at A, the shared endpoint.
+		vec2 previousBackward = texelFetch(s_samplers[4], p, 0).zw;
+		ivec2 atA = clamp(ivec2(round(q + pb[0])), ivec2(0), size - 1);
+		float ratio = u_t / scale;
+		pf[5] = -previousBackward * ratio;
+		pb[5] = texelFetch(s_samplers[4], atA, 0).zw * ratio;
+		npred = 7;
+	}
+
+	}
+	// All lanes, including the partial edge workgroups, reach all three
+	// barriers. No lane may overwrite A's halo while another still reads it.
+	load_window(0, size);
+	vec2 fwd = vec2(0.0);
+	if (in_bounds)
+		fwd = search(0, 1, q, size, pf, npred, coarsest);
+	barrier();
+	load_window(1, size);
+	if (in_bounds) {
+		vec2 bwd = search(1, 0, q, size, pb, npred, coarsest);
+		imageStore(dst, p, vec4(fwd * scale, bwd * scale));
+	}
+}
+
+
+==== FILE: kedavra/shaders/kfg_reduce.comp | BLOB: d2227f2fb8b0e3665c538f9c4853cc3674dff68b ====
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Half-resolution luma: slot 0 is either colour (full resolution) or the previous
+// luma level. One bilinear tap at the shared corner of each 2x2 block is their mean.
+// HDR colour (KFG_FLAG_PQ, KFG_FLAG_SCRGB) becomes 0..1 luma like SDR (kfg_hdr_luma).
+#version 450
+#extension GL_GOOGLE_include_directive : require
+#include "kfg_common.glsl"
+
+layout(local_size_x = 8, local_size_y = 8) in;
+
+#define KFG_FLAG_LUMA_INPUT 4
+#define KFG_FLAG_TENT 8
+
+void main()
+{
+	ivec2 p = ivec2(gl_GlobalInvocationID.xy);
+	if (any(greaterThanEqual(p, u_dstSize)))
+		return;
+	vec2 corner = vec2(2 * p) + vec2(0.5); // texel space of slot 0, between 4 texels
+	float y;
+	if ((u_flags & KFG_FLAG_RESAMPLE) != 0) {
+		// Colour above the analysis size straight to analysis level 1 (1080p: 2.8 source
+		// pixels per luma texel, 4K: 5.7): four bilinear taps spread over the texel's footprint.
+		vec2 r = vec2(u_srcSize) / vec2(u_dstSize);
+		vec2 c = (vec2(p) + 0.5) * r - 0.5;
+		vec2 o = 0.25 * r;
+		y = 0.0;
+		for (int i = 0; i < 4; i++) {
+			vec3 rgb = kfg_tap(0, c + vec2((i & 1) != 0 ? o.x : -o.x, (i & 2) != 0 ? o.y : -o.y), u_srcSize).rgb;
+			y += (u_flags & (KFG_FLAG_PQ | KFG_FLAG_SCRGB)) != 0 ? kfg_hdr_luma(rgb, u_flags) : kfg_luma(rgb);
+		}
+		y *= 0.25;
+	} else if ((u_flags & KFG_FLAG_TENT) != 0) {
+		// Coarse search levels (3 and 4): a 4x4 box from four bilinear taps.
+		// The legacy TENT flag names this wider prefilter; offsets +/-1 give uniform
+		// weights, not a [1,3,3,1] tent. Sampling is intentionally unchanged.
+		y = 0.25 * (kfg_tap(0, corner + vec2(-1.0, -1.0), u_srcSize).r + kfg_tap(0, corner + vec2(1.0, -1.0), u_srcSize).r +
+			    kfg_tap(0, corner + vec2(-1.0, 1.0), u_srcSize).r + kfg_tap(0, corner + vec2(1.0, 1.0), u_srcSize).r);
+	} else {
+		vec4 c = kfg_tap(0, corner, u_srcSize);
+		if ((u_flags & KFG_FLAG_LUMA_INPUT) != 0)
+			y = c.r;
+		else if ((u_flags & (KFG_FLAG_PQ | KFG_FLAG_SCRGB)) != 0)
+			y = kfg_hdr_luma(c.rgb, u_flags);
+		else
+			y = kfg_luma(c.rgb);
+	}
+	imageStore(dst, p, vec4(y, 0.0, 0.0, 1.0));
+}
+
+
+==== FILE: kedavra/shaders/kfg_select.comp | BLOB: eeae6f98212e50dff54141ac328eb4c9ceebecdc ====
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Per-output motion selection at block resolution (one texel = 4x4 pixels).
+// Slots: 0 = luma A (level 1), 1 = luma B (level 1), 2 = flow (level 2), 3 = stats (texel 1: global motion).
+// With KFG_FLAG_REPAIR slot 2 is a selection field instead and one repair round runs (see repair()).
+// Output: xy = chosen motion A->B in pixels, z = weight of B, w = match error.
+#version 450
+#extension GL_GOOGLE_include_directive : require
+#include "kfg_common.glsl"
+
+layout(local_size_x = 8, local_size_y = 8) in;
+
+ivec2 lsize;
+shared uint repairNeedsNeighbours[64];
+shared uint repairCount;
+shared vec4 repairTile[10][10];
+
+float cost(vec2 c1, vec2 v)
+{
+	// c1: block centre in level-1 texels; v: candidate motion in pixels.
+	vec2 pa = c1 - u_t * v * 0.5;
+	vec2 pb = c1 + (1.0 - u_t) * v * 0.5;
+	// A window 3 texels wide and 7 tall at level 1 (6 x 14 pixels): tall enough to reach a
+	// thin horizontal edge (a stair riser) next to a flat block, so a vector that steps over
+	// the edge and matches flat to flat on both sides no longer looks perfect. Sampled with
+	// 2 x 5 bilinear taps between texel centres instead of 21 point taps.
+	const float ys[5] = float[5](-3.0, -1.5, 0.0, 1.5, 3.0);
+	// During uneven source cadence a tall window can straddle foreground and background.
+	// Score two interleaved halves independently so one occluded side cannot veto a match.
+	if ((u_flags & KFG_FLAG_VARIABLE_INTERVAL) != 0) {
+		vec2 error = vec2(0.0);
+		for (int y = 0; y < 5; ++y) {
+			float width = (y % 2 == 0) ? 1.5 : 0.5;
+			for (int side = 0; side < 2; ++side) {
+				vec2 offset = vec2(side == 0 ? -width : width, ys[y] * 0.5);
+				error[side] += abs(kfg_tap(0, pa + offset, lsize).r - kfg_tap(1, pb + offset, lsize).r);
+			}
+		}
+		return 0.2 * mix(min(error.x, error.y), max(error.x, error.y), 0.1);
+	}
+	float e = 0.0;
+	for (int y = 0; y < 5; y++)
+		for (int x = 0; x < 2; x++) {
+			vec2 o = vec2(x == 0 ? -0.5 : 0.5, ys[y]);
+			e += abs(kfg_tap(0, pa + o, lsize).r - kfg_tap(1, pb + o, lsize).r);
+		}
+	return e * 0.1;
+}
+
+vec4 flow_at(vec2 pix, ivec2 fsize)
+{
+	ivec2 q = clamp(ivec2(floor(pix * 0.25)), ivec2(0), fsize - 1);
+	return texelFetch(s_samplers[2], q, 0);
+}
+
+float consistency(vec2 cpix, vec2 v, ivec2 fsize)
+{
+	float da = length(flow_at(cpix - u_t * v, fsize).xy - v);
+	float db = length(-flow_at(cpix + (1.0 - u_t) * v, fsize).zw - v);
+	// One side may be occluded: the better side counts.
+	return 0.003 * min(min(da, db), 10.0);
+}
+
+// Repair round (KFG_FLAG_REPAIR, slot 2 = selection field). Each block keeps its vector or
+// takes one of its eight neighbours', whichever minimises match error plus disagreement with
+// the neighbourhood (a robust, capped L1 term). A lone wrong block (a square artifact) costs
+// eight disagreements and is replaced by its neighbours' vector as soon as that matches
+// about as well; a real motion edge keeps its vectors, since the other side's vector does
+// not match there. Static blocks (HUD) stay static: their zero vector matches far better.
+void repair(ivec2 p, vec2 c1, bool inBounds)
+{
+	ivec2 bsize = u_dstSize;
+	uint lid = gl_LocalInvocationIndex;
+	ivec2 local = ivec2(gl_LocalInvocationID.xy);
+	ivec2 origin = ivec2(gl_WorkGroupID.xy) * 8;
+	vec4 nb[9];
+	// All valid lanes read their centre once. Invalid lanes never sample or write
+	// outside the dispatch domain, but participate in every uniform barrier.
+	vec4 center = vec4(0.0);
+	if (inBounds)
+		center = texelFetch(s_samplers[2], p, 0);
+	bool needs = inBounds && !(center.w < 0.02);
+	repairNeedsNeighbours[lid] = needs ? 1u : 0u;
+	repairTile[local.y + 1][local.x + 1] = center;
+	barrier();
+	if (lid == 0u) {
+		uint count = 0u;
+		for (uint i = 0u; i < 64u; ++i)
+			count += repairNeedsNeighbours[i];
+		repairCount = count;
+	}
+	barrier();
+	// If few lanes need neighbours, keep the original private-window path.
+	// Dense groups reuse the already loaded 8x8 centres and load only the
+	// 36 halo cells plus missing centres at partial dispatch edges.
+	// 8*8 reads versus at most 36 halo reads: threshold is a hypothesis.
+	if (repairCount >= 8u) {
+		for (int i = int(lid); i < 100; i += 64) {
+			ivec2 t = ivec2(i % 10, i / 10);
+			ivec2 pos = origin + t - 1;
+			bool interior = all(greaterThan(t, ivec2(0))) && all(lessThan(t, ivec2(9)));
+			if (!interior || any(greaterThanEqual(pos, bsize)))
+				repairTile[t.y][t.x] = texelFetch(s_samplers[2], clamp(pos, ivec2(0), bsize - 1), 0);
+		}
+		barrier();
+	}
+	if (!inBounds)
+		return;
+	if (!needs) {
+		imageStore(dst, p, center);
+		return;
+	}
+	nb[4] = center;
+	float spread2 = 0.0;
+	for (int i = 0; i < 9; i++) {
+		if (i == 4)
+			continue;
+		ivec2 d = ivec2(i % 3 - 1, i / 3 - 1);
+		if (repairCount >= 8u)
+			nb[i] = repairTile[local.y + d.y + 1][local.x + d.x + 1];
+		else
+			nb[i] = texelFetch(s_samplers[2], clamp(p + d, ivec2(0), bsize - 1), 0);
+	}
+	// Load all neighbours first: nb[4] was uninitialized for i=0..3.
+	for (int i = 0; i < 9; i++) {
+		vec2 delta = nb[i].xy - nb[4].xy;
+		spread2 = max(spread2, dot(delta, delta));
+	}
+	// Most blocks agree with their neighbourhood, and a well matched block needs no repair
+	// (this also keeps a HUD static next to moving content): copy them through, so the
+	// rounds cost little beyond reading the field.
+	if (spread2 <= 1.0) {
+		imageStore(dst, p, nb[4]);
+		return;
+	}
+	vec4 best = nb[4];
+	float best_e = 1e9;
+	// Own vector first (4, 5, ..., 8, 0, ..., 3).
+	for (int n = 0; n < 9; n++) {
+		int i = (n + 4) % 9;
+		vec2 v = nb[i].xy;
+		// One evaluation per distinct vector: neighbours on the same side of an edge mostly
+		// share one.
+		bool seen = false;
+		for (int m = 0; m < 9; m++)
+			seen = seen || (m < n && length(nb[(m + 4) % 9].xy - v) < 0.5);
+		if (seen)
+			continue;
+		float smooth_e = 0.0;
+		for (int j = 0; j < 9; j++)
+			smooth_e += j == 4 ? 0.0 : min(length(v - nb[j].xy), 4.0);
+		// The block's own vector already won the full search: its stored error stands, and
+		// a small bonus keeps ties stable.
+		float c = i == 4 ? nb[4].w : cost(c1, v);
+		float e = c + 0.0015 * smooth_e - (i == 4 ? 0.003 : 0.0);
+		if (e < best_e) {
+			best_e = e;
+			best = vec4(v, nb[i].z, c);
+		}
+	}
+	if (best.xy == nb[4].xy)
+		best = nb[4];
+	else if ((u_flags & KFG_FLAG_PAIR) == 0)
+		// A shared pair stores visibility. Only a phase-specific field can prefer the nearer source.
+		best.z = mix(best.z, u_t < 0.5 ? 0.0 : 1.0, smoothstep(0.10, 0.20, best.w));
+	imageStore(dst, p, best);
+}
+
+void main()
+{
+	ivec2 p = ivec2(gl_GlobalInvocationID.xy);
+	bool inBounds = all(lessThan(p, u_dstSize));
+	lsize = u_srcSize;
+	if ((u_flags & KFG_FLAG_REPAIR) != 0) {
+		repair(p, vec2(2 * p) + vec2(0.5), inBounds);
+		return;
+	}
+	if (!inBounds)
+		return;
+	ivec2 fsize = u_dstSize;
+	vec2 cpix = vec2(4 * p) + vec2(1.5);   // block centre in pixels
+	vec2 c1 = vec2(2 * p) + vec2(0.5);     // same point in level-1 texels
+
+	vec4 f = texelFetch(s_samplers[2], p, 0);
+	vec2 cand[12];
+	cand[0] = vec2(0.0);
+	cand[1] = f.xy;
+	cand[2] = -f.zw;
+	ivec2 offs[4] = ivec2[4](ivec2(-2, 0), ivec2(2, 0), ivec2(0, -2), ivec2(0, 2));
+	for (int i = 0; i < 4; i++) {
+		vec4 g = texelFetch(s_samplers[2], clamp(p + offs[i], ivec2(0), fsize - 1), 0);
+		cand[3 + i] = g.xy;
+		if (i < 2)
+			cand[7 + i] = -g.zw;
+	}
+	cand[9] = kfg_global_at(3, cpix).xy;  // camera motion
+	// Projected candidates (GSF 1.5): the field is the motion of what is at the block at phase
+	// u_t, but the flow is stored where that content was in A (forward) and is in B
+	// (backward), on a fast turn tens of pixels away, past the neighbours above. Next to a
+	// pillar the block took the pillar's vector or the other way round, and squares of the
+	// wrong layer showed inside the frame. Look the flow up where the content comes from and
+	// goes to. (A second step, from there, measured no better and cost a HUD scene at x3.75
+	// 0.1 dB.) They pay a fee, so they win only where the motion changes over that
+	// distance, and not for content entering or leaving the frame (clamped edge flow there).
+	cand[10] = cand[1] == vec2(0.0) ? cand[1] : flow_at(cpix - u_t * cand[1], fsize).xy;
+	cand[11] = cand[2] == vec2(0.0) ? cand[2] : -flow_at(cpix + (1.0 - u_t) * cand[2], fsize).zw;
+	{
+		const vec2 full = vec2(2 * lsize);  // analysis pixels
+		const vec2 q[4] = vec2[4](cpix - u_t * cand[1], cpix + (1.0 - u_t) * cand[2], cpix - u_t * cand[10], cpix + (1.0 - u_t) * cand[11]);
+		bool outside = false;
+		for (int i = 0; i < 4; i++)
+			outside = outside || any(lessThan(q[i], vec2(8.0))) || any(greaterThanEqual(q[i], full - 8.0));
+		if (outside)
+			for (int i = 10; i < 12; i++)
+				cand[i] = cand[1];
+	}
+
+	// A candidate must also agree with the motion field where it lands in either source. On
+	// flat bands (stair treads) a wrong vector can match pale to pale on both sides, stepping
+	// over a thin dark edge (a riser) and erasing it; the field there, estimated over a wider
+	// window, still knows where the edge went.
+	// Neighbouring blocks mostly carry the same vector: each distinct candidate is matched
+	// once (raw[] keeps its match error, match[] that plus consistency; the fees differ).
+	float raw[12], match[12];
+	raw[0] = cost(c1, vec2(0.0));
+	// At zero displacement both flow_at calls resolve to the already loaded f.
+	match[0] = raw[0] + 0.003 * min(min(length(f.xy), length(-f.zw)), 10.0);
+	vec2 best = vec2(0.0);
+	float best_cost = match[0] - 0.004; // static pixels (HUD) stay static on ties
+	float best_raw = raw[0];
+	for (int i = 1; i < 12; i++) {
+		int same = -1;
+		for (int m = 0; m < i; m++)
+			same = (same < 0 && cand[m] == cand[i]) ? m : same;
+		raw[i] = same >= 0 ? raw[same] : cost(c1, cand[i]);
+		match[i] = same >= 0 ? match[same] : raw[i] + consistency(cpix, cand[i], fsize);
+		// The camera motion pays a flat fee instead of its distance from the block's vector,
+		// so static content (HUD) keeps winning ties against it.
+		float c = match[i] + (i == 9 ? 0.002 : i >= 10 ? 0.015 : 0.0005 * length(cand[i] - f.xy));
+		if (c < best_cost) {
+			best_cost = c;
+			best = cand[i];
+			best_raw = raw[i];
+		}
+	}
+
+	// Frame edges (GSF 1.5): content entering or leaving the frame on a fast turn has no match
+	// on one side, so no candidate explains it and the search returned a scattered best (square
+	// artifacts along the edge). A block whose best match is still poor takes the motion of the
+	// block two steps further in from its nearest edge, matched inside the frame, when that
+	// motion carries it out of one source (not the camera fit: a zoom or a large static HUD
+	// pulls the fit off at the edges).
+	{
+		const vec2 full = vec2(2 * lsize);  // analysis pixels
+		const vec2 dlo = cpix, dhi = full - cpix;
+		const float dx = min(dlo.x, dhi.x), dy = min(dlo.y, dhi.y);
+		const int k = dx <= dy ? (dlo.x <= dhi.x ? 4 : 3) : (dlo.y <= dhi.y ? 6 : 5);
+		const vec2 n = cand[k];
+		// Only where the motion is about the same further in (a pan or a turn): in a zoom the
+		// vectors grow towards the edge and the neighbour's is short by the gradient (walking
+		// forward at 24 FPS, x3.75: -0.5 dB).
+		const vec2 qa = cpix - u_t * n, qb = cpix + (1.0 - u_t) * n;
+		const bool outa = any(lessThan(qa, vec2(0.0))) || any(greaterThanEqual(qa, full));
+		const bool outb = any(lessThan(qb, vec2(0.0))) || any(greaterThanEqual(qb, full));
+		if (outa != outb && best_cost > 0.03 && best != n) {
+			const vec2 n2 = texelFetch(s_samplers[2], clamp(p + 2 * offs[k - 3], ivec2(0), fsize - 1), 0).xy;
+			if (length(n - n2) < 6.0) {
+				best = n;
+				best_cost = match[k] + 0.01;  // matched across the edge: no sub-pixel refinement
+				best_raw = raw[k];
+			}
+		}
+	}
+	// Sub-pixel refinement: the search ends on a 2-pixel grid (half a level-2 texel), so a slow
+	// turn would step between neighbouring grid vectors from one block and one frame to the
+	// next and fine texture would shimmer. Fit a parabola to the cost one pixel either side of
+	// the best vector, per axis, and move to its minimum.
+	// Not for the zero vector: static content (HUD, a paused scene) must stay exactly static.
+	if (best_cost < 0.2 && best != vec2(0.0)) {
+		float cxm = cost(c1, best - vec2(1.0, 0.0)), cxp = cost(c1, best + vec2(1.0, 0.0));
+		float cym = cost(c1, best - vec2(0.0, 1.0)), cyp = cost(c1, best + vec2(0.0, 1.0));
+		float c0 = best_raw;
+		float dx = cxm - 2.0 * c0 + cxp, dy = cym - 2.0 * c0 + cyp;
+		vec2 sub = vec2(dx > 1e-5 ? 0.5 * (cxm - cxp) / dx : 0.0, dy > 1e-5 ? 0.5 * (cym - cyp) / dy : 0.0);
+		best += clamp(sub, vec2(-1.0), vec2(1.0));
+	}
+
+	// Visibility: forward/backward consistency at both source positions.
+	vec2 fa = flow_at(cpix - u_t * best, fsize).xy;
+	vec2 fb = -flow_at(cpix + (1.0 - u_t) * best, fsize).zw;
+	float da = length(fa - best);
+	float db = length(fb - best);
+	const float sigma = 4.0;
+	float wa = (1.0 - u_t) * exp(-da / sigma);
+	float wb = u_t * exp(-db / sigma);
+	float w_b = wb / max(wa + wb, 1e-6);
+	if ((u_flags & KFG_FLAG_PAIR) != 0) {
+		// Mid-phase field for every output of the pair: z is the side ratio rb / (ra + rb)
+		// (u_t = 0.5); the warp turns it into the weight of B at its own phase and leans
+		// unreliable blocks towards the nearer frame there.
+		imageStore(dst, p, vec4(best, w_b, best_cost));
+		return;
+	}
+	// Unreliable match: lean towards the nearer frame rather than a ghost. Gradually, so
+	// neighbouring blocks on either side of the threshold do not alternate between a blend
+	// and a hard copy from one generated frame to the next (flicker on fine lines).
+	w_b = mix(w_b, u_t < 0.5 ? 0.0 : 1.0, smoothstep(0.10, 0.20, best_cost));
+#ifdef KFG_EXPERIMENT_RAW_CONFIDENCE
+	// Diagnostic A/B only: no extra cost() call. Still pre-refinement error.
+	imageStore(dst, p, vec4(best, w_b, best_raw));
+#else
+	imageStore(dst, p, vec4(best, w_b, best_cost));
+#endif
+}
+
+
+==== FILE: kedavra/shaders/kfg_sr.glsl | BLOB: 36df7102e7b9aae946b64010175963b7db621932 ====
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Coordinates are source texels with pixel centres at n+0.5. The caller
+// handles transfer decoding and the existing colour management exactly once.
+// SR.3: 25 phase-specific zero-DC/zero-affine residual filters, trained on
+// synthetic 5:4 downsampling with approximate CPU Focus. Phase order .9,.7,.5,.3,.1.
+// Independent validation: 6 training, 5 validation, 3 held-out photos; two degradations.
+// Ridge + 0.025 Laplacian-error weight. No learned runtime state, no extra pass.
+const vec4 sr3Weights[100] = vec4[100](
+    vec4(-0.009098, 0.029737, 0.069382, -0.037823), vec4(0.014690, 0.045086, -0.031929, -0.088242), vec4(0.024955, 0.028207, -0.028726, -0.104258), vec4(-0.026583, 0.006281, 0.015215, 0.093107),
+    vec4(-0.015998, 0.054645, -0.006814, 0.044953), vec4(0.019234, 0.023917, -0.027081, -0.128587), vec4(0.013584, 0.031893, -0.031546, -0.112994), vec4(-0.013534, 0.016140, 0.021252, 0.110936),
+    vec4(-0.020659, 0.082425, 0.043072, -0.005018), vec4(0.030559, -0.002370, -0.082120, -0.075125), vec4(0.020548, 0.009527, -0.040232, -0.070839), vec4(-0.007790, 0.007234, 0.035580, 0.075208),
+    vec4(-0.017796, 0.064523, 0.066217, -0.038630), vec4(0.037283, 0.001888, -0.116294, -0.030087), vec4(0.005118, -0.056400, -0.022914, -0.005886), vec4(0.010726, -0.010598, 0.071161, 0.041688),
+    vec4(0.015006, 0.043726, -0.042207, 0.048396), vec4(0.023331, -0.003141, -0.062898, -0.028698), vec4(-0.015873, -0.092624, -0.001423, 0.022182), vec4(0.015037, -0.021886, 0.077368, 0.023704),
+    vec4(-0.015887, -0.050777, 0.106835, 0.052610), vec4(0.007935, 0.059830, -0.042451, -0.102061), vec4(0.022241, 0.002874, -0.017765, -0.140413), vec4(-0.014310, 0.004122, 0.023565, 0.103651),
+    vec4(-0.069806, 0.026358, 0.067514, 0.075482), vec4(0.025582, 0.023281, -0.029708, -0.126722), vec4(0.028490, -0.012832, -0.030028, -0.124543), vec4(-0.012545, 0.014952, 0.025338, 0.119188),
+    vec4(-0.068288, 0.050518, 0.130160, -0.002034), vec4(0.016618, -0.004010, -0.069588, -0.065172), vec4(0.024737, -0.046298, -0.024969, -0.061721), vec4(0.000538, 0.005346, 0.038292, 0.075870),
+    vec4(-0.065608, 0.050980, 0.150288, -0.051969), vec4(0.005865, -0.001249, -0.083600, -0.014932), vec4(0.001200, -0.109641, -0.015098, 0.011456), vec4(0.029401, -0.008757, 0.065719, 0.035945),
+    vec4(-0.064639, 0.088361, 0.061455, -0.012104), vec4(-0.009345, -0.021004, -0.023101, -0.001767), vec4(-0.022828, -0.130160, -0.006394, 0.045573), vec4(0.040067, -0.014588, 0.058014, 0.012459),
+    vec4(-0.021818, 0.017013, 0.120274, -0.015265), vec4(0.015154, 0.041771, -0.035375, -0.061624), vec4(0.024875, -0.030232, -0.067337, -0.074777), vec4(-0.002353, 0.007398, 0.007296, 0.074998),
+    vec4(-0.078388, 0.108206, 0.106916, -0.020526), vec4(0.012907, -0.016434, -0.019594, -0.059228), vec4(0.034264, -0.038631, -0.093010, -0.055719), vec4(0.001795, 0.036901, 0.009134, 0.071406),
+    vec4(-0.052520, 0.105452, 0.125346, -0.076807), vec4(-0.023046, -0.021969, -0.034866, -0.009515), vec4(-0.000101, -0.051845, -0.058890, -0.009064), vec4(0.036194, 0.016133, 0.020901, 0.034596),
+    vec4(0.001657, 0.091863, 0.097271, -0.081622), vec4(-0.059829, -0.007899, -0.025933, 0.000254), vec4(-0.048915, -0.071837, -0.038336, 0.026847), vec4(0.066268, 0.007131, 0.034458, 0.008620),
+    vec4(-0.012632, 0.138415, 0.005802, -0.029760), vec4(-0.061998, -0.033296, 0.040733, 0.000501), vec4(-0.071875, -0.073173, -0.032073, 0.035811), vec4(0.070365, 0.007497, 0.014687, 0.000994),
+    vec4(-0.003368, 0.079621, 0.081925, -0.071355), vec4(-0.009419, -0.028251, -0.016936, -0.007588), vec4(0.049851, -0.014763, -0.151443, -0.016868), vec4(0.009745, 0.070776, -0.005805, 0.033878),
+    vec4(-0.045200, 0.137772, 0.051451, -0.065711), vec4(-0.013313, -0.078331, -0.003534, 0.009516), vec4(0.020566, -0.017290, -0.122659, 0.001779), vec4(0.033848, 0.070387, -0.007079, 0.027799),
+    vec4(0.014613, 0.119924, 0.067077, -0.089020), vec4(-0.080537, -0.070716, -0.006655, 0.028424), vec4(-0.041297, -0.013602, -0.078242, 0.010386), vec4(0.075519, 0.055222, 0.006129, 0.002774),
+    vec4(0.088258, 0.068826, 0.028915, -0.080931), vec4(-0.122209, -0.013848, 0.020771, 0.015946), vec4(-0.112192, -0.023369, -0.026141, 0.028467), vec4(0.106193, 0.023223, 0.010764, -0.012671),
+    vec4(0.057627, 0.110366, -0.047207, -0.017863), vec4(-0.100115, -0.036212, 0.050002, 0.005913), vec4(-0.144740, -0.023040, -0.004513, 0.029458), vec4(0.107966, 0.023228, 0.007905, -0.018774),
+    vec4(0.046051, -0.050280, 0.043520, 0.017171), vec4(-0.030332, -0.055512, 0.001789, 0.018150), vec4(0.022788, -0.003887, -0.085461, -0.017625), vec4(0.024442, 0.071402, -0.022817, 0.020598),
+    vec4(-0.027899, 0.062828, 0.073225, -0.029124), vec4(-0.032897, -0.110743, 0.003102, 0.042045), vec4(-0.003490, -0.018004, -0.068034, -0.004855), vec4(0.040367, 0.073882, -0.013399, 0.012996),
+    vec4(0.012406, 0.027898, 0.104239, -0.040272), vec4(-0.077458, -0.083262, -0.017652, 0.044749), vec4(-0.057176, -0.034858, -0.012865, 0.011125), vec4(0.073310, 0.046655, 0.010098, -0.006936),
+    vec4(0.051100, -0.007231, 0.060616, -0.018206), vec4(-0.132336, -0.027319, 0.021536, 0.018741), vec4(-0.095670, -0.025892, 0.024575, 0.005361), vec4(0.103349, 0.017375, 0.012516, -0.008513),
+    vec4(-0.043930, 0.066738, 0.041068, -0.006847), vec4(-0.081114, -0.029884, 0.040716, 0.009940), vec4(-0.104902, -0.026747, 0.036475, 0.018126), vec4(0.087950, 0.010979, 0.003959, -0.022525)
+);
+
+vec4 srTexel(sampler2D tex, ivec2 p, ivec2 hi)
+{
+    return texelFetch(tex, clamp(p, ivec2(0), hi), 0);
+}
+
+// Correction from linear interpolation to a cubic Hermite segment. Slopes
+// are estimated along the row/column; no high-resolution history is needed.
+vec3 srSlope(vec3 a, vec3 b, vec3 c, vec3 d, float t)
+{
+    return 0.5*t*(1.0-t)*((1.0-t)*(2.0*b-a-c) + t*(2.0*c-b-d));
+}
+
+vec4 kfgReconstruct(sampler2D tex, vec2 coord, ivec2 size, bool phase54)
+{
+    vec2 p = coord-0.5;
+    ivec2 i = ivec2(floor(p)), hi = size-1;
+    vec2 f = fract(p);
+    const ivec2 X = ivec2(1,0), Y = ivec2(0,1);
+    vec4 a = srTexel(tex,i,hi), b = srTexel(tex,i+X,hi);
+    vec4 c = srTexel(tex,i+Y,hi), d = srTexel(tex,i+X+Y,hi);
+    vec4 base = mix(mix(a,b,f.x),mix(c,d,f.x),f.y);
+    vec3 lo = min(min(a.rgb,b.rgb),min(c.rgb,d.rgb));
+    vec3 top = max(max(a.rgb,b.rgb),max(c.rgb,d.rgb));
+    if (all(equal(lo,top)) || min(min(a.a,b.a),min(c.a,d.a)) < 0.999)
+        return base;
+    vec3 leftA=srTexel(tex,i-X,hi).rgb, rightB=srTexel(tex,i+2*X,hi).rgb;
+    vec3 leftC=srTexel(tex,i+Y-X,hi).rgb, rightD=srTexel(tex,i+Y+2*X,hi).rgb;
+    vec3 upA=srTexel(tex,i-Y,hi).rgb, downC=srTexel(tex,i+2*Y,hi).rgb;
+    vec3 upB=srTexel(tex,i+X-Y,hi).rgb, downD=srTexel(tex,i+X+2*Y,hi).rgb;
+    vec3 hx = mix(srSlope(leftA,a.rgb,b.rgb,rightB,f.x), srSlope(leftC,c.rgb,d.rgb,rightD,f.x),f.y);
+    vec3 hy = mix(srSlope(upA,a.rgb,c.rgb,downC,f.y), srSlope(upB,b.rgb,d.rgb,downD,f.y),f.x);
+    // A finite source pixel covers an area. Compensate its footprint using
+    // the four local curvatures already in these registers. Neighbour bounds
+    // and a contrast-dependent limit cap the response on thin silhouettes.
+    vec3 inner = mix(mix(b.rgb+c.rgb,a.rgb+d.rgb,f.x),mix(a.rgb+d.rgb,b.rgb+c.rgb,f.x),f.y);
+    vec3 outer = mix(mix(leftA+upA,rightB+upB,f.x),mix(leftC+downC,rightD+downD,f.x),f.y);
+    vec3 curvature = 4.0*base.rgb-inner-outer;
+    vec3 limit = 0.18*(top-lo);
+    // On a diagonal boundary the four samples describe two triangles.
+    // Prefer the triangulation whose shared edge crosses less colour change.
+    vec3 weights = vec3(0.25,0.50,0.25);
+    float ad = dot(abs(a.rgb-d.rgb),weights), bc = dot(abs(b.rgb-c.rgb),weights);
+    float trust = abs(ad-bc)/(ad+bc+0.015);
+    float joint = ad < bc ? min(f.x,f.y) : max(f.x+f.y-1.0,0.0);
+    vec3 diagonal = (joint-f.x*f.y)*(a.rgb-b.rgb-c.rgb+d.rgb);
+    // The original 12-tap path is retained for all other scale ratios.
+    if (!phase54)
+        return vec4(clamp(base.rgb + mix(hx+hy, diagonal, trust*trust) + clamp(0.18*curvature,-limit,limit),lo,top),base.a);
+
+    // Low-cost phase-dependent residual on the existing stencil.
+    // 5:4 coefficients fitted on synthetic photo downsampling only; experimental.
+    vec3 cx = mix(mix(2.0*a.rgb-leftA-b.rgb,2.0*b.rgb-a.rgb-rightB,f.x),
+                  mix(2.0*c.rgb-leftC-d.rgb,2.0*d.rgb-c.rgb-rightD,f.x),f.y);
+    vec3 cy = mix(mix(2.0*a.rgb-upA-c.rgb,2.0*b.rgb-upB-d.rgb,f.x),
+                  mix(2.0*c.rgb-a.rgb-downC,2.0*d.rgb-b.rgb-downD,f.x),f.y);
+    vec2 phase = f*(1.0-f);
+    vec3 residual = 0.022116*curvature + 0.699988*(phase.x*cx+phase.y*cy);
+    vec3 bound = 0.168153*(top-lo);
+    vec3 rgb = base.rgb + mix(0.342317*(hx+hy),diagonal,0.915944*trust*trust)
+                        + clamp(residual,-bound,bound);
+    vec3 sr2 = clamp(rgb,lo,top);
+    // Four corners fill the original cross to a complete 4x4 stencil.
+    vec3 tl=srTexel(tex,i-X-Y,hi).rgb, tr=srTexel(tex,i+2*X-Y,hi).rgb;
+    vec3 bl=srTexel(tex,i-X+2*Y,hi).rgb, br=srTexel(tex,i+2*X+2*Y,hi).rgb;
+    const vec3 luma = vec3(0.2126,0.7152,0.0722);
+    ivec2 phaseId = clamp(ivec2(round((vec2(0.9)-f)*5.0)),ivec2(0),ivec2(4));
+    int wi=4*(phaseId.y*5+phaseId.x);
+    float detail = dot(sr3Weights[wi],vec4(dot(a.rgb,luma),dot(b.rgb,luma),dot(c.rgb,luma),dot(d.rgb,luma)))
+                 + dot(sr3Weights[wi+1],vec4(dot(leftA,luma),dot(rightB,luma),dot(leftC,luma),dot(rightD,luma)))
+                 + dot(sr3Weights[wi+2],vec4(dot(upA,luma),dot(downC,luma),dot(upB,luma),dot(downD,luma)))
+                 + dot(sr3Weights[wi+3],vec4(dot(tl,luma),dot(tr,luma),dot(bl,luma),dot(br,luma)));
+    vec3 lo16=min(lo,min(min(min(leftA,rightB),min(leftC,rightD)),min(min(upA,downC),min(upB,downD))));
+    vec3 hi16=max(top,max(max(max(leftA,rightB),max(leftC,rightD)),max(max(upA,downC),max(upB,downD))));
+    lo16=min(lo16,min(min(tl,tr),min(bl,br)));
+    hi16=max(hi16,max(max(tl,tr),max(bl,br)));
+    // Exact CPU-evaluated residual bound: expanded local extrema, maximum 0.06 code values.
+    return vec4(clamp(sr2+vec3(clamp(detail,-0.06,0.06)),lo16,hi16),base.a);
+}
+
+// Standalone SR replay uses the candidate; production passes the actual scale.
+vec4 kfgReconstruct(sampler2D tex, vec2 coord, ivec2 size)
+{
+    return kfgReconstruct(tex,coord,size,true);
+}
+
+
+==== FILE: kedavra/shaders/kfg_stats.comp | BLOB: 085832f3eda57e21bab14db437dc3d7412cb6b43 ====
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Pair statistics and scene-cut test, one workgroup writing one texel.
+// Slots: 0 = luma A (level 2), 1 = luma B (level 2), 2 = flow (level 2).
+// Output: x = cut (0/1), y = fraction of blocks badly explained by motion,
+//         z = mean motion-compensated error, w = mean zero-motion error.
+// With KFG_FLAG_GLOBAL: slot 0 = coarsest flow; writes the forward and backward camera
+// motion as affine fields (see camera() and kfg_global_at) to texels 1 to 3.
+#version 450
+#extension GL_GOOGLE_include_directive : require
+#include "kfg_common.glsl"
+
+layout(local_size_x = 256) in;
+
+shared float s_bad[256];
+shared float s_mc[256];
+shared float s_zero[256];
+shared float s_inc[256];
+shared uint s_supported[256];
+
+#define GBINS 64          // 8-pixel bins, +-256 pixels
+shared uint s_hist[GBINS * GBINS];
+shared uint s_best[256];
+shared vec3 s_acc[256];
+
+// Dominant translation: the mode of an 8-pixel histogram, refined by mean shift.
+vec2 dominant(uint lid, ivec2 size, bool backward)
+{
+	for (uint i = lid; i < uint(GBINS * GBINS); i += 256u)
+		s_hist[i] = 0u;
+	barrier();
+	for (int i = int(lid); i < size.x * size.y; i += 256) {
+		vec4 f = texelFetch(s_samplers[0], ivec2(i % size.x, i / size.x), 0);
+		vec2 v = backward ? f.zw : f.xy;
+		ivec2 b = ivec2(floor(v / 8.0 + 0.5)) + GBINS / 2;
+		if (all(greaterThanEqual(b, ivec2(0))) && all(lessThan(b, ivec2(GBINS))))
+			atomicAdd(s_hist[b.y * GBINS + b.x], 1u);
+	}
+	barrier();
+	// Arg-max: count in the high bits, bin index in the low 12.
+	uint best = 0u;
+	for (uint i = lid; i < uint(GBINS * GBINS); i += 256u)
+		best = max(best, (s_hist[i] << 12) | i);
+	s_best[lid] = best;
+	barrier();
+	for (uint s = 128u; s > 0u; s >>= 1) {
+		if (lid < s)
+			s_best[lid] = max(s_best[lid], s_best[lid + s]);
+		barrier();
+	}
+	uint bin = s_best[0] & 4095u;
+	vec2 centre = (vec2(float(bin % uint(GBINS)), float(bin / uint(GBINS))) - float(GBINS / 2)) * 8.0;
+	barrier();
+	// Two mean-shift steps with a shrinking window: an aliased match on repeating texture
+	// sits a period away and must not pull the mean.
+	vec2 r = centre;
+	for (int it = 0; it < 2; it++) {
+		float win = it == 0 ? 6.0 : 3.0;
+		vec3 acc = vec3(0.0);
+		for (int i = int(lid); i < size.x * size.y; i += 256) {
+			vec4 f = texelFetch(s_samplers[0], ivec2(i % size.x, i / size.x), 0);
+			vec2 v = backward ? f.zw : f.xy;
+			if (all(lessThanEqual(abs(v - r), vec2(win))))
+				acc += vec3(v, 1.0);
+		}
+		s_acc[lid] = acc;
+		barrier();
+		for (uint s = 128u; s > 0u; s >>= 1) {
+			if (lid < s)
+				s_acc[lid] += s_acc[lid + s];
+			barrier();
+		}
+		if (s_acc[0].z > 0.0)
+			r = s_acc[0].xy / s_acc[0].z;
+		barrier();
+	}
+	return r;
+}
+
+// Camera motion as a translation plus a zoom, v(d) = c + s d over the offset d from the
+// image centre: a turn is mostly the translation, walking forward or up stairs is the zoom,
+// where the steps near the camera move fastest. One zoom for both axes keeps it measurable
+// on slanted, repeating texture (steps), where a free affine field follows the aliases.
+// Grown from the dominant translation by refitting to the vectors within a shrinking distance
+// of the current model, so objects, the HUD and aliased matches stay outliers. The histogram
+// is free by now and holds the 7 sums per thread. Stored as an affine field (see
+// kfg_global_at): centre motion c, gradient (s h.x, 0, 0, s h.y) per half image.
+#define NSUM 7u
+void camera(uint lid, ivec2 size, bool backward, out vec2 c, out vec4 m)
+{
+	c = dominant(lid, size, backward);
+	float zoom = 0.0;
+	const vec2 half_size = 0.5 * vec2(u_fullSize);
+	const vec2 scale = vec2(u_fullSize) / vec2(size);
+	const float wins[4] = float[4](8.0, 6.0, 4.0, 3.0);
+	for (int it = 0; it < 4; it++) {
+		float a[NSUM];
+		for (uint k = 0u; k < NSUM; k++)
+			a[k] = 0.0;
+		for (int i = int(lid); i < size.x * size.y; i += 256) {
+			ivec2 q = ivec2(i % size.x, i / size.x);
+			vec4 f = texelFetch(s_samplers[0], q, 0);
+			vec2 v = backward ? f.zw : f.xy;
+			vec2 d = (vec2(q) + 0.5) * scale - half_size;
+			if (any(greaterThan(abs(v - c - zoom * d), vec2(wins[it]))))
+				continue;
+			d /= half_size.x;  // keep the sums in range
+			a[0] += 1.0; a[1] += d.x; a[2] += d.y; a[3] += dot(d, d);
+			a[4] += v.x; a[5] += v.y; a[6] += dot(d, v);
+		}
+		for (uint k = 0u; k < NSUM; k++)
+			s_hist[lid * NSUM + k] = floatBitsToUint(a[k]);
+		barrier();
+		for (uint s = 128u; s > 0u; s >>= 1) {
+			if (lid < s)
+				for (uint k = 0u; k < NSUM; k++)
+					s_hist[lid * NSUM + k] = floatBitsToUint(uintBitsToFloat(s_hist[lid * NSUM + k]) + uintBitsToFloat(s_hist[(lid + s) * NSUM + k]));
+			barrier();
+		}
+		float t[NSUM];
+		for (uint k = 0u; k < NSUM; k++)
+			t[k] = uintBitsToFloat(s_hist[k]);
+		barrier();
+		const float n = t[0];
+		if (n < 0.1 * float(size.x * size.y))
+			break;  // too few blocks follow the camera: keep the last model
+		mat3 g = mat3(n, 0.0, t[1], 0.0, n, t[2], t[1], t[2], t[3]);
+		// The inliers must spread around their mean for a zoom to be measurable.
+		if (t[3] - (t[1] * t[1] + t[2] * t[2]) / n > 0.02 * n) {
+			vec3 r = inverse(g) * vec3(t[4], t[5], t[6]);
+			c = r.xy;
+			zoom = clamp(r.z / half_size.x, -0.25, 0.25);  // at most 25% per frame
+		} else {
+			c = vec2(t[4], t[5]) / n;
+			zoom = 0.0;
+		}
+	}
+	m = vec4(zoom * half_size.x, 0.0, 0.0, zoom * half_size.y);
+}
+
+void main()
+{
+	uint lid = gl_LocalInvocationID.x;
+	if ((u_flags & KFG_FLAG_GLOBAL) != 0) {
+		vec2 cf, cb;
+		vec4 mf, mb;
+		camera(lid, u_srcSize, false, cf, mf);
+		camera(lid, u_srcSize, true, cb, mb);
+		if (lid == 0u) {
+			imageStore(dst, KFG_GLOBAL_TEXEL, vec4(cf, cb));
+			imageStore(dst, KFG_GLOBAL_TEXEL + ivec2(1, 0), mf);
+			imageStore(dst, KFG_GLOBAL_TEXEL + ivec2(2, 0), mb);
+			// Finite difference of consecutive interval-average velocities. The
+			// position correction at phase t is t(1-t) times the stored coefficient.
+			vec2 camera = 0.5 * (cf - cb);
+			vec2 rawChange = vec2(0.0);
+			vec2 curve = vec2(0.0);
+			if (u_t > 0.0 && texelFetch(s_samplers[1], ivec2(0), 0).x < 0.5) {
+				vec4 prev = texelFetch(s_samplers[1], KFG_GLOBAL_TEXEL, 0);
+				vec2 predicted = 0.5 * (prev.xy - prev.zw) * u_t;
+				vec2 delta = camera - predicted;
+				float agreement = 1.0 - smoothstep(3.0, 12.0, length(cf + cb) + u_t * length(prev.xy + prev.zw));
+				float change = length(delta) / max(4.0, max(length(camera), length(predicted)));
+				rawChange = delta * agreement;
+				vec2 last = texelFetch(s_samplers[1], KFG_CURVE_TEXEL, 0).xy;
+				float aligned = dot(last, rawChange) / max(1.0, length(last) * length(rawChange));
+				float consistent = smoothstep(0.25, 0.80, aligned) * smoothstep(1.5, 4.0, length(last));
+				curve = consistent * delta * (u_t / (1.0 + u_t)) * agreement * smoothstep(0.12, 0.35, change);
+			}
+			imageStore(dst, KFG_CURVE_TEXEL, vec4(rawChange, curve));
+		}
+		return;
+	}
+	ivec2 size = u_srcSize;
+	float bad = 0.0, mc = 0.0, zero = 0.0, inc = 0.0, n = 0.0;
+	ivec2 cell = ivec2(int(lid) % 16, int(lid) / 16);
+    ivec2 start = size * cell / 16, end = size * (cell + 1) / 16;
+    for (int y = start.y; y < end.y; ++y) {
+        if (start.x >= end.x)
+            continue;
+        // The previous right neighbour is the current vector. Keep the
+        // exact FP operations and accumulation order of the cut detector.
+        vec2 f = texelFetch(s_samplers[2], ivec2(start.x, y), 0).xy * 0.25;
+        for (int x = start.x; x < end.x; ++x) {
+        ivec2 q = ivec2(x, y);
+		float a = texelFetch(s_samplers[0], q, 0).r;
+		float e_mc = abs(a - kfg_tap(1, vec2(q) + f, size).r);
+		float e_zero = abs(a - texelFetch(s_samplers[1], q, 0).r);
+		// Field coherence: a block whose vector differs from its right or lower neighbour's
+		// by more than one texel (4 px). Motion is smooth almost everywhere; between two
+		// unrelated pictures the search returns scattered best matches.
+		vec2 f1 = texelFetch(s_samplers[2], min(q + ivec2(1, 0), size - 1), 0).xy * 0.25;
+		vec2 f2 = texelFetch(s_samplers[2], min(q + ivec2(0, 1), size - 1), 0).xy * 0.25;
+		inc += (length(f1 - f) > 1.0 || length(f2 - f) > 1.0) ? 1.0 : 0.0;
+		mc += e_mc;
+		zero += e_zero;
+		bad += e_mc > 0.1 ? 1.0 : 0.0;
+		n += 1.0;
+        f = f1;
+        }
+	}
+	// Distributed support for motion; a single static HUD or a coincidentally
+    // matching block cannot certify a moving scene.
+    s_supported[lid] = (n > 0.0 && zero > .025*n && mc < .36*zero && inc < .5*n) ? 1u : 0u;
+    s_bad[lid] = bad;
+	s_mc[lid] = mc;
+	s_zero[lid] = zero;
+	s_inc[lid] = inc;
+	barrier();
+	for (uint s = 128u; s > 0u; s >>= 1) {
+		if (lid < s) {
+			s_supported[lid] += s_supported[lid + s];
+			s_bad[lid] += s_bad[lid + s];
+			s_mc[lid] += s_mc[lid + s];
+			s_zero[lid] += s_zero[lid + s];
+			s_inc[lid] += s_inc[lid + s];
+		}
+		barrier();
+	}
+	if (lid == 0u) {
+		float total = float(size.x * size.y);
+		float frac_bad = s_bad[0] / total;
+		float mean_mc = s_mc[0] / total, mean_zero = s_zero[0] / total;
+		// A cut is a pair that motion does not explain: many blocks stay badly matched, or
+		// the best motion removes little of the frame difference. GSF 1.5: "little" alone
+		// also matched slow pans (2-3 px/frame: small frame difference, interpolation
+		// residual). A residual over the noise floor now needs a scattered field (pans and
+		// turns: up to 25 % of blocks off their neighbours; a cut between two textures: 63 %),
+		// or to be most of the frame difference (a cut to or from a flat picture).
+		// The scattered field also needs the residual to be a fair share of the difference
+		// (1.4.0's test): a fast turn past things at many depths (96 px per frame) has a
+		// field as scattered as a cut's, but motion removes four fifths of the difference.
+		float incoherent = s_inc[0] / total;
+		bool unexplained = mean_mc > 0.012 && ((incoherent > 0.4 && mean_mc > 0.26 * mean_zero) || mean_mc > 0.85 * mean_zero);
+		float cut = (frac_bad > u_cutThreshold || unexplained) && s_supported[0] * 4u < uint(min(size.x,16)*min(size.y,16)) ? 1.0 : 0.0;
+		imageStore(dst, ivec2(0, 0), vec4(cut, frac_bad, s_mc[0] / total, s_zero[0] / total));
+	}
+}
+
+
+==== FILE: kedavra/shaders/kfg_warp.comp | BLOB: 3f166fe8acad5b976642d175b6db9a182081fd20 ====
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Full-resolution synthesis of one generated frame at phase u_t.
+// Slots: 0 = colour A, 1 = colour B, 2 = selected motion (4x4 blocks), 3 = stats.
+// Colour is interpolated in the source's stored encoding (sRGB, PQ or linear scRGB).
+#version 450
+#extension GL_GOOGLE_include_directive : require
+#include "kfg_common.glsl"
+
+layout(local_size_x = 8, local_size_y = 8) in;
+
+// Catmull-Rom resampling in 5 bilinear taps (the four corner taps dropped). Bilinear softens
+// every fractional position, so generated frames came out blurrier than the real ones around
+// them and fine texture pulsed at the generation cadence during slow turns.
+vec4 tap_sharp(int slot, vec2 pos, ivec2 size)
+{
+	vec2 tc = pos + 0.5;
+	vec2 c = floor(tc - 0.5) + 0.5;
+	vec2 f = tc - c;
+	vec2 w0 = f * (-0.5 + f * (1.0 - 0.5 * f));
+	vec2 w1 = 1.0 + f * f * (-2.5 + 1.5 * f);
+	vec2 w2 = f * (0.5 + f * (2.0 - 1.5 * f));
+	vec2 w3 = f * f * (-0.5 + 0.5 * f);
+	vec2 w12 = w1 + w2;
+	vec2 o12 = w2 / w12;
+	vec2 inv = 1.0 / vec2(size);
+	vec2 p0 = (c - 1.0) * inv, p3 = (c + 2.0) * inv, p12 = (c + o12) * inv;
+	vec4 r = textureLod(s_samplers[slot], vec2(p12.x, p0.y), 0.0) * (w12.x * w0.y)
+	       + textureLod(s_samplers[slot], vec2(p0.x, p12.y), 0.0) * (w0.x * w12.y)
+	       + textureLod(s_samplers[slot], p12, 0.0) * (w12.x * w12.y)
+	       + textureLod(s_samplers[slot], vec2(p3.x, p12.y), 0.0) * (w3.x * w12.y)
+	       + textureLod(s_samplers[slot], vec2(p12.x, p3.y), 0.0) * (w12.x * w3.y);
+	float wsum = w12.x * w0.y + w0.x * w12.y + w12.x * w12.y + w3.x * w12.y + w12.x * w3.y;
+	r /= wsum;
+	// Catmull-Rom overshoots below zero at edges. scRGB keeps negative values: they are
+	// colours outside BT.709, not overshoot, and clamping them would shift wide-gamut colour.
+	return (u_flags & KFG_FLAG_SCRGB) != 0 ? r : max(r, vec4(0.0));
+}
+
+// Mean colour difference of A at pa and B at pb over three taps along one axis (centre, +-d).
+float line_error(vec2 pa, vec2 pb, vec2 d, ivec2 size)
+{
+	float e = 0.0;
+	for (int i = -1; i <= 1; i++)
+		e += dot(abs(kfg_tap(0, pa + float(i) * d, size).rgb - kfg_tap(1, pb + float(i) * d, size).rgb), vec3(1.0));
+	return e * (1.0 / 3.0);
+}
+
+vec4 sourceFlow(vec2 position, ivec2 grid)
+{
+	return texelFetch(s_samplers[4], clamp(ivec2(floor(position * 0.25)), ivec2(0), grid - 1), 0);
+}
+
+// Screen-static_match strokes can be thinner than the motion block. Require two distinct
+// colours to agree in both real frames. A one-pixel outline may have its only
+// matching neighbour one pixel away; a two-pixel stroke may need the second tap.
+bool stableEdge(ivec2 p, ivec2 size, vec3 a, vec3 b, out vec3 color)
+{
+	const vec3 tolerance = vec3(1.1 / 255.0);
+	if (any(greaterThan(abs(a - b), tolerance)))
+		return false;
+	color = mix(a, b, u_t);
+	const ivec2 axes[4] = ivec2[4](ivec2(1, 0), ivec2(-1, 0), ivec2(0, 1), ivec2(0, -1));
+	for (int radius = 1; radius <= 2; radius++) {
+		for (int i = 0; i < 4; i++) {
+			ivec2 q = clamp(p + radius * axes[i], ivec2(0), size - 1);
+			vec3 neighbor = texelFetch(s_samplers[0], q, 0).rgb;
+			if (dot(abs(a - neighbor), vec3(1.0 / 3.0)) < 0.12)
+				continue;
+			vec3 next = texelFetch(s_samplers[1], q, 0).rgb;
+			if (all(lessThanEqual(abs(neighbor - next), tolerance)))
+				return true;
+		}
+	}
+	return false;
+}
+
+void main()
+{
+	ivec2 p = ivec2(gl_GlobalInvocationID.xy);
+	if (any(greaterThanEqual(p, u_dstSize)))
+		return;
+	ivec2 size = u_fullSize;
+	vec4 stats = texelFetch(s_samplers[3], ivec2(0), 0);
+	if (stats.x > 0.5) {
+		// Scene cut (or a pair motion does not explain): never blend two unrelated images, and
+		// never show B before its own time (GSF 1.5): every phase repeats the real frame A.
+		vec4 c = texelFetch(s_samplers[0], p, 0);
+		imageStore(dst, p, vec4(c.rgb, 1.0));
+		return;
+	}
+	// The field and its vectors are in analysis pixels: the source's own up to the Deck's
+	// pixel count, scaled down above it (u_scale source pixels per analysis pixel).
+	const vec2 sc = u_scale;
+	ivec2 bsize = (u_srcSize + 3) / 4;
+	// Bilinear footprint over the block field; use it only where the four vectors agree.
+	vec2 bp = (vec2(p) + 0.5) / sc * 0.25 - 0.5;
+	const bool pair = (u_flags & KFG_FLAG_PAIR) != 0;
+	if (pair && u_t != 0.5) {
+		// The pair's field holds the motion of what is at each block at mid-phase; at phase
+		// t that content has moved on by (t - 0.5) v. Look up where this pixel's content was.
+		vec2 v0 = texelFetch(s_samplers[2], clamp(ivec2(floor(bp + 0.5)), ivec2(0), bsize - 1), 0).xy;
+		// One step refined: average the vector here with the one where that step lands. A
+		// moving edge then splits between the two fields (lavapipe: best balance of camera
+		// worst frame against the climb sequence).
+		// With zero motion the projected sample addresses the same texel.
+		// Retain the original arithmetic for all nonzero vectors.
+		if (v0 != vec2(0.0)) {
+			vec2 b1 = bp - (u_t - 0.5) * 0.25 * v0;
+			v0 = 0.5 * (v0 + texelFetch(s_samplers[2], clamp(ivec2(floor(b1 + 0.5)), ivec2(0), bsize - 1), 0).xy);
+			bp -= (u_t - 0.5) * 0.25 * v0;
+		}
+	}
+	ivec2 b0 = ivec2(floor(bp));
+	vec2 fr = bp - vec2(b0);
+	vec4 s00 = texelFetch(s_samplers[2], clamp(b0, ivec2(0), bsize - 1), 0);
+	vec4 s10 = texelFetch(s_samplers[2], clamp(b0 + ivec2(1, 0), ivec2(0), bsize - 1), 0);
+	vec4 s01 = texelFetch(s_samplers[2], clamp(b0 + ivec2(0, 1), ivec2(0), bsize - 1), 0);
+	vec4 s11 = texelFetch(s_samplers[2], clamp(b0 + ivec2(1, 1), ivec2(0), bsize - 1), 0);
+	// A zero neighbourhood already samples the true screen position. Skip the
+	// extra source reads there, in HDR, and inside the optical timing marker.
+	bool moving = any(notEqual(s00.xy, vec2(0))) || any(notEqual(s10.xy, vec2(0))) ||
+	              any(notEqual(s01.xy, vec2(0))) || any(notEqual(s11.xy, vec2(0)));
+	bool marker = (u_flags & KFG_FLAG_DEBUG_MARKER) != 0 && p.x < 24 && p.y < 24;
+	vec3 stationary;
+	vec3 screenA = vec3(0.0), screenB = vec3(0.0);
+	bool haveScreenPair = moving && !marker && (u_flags & (KFG_FLAG_PQ | KFG_FLAG_SCRGB)) == 0;
+	if (haveScreenPair) {
+		screenA = texelFetch(s_samplers[0], p, 0).rgb;
+		screenB = texelFetch(s_samplers[1], p, 0).rgb;
+		if (stableEdge(p, size, screenA, screenB, stationary)) {
+			imageStore(dst, p, vec4(stationary, 1.0));
+			return;
+		}
+	}
+	vec4 sel;
+#ifdef KFG_EXPERIMENT_SOFT_SELECT
+	// Experiment (GSF 1.5, off): soft selection at motion boundaries, overlapped-block style:
+	// the four neighbouring block motions' pictures, weighted by position and by how well each
+	// explains the pixel, where no single one is clearly best. lavapipe: +0.1..0.25 dB on most
+	// moving scenes, -0.35 dB on thin lines at 12 px/frame and more stairs shimmer; not on.
+	float p2_e[4], p2_w[4], p2_best = 0.0;
+	vec3 p2_c[4];
+	bool p2_on = false;
+#endif
+	// A still block next to this pixel (HUD, static world), for the static test below.
+	const bool still_near = s00.xy == vec2(0.0) || s10.xy == vec2(0.0) || s01.xy == vec2(0.0) || s11.xy == vec2(0.0);
+	// Only a threshold is needed: avoid three square roots per output pixel.
+	vec2 d10 = s00.xy - s10.xy, d01 = s00.xy - s01.xy, d11 = s00.xy - s11.xy;
+	float spread2 = max(max(dot(d10, d10), dot(d01, d01)), dot(d11, d11));
+	if (spread2 < 4.0) {
+		sel = mix(mix(s00, s10, fr.x), mix(s01, s11, fr.x), fr.y);
+	} else {
+		// Motion boundary: choose per pixel among the four neighbouring block motions by
+		// photometric agreement of the two sources, preferring the pixel's own block.
+		vec4 cand[4] = vec4[4](s00, s10, s01, s11);
+		int own = (fr.x < 0.5 ? 0 : 1) + (fr.y < 0.5 ? 0 : 2);
+		float best = 1e9;
+		sel = cand[own];
+#ifdef KFG_EXPERIMENT_SOFT_SELECT
+		const vec2 bw[2] = vec2[2](1.0 - fr, fr);
+#endif
+		for (int i = 0; i < 4; i++) {
+			vec2 v = cand[i].xy * sc;
+			vec3 a = kfg_tap(0, vec2(p) - u_t * v, size).rgb;
+			vec3 b = kfg_tap(1, vec2(p) + (1.0 - u_t) * v, size).rgb;
+			float e = dot(abs(a - b), vec3(1.0)) - (i == own ? 0.02 : 0.0);
+#ifdef KFG_EXPERIMENT_SOFT_SELECT
+			p2_e[i] = e;
+			p2_c[i] = mix(a, b, u_t);
+			p2_w[i] = bw[i & 1].x * bw[i >> 1].y;
+#endif
+			if (e < best) {
+				best = e;
+				sel = cand[i];
+			}
+		}
+#ifdef KFG_EXPERIMENT_SOFT_SELECT
+		p2_best = best;
+		p2_on = true;
+#endif
+	}
+	vec2 v = sel.xy * sc;
+	vec2 pa = vec2(p) - u_t * v;
+	vec2 pb = vec2(p) + (1.0 - u_t) * v;
+	// Static content against a moving neighbour (GSF 1.5): a HUD's edge rows share their 4x4
+	// blocks with the world moving behind it and took its vector. Where the pixel and its
+	// cross are the same in both frames and the vector explains them no better, the pixel
+	// stays where it is. Two reads gate it.
+	bool still = false;
+	if (pair && v != vec2(0.0) && still_near && spread2 >= 4.0) {
+		// Reuse the exact screen-position RGB samples when stableEdge ran.
+		// HDR and marker paths retain the original lazy reads.
+		vec3 a0 = haveScreenPair ? screenA : texelFetch(s_samplers[0], p, 0).rgb;
+		vec3 b0 = haveScreenPair ? screenB : texelFetch(s_samplers[1], p, 0).rgb;
+		if (dot(abs(a0 - b0), vec3(1.0)) < 0.03) {
+			// Along each axis on its own: at a HUD's top row the vertical arm reaches the world.
+			// Preserve the original horizontal/vertical predicate and tie rule.
+			// A failed static threshold cannot benefit from the moved-position taps.
+			float ezh = line_error(vec2(p), vec2(p), vec2(2.0, 0.0), size);
+			bool static_match = false;
+			if (ezh < 0.015)
+				static_match = ezh <= line_error(pa, pb, vec2(2.0, 0.0), size);
+			if (!static_match) {
+				float ezv = line_error(vec2(p), vec2(p), vec2(0.0, 2.0), size);
+				if (ezv < 0.015)
+					static_match = ezv <= line_error(pa, pb, vec2(0.0, 2.0), size);
+			}
+			if (static_match) {
+				pa = vec2(p);
+				pb = vec2(p);
+				v = vec2(0.0);
+				sel.w = min(sel.w, 0.05);
+				still = true;
+			}
+		}
+	}
+
+	if ((u_flags & KFG_FLAG_VARIABLE_INTERVAL) != 0 && pair && !still && spread2 > 16.0) {
+		// Re-evaluate only a motion boundary. Project the current solution into
+		// each real endpoint and recover competing velocities from those surfaces.
+		vec2 q = (vec2(p) + 0.5) / sc;
+		vec2 initial = sel.xy;
+		vec2 candidates[3] = vec2[3](initial, sourceFlow(q - u_t * initial, bsize).xy,
+		                            -sourceFlow(q + (1.0 - u_t) * initial, bsize).zw);
+		float best = 1e5;
+		bool disputed = dot(candidates[1] - initial, candidates[1] - initial) > 2.25 ||
+		                dot(candidates[2] - initial, candidates[2] - initial) > 2.25;
+		for (int i = 0; disputed && i < 3; i++) {
+			vec2 motion = candidates[i];
+			if (i > 0 && dot(motion - initial, motion - initial) < 0.25)
+				continue;
+			vec2 qa = q - u_t * motion, qb = q + (1.0 - u_t) * motion;
+			vec4 fa = sourceFlow(qa, bsize), fb = sourceFlow(qb, bsize);
+			float ea = length(fa.xy - motion), eb = length(fb.zw + motion);
+			vec3 ca = kfg_tap(0, qa * sc - 0.5, size).rgb;
+			vec3 cb = kfg_tap(1, qb * sc - 0.5, size).rgb;
+			float diff = dot(abs(ca - cb), vec3(0.3333));
+			float score = diff + 0.003 * min(10.0, min(ea, eb)) + 0.001 * min(16.0, max(ea, eb));
+			if (i == 0)
+				score -= 0.008;
+			if (score < best) {
+				best = score;
+				sel.xy = motion;
+				v = motion * sc;
+				pa = qa * sc - 0.5;
+				pb = qb * sc - 0.5;
+				if (i != 0) {
+					sel.z = 1.0 / (1.0 + exp(clamp((eb - ea) * 0.35, -16.0, 16.0)));
+					sel.w = diff;
+				}
+			}
+		}
+	}
+
+	// On a turn, a camera-following surface can lie off the straight chord
+	// between its real positions. Leave independent motion and stationary UI alone.
+	if (pair && !still && (u_flags & (KFG_FLAG_PQ | KFG_FLAG_SCRGB)) == 0 && dot(sel.xy, sel.xy) > 1.0) {
+		vec2 curve = texelFetch(s_samplers[3], KFG_CURVE_TEXEL, 0).zw;
+		if (any(notEqual(curve, vec2(0.0)))) {
+			vec4 global = texelFetch(s_samplers[3], KFG_GLOBAL_TEXEL, 0);
+			vec2 camera = 0.5 * (global.xy - global.zw);
+			float agreement = 1.0 - smoothstep(3.0, 16.0, length(sel.xy - camera));
+			vec2 offset = (u_t * (1.0 - u_t)) * curve;
+			offset *= agreement * min(1.0, 6.0 / max(length(offset), 0.001));
+			pa += offset * sc;
+			pb += offset * sc;
+		}
+	}
+
+	// Out-of-frame samples: take the other side when only one is inside the image.
+	bool ina = all(greaterThanEqual(pa, vec2(0.0))) && all(lessThan(pa, vec2(size)));
+	bool inb = all(greaterThanEqual(pb, vec2(0.0))) && all(lessThan(pb, vec2(size)));
+	float w_b = sel.z;
+	if (pair) {
+		// Side ratio at mid-phase -> weight of B at this phase, then lean an unreliable match
+		// towards the nearer frame rather than a ghost (as the per-phase selection did).
+		float wa = (1.0 - u_t) * (1.0 - w_b), wb = u_t * w_b;
+		w_b = wb / max(wa + wb, 1e-6);
+		w_b = mix(w_b, u_t < 0.5 ? 0.0 : 1.0, smoothstep(0.10, 0.20, sel.w));
+	}
+	if (ina && !inb)
+		w_b = 0.0;
+	else if (inb && !ina)
+		w_b = 1.0;
+	// A side with no weight is not sampled (occlusions, unreliable matches, frame edges).
+	// Whole-pixel positions (static content, integer motion) need no resampling.
+	vec4 ca = vec4(0.0), cb = vec4(0.0);
+	if (w_b < 1.0)
+		ca = fract(pa) == vec2(0.0) ? texelFetch(s_samplers[0], clamp(ivec2(pa), ivec2(0), size - 1), 0) : tap_sharp(0, pa, size);
+	if (w_b > 0.0)
+		cb = fract(pb) == vec2(0.0) ? texelFetch(s_samplers[1], clamp(ivec2(pb), ivec2(0), size - 1), 0) : tap_sharp(1, pb, size);
+	vec3 c = mix(ca.rgb, cb.rgb, w_b);
+#ifdef KFG_EXPERIMENT_SOFT_SELECT
+	if (p2_on && !still) {
+		float ws = 0.0, wbest = 0.0;
+		vec3 acc = vec3(0.0);
+		for (int i = 0; i < 4; i++) {
+			const float wi = p2_w[i] * exp(-(p2_e[i] - p2_best) * (1.0 / 0.05));
+			acc += wi * p2_c[i];
+			ws += wi;
+			wbest = max(wbest, wi);
+		}
+		// Ambiguous: blend towards the soft result as the best one's share falls.
+		const float share = wbest / max(ws, 1e-6);
+		c = mix(acc / max(ws, 1e-6), c, smoothstep(0.55, 0.9, share));
+	}
+#endif
+	// Faint motion blur on fast motion only (a turn above ~10 px per game frame): two more
+	// taps per side along the motion, up to 4 px long. Static and slow content (HUD, text,
+	// slow turns) is untouched and costs nothing.
+#ifdef KFG_EXPERIMENT_NO_BLUR
+	const float blur = 0.0;
+#else
+	float blur = clamp((length(sel.xy) - 10.0) * 0.08, 0.0, 4.0);  // analysis pixels
+#endif
+// Keep fast, mutually matching samples sharp only inside a coherent motion region.
+// Ambiguous motion, occlusions and noise retain the existing reconstruction.
+#ifndef KFG_EXPERIMENT_NO_BLUR
+	if (w_b > 0.1 && w_b < 0.9 && sel.w < 0.005 && spread2 < 1.0 && dot(sel.xy, sel.xy) > 1024.0)
+		blur *= smoothstep(0.005, 0.03, dot(abs(ca.rgb - cb.rgb), vec3(1.0 / 3.0)));
+#endif
+	if (blur > 0.25 && !still) {
+		vec2 o = normalize(v) * (0.5 * blur) * sc;
+		vec3 sa = w_b < 1.0 ? kfg_tap(0, pa - o, size).rgb + kfg_tap(0, pa + o, size).rgb : vec3(0.0);
+		vec3 sb = w_b > 0.0 ? kfg_tap(1, pb - o, size).rgb + kfg_tap(1, pb + o, size).rgb : vec3(0.0);
+		c = (2.0 * c + 0.5 * mix(sa, sb, w_b)) * (1.0 / 3.0);
+	}
+	if (marker) {
+		// Optical-verification marker: brightness encodes the phase (camera tests only).
+		c = vec3(u_t);
+	}
+	imageStore(dst, p, vec4(c, 1.0));
+}
+
