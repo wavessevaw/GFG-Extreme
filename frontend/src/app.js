@@ -26,7 +26,8 @@ function useLayout() {
   const next = () => setV((cur) => { const n = LAYOUTS[(LAYOUTS.indexOf(cur) + 1) % LAYOUTS.length]; try { window.localStorage.setItem(LAYOUT_KEY, n); } catch (e) {} return n; });
   return [v, next];
 }
-function Ring({ size, stroke, frac, label, sub }) {
+const Style = R.memo(() => h("style", null, css));
+const Ring = R.memo(function Ring({ size, stroke, frac, label, sub }) {
   const r = (size - stroke) / 2 - 1, c = 2 * Math.PI * r, off = c * (1 - Math.max(0, Math.min(1, frac)));
   const big = size >= 170 ? 34 : size >= 120 ? 24 : size >= 100 ? 22 : 15;
   return h("div", { className: "ring", style: { width: size, height: size } },
@@ -36,8 +37,8 @@ function Ring({ size, stroke, frac, label, sub }) {
       h("circle", { className: "arcg", cx: size / 2, cy: size / 2, r, fill: "none", stroke: "var(--red)", strokeWidth: stroke, strokeLinecap: "round", strokeDasharray: c, strokeDashoffset: off })),
     h("div", { className: "n" }, h("img", { className: "wolfimg", src: LOGO, width: Math.round(size * 0.34), height: Math.round(size * 0.34) }),
       h("div", { className: "big", style: { fontSize: big } }, label), sub && size >= 100 ? h("div", { className: "sm", style: { fontSize: size >= 170 ? 9.5 : 8 } }, sub) : null));
-}
-function Arc({ frac, label, sub }) {
+});
+const Arc = R.memo(function Arc({ frac, label, sub }) {
   const len = Math.PI * 83, off = len * (1 - Math.max(0, Math.min(1, frac)));
   return h("div", { className: "arc" },
     h("svg", { viewBox: "0 0 190 104", width: 190, height: 104 },
@@ -45,7 +46,7 @@ function Arc({ frac, label, sub }) {
       h("path", { className: "arcg", d: "M12 98 A83 83 0 0 1 178 98", fill: "none", stroke: "var(--red)", strokeWidth: 9, strokeLinecap: "round", strokeDasharray: len, strokeDashoffset: off, style: { filter: "drop-shadow(0 0 6px var(--arc-glow))" } })),
     h("div", { className: "n" }, h("img", { className: "wolfimg", src: LOGO, width: 34, height: 34 }),
       h("div", { className: "big", style: { fontSize: 28 } }, label), sub ? h("div", { className: "sm", style: { fontSize: 9 } }, sub) : null));
-}
+});
 
 // Dash gauges: a small ring per reading, the number centred in it (the HUD's rule), unit
 // under the number, name under the ring. The colour runs smoothly from green at the ideal
@@ -55,7 +56,7 @@ const frac = (v, max) => (num(v) === null || !max ? 0 : v / max);
 // 0 = at the ideal (or better), 1 = way off. `ideal` > `off` means higher is better.
 const off = (v, ideal, offAt) => (num(v) === null ? null : Math.max(0, Math.min(1, (v - ideal) / (offAt - ideal))));
 const tone = (t) => (t === null || t === undefined ? null : `hsl(${Math.round(130 - 126 * t)},85%,${Math.round(50 + 4 * Math.sin(Math.PI * t))}%)`);
-function Mini({ frac: f, v, u, k, t }) {
+const Mini = R.memo(function Mini({ frac: f, v, u, k, t }) {
   const size = 62, stroke = 5, r = (size - stroke) / 2 - 1, c = 2 * Math.PI * r, dash = c * (1 - Math.max(0, Math.min(1, f || 0)));
   const col = tone(t);
   return h("div", { className: "mini" },
@@ -65,7 +66,7 @@ function Mini({ frac: f, v, u, k, t }) {
         h("circle", { className: "mg", cx: size / 2, cy: size / 2, r, fill: "none", stroke: col || "#4a4a55", strokeWidth: stroke, strokeLinecap: "round", strokeDasharray: c, strokeDashoffset: dash })),
       h("div", { className: "mn" }, h("b", { style: { fontSize: String(v).length > 4 ? 12 : 14 } }, v), u ? h("i", null, u) : null)),
     h("span", null, k));
-}
+});
 
 // ---------------------------------------------------------------- texts
 const PHASES = ["MEASURE", "LOCK", "GUARD", "ADAPT"];
@@ -154,7 +155,7 @@ function Content(){
   catch(e){await read();setError(String(e?.message||e))}
   finally{lock.current=false;setBusy(false)}
  }
- return h(Focusable,{className:"gfg"},h("style",null,css),
+ return h(Focusable,{className:"gfg"},h(Style),
   h("div",{className:"top"},h("div",{className:"brand"},h("img",{src:LOGO}),"GFG ·",h("b",null,"EXTREME")),h("div",{className:"chip"},h("i"),s?.live?.dock?"Dock":s?.device||"Steam Deck")),
   error?h("div",{className:"err",role:"alert"},error):null,
   !s?(error?h(Focusable,{className:"btn",label:"Retry",onClick:read},"Retry"):h("div",{className:"sub"},"Loading…")):s.gate?.state!=="ready"?h(Gate,{g:s.gate||{},act,busy}):h(Dash,{s,act,busy}));

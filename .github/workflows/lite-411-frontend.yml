@@ -1,0 +1,36 @@
+name: Lite 4.1.1 frontend build and regression
+on:
+  push:
+    branches: [research/lite-4.1.1]
+    paths: ['frontend/src/app.js', '.github/workflows/lite-411-frontend.yml']
+permissions:
+  contents: write
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci
+      - run: npm run build
+      - run: npx playwright-core install --with-deps chromium
+      - name: Verify original Dash and controls
+        run: |
+          mkdir -p evidence
+          node frontend/harness/smoke.mjs evidence
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lite-411-frontend-evidence
+          path: evidence/
+      - name: Commit tested frontend on research branch only
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add dist/index.js
+          if ! git diff --cached --quiet; then
+            git commit -m 'Build Lite 4.1.1 research frontend'
+            git push origin HEAD:refs/heads/research/lite-4.1.1
+          fi
