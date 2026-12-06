@@ -1095,22 +1095,15 @@ class PowerGovernor:
         if med >= SHORT_RATIO.get(self.objective, FAST_SHORT_RATIO) * self.cap or not self._binding(sample.get("draw_w")):
             return False
         severe = med < SEVERE_RATIO * self.cap
-        # For a new unsolicited raise, a stale median must not spend watts
-        # after recovery. Battery/Balance require one extra severe reading,
-        # not a new long timer or a new estimate of available APU power.
-        # Probe rollbacks, Quality and the legacy opt-out remain identical.
+        # Do not raise for a stale median when the latest native FPS has
+        # already recovered. Keep the original confirmation duration for
+        # active deficits, probe rollbacks and Quality.
         if self.recovery_guard and self.probe_from is None and self.objective != "quality":
             current = last[-1]
             if not isinstance(current, (int, float)) or not math.isfinite(current):
                 return False
             if current >= SHORT_RATIO.get(self.objective, FAST_SHORT_RATIO) * self.cap:
                 return False
-            if severe and self.objective in ("battery", "balanced"):
-                recent = list(self.recent)[-4:]
-                if (current >= SEVERE_RATIO * self.cap or
-                        sum(isinstance(v, (int, float)) and math.isfinite(v)
-                            and v < SEVERE_RATIO * self.cap for v in recent) < 3):
-                    return False
         bold = self.objective in BOLD
         if self.probe_from is not None and now - self.changed_at < 30.0:
             # The step down did not hold: back to where it came from, and a floor at this level.
