@@ -125,8 +125,7 @@ class Plugin:
         # unconfirmed boot is rolled back on the next boot.
         while not self.stopping:
             try:
-                if await self._installer_worker(self.inst.mark_healthy):
-                    return
+                await self._installer_worker(self.inst.mark_healthy)
             except Exception as error:
                 decky.logger.warning(f"health: {error}")
             await asyncio.sleep(5)

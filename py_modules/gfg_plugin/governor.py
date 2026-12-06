@@ -156,7 +156,8 @@ def healthy(window: List[Dict[str, Any]], cap: int, temp_ok: bool, hold: float =
 
 class PowerGovernor:
     def __init__(self, actuator: Any, model: Any, clock: Callable[[], float] = time.monotonic,
-                 journal: Optional[Callable[..., None]] = None) -> None:
+                 journal: Optional[Callable[..., None]] = None, experimental_hpcg: bool = False) -> None:
+        self.experimental_hpcg = bool(experimental_hpcg)
         self.actuator = actuator
         self.model = model
         self.clock = clock
@@ -217,6 +218,9 @@ class PowerGovernor:
         self.stable_tdp: Optional[float] = None
         self.same_windows = 0                   # held windows in a row at this TDP
         self.lighter_windows = 0                # held windows in a row with the draw far under the limit
+        self._predictive_invalid = 0
+        self._predictive_last_tick = None
+        self._predictive_context = None
 
     @property
     def floor_fail(self) -> Dict[int, float]:
@@ -290,7 +294,7 @@ class PowerGovernor:
 
     def _first_level(self, cap: int) -> None:
         """The first TDP at a point: what held last time plus a watt, else the objective's start."""
-        if self.objective == "quality" or not self.ceiling:
+        if self.experimental_hpcg or self.objective == "quality" or not self.ceiling:
             return
         learned = self.model.get(f"{self.key}|cap{cap}") if self.model else None
         if learned and learned.get("tdp_w"):
@@ -432,7 +436,7 @@ class PowerGovernor:
                 self._start(key, objective)
             self.window_start = now
         temp = sample.get("temp_c")
-        if (self.search_probe or self.acquisition_restore is not None) and temp is not None and temp >= HOT_C:
+        if (self.search_probe or self.acquisition_restore is not None or (self.experimental_hpcg and self.probe_from is not None)) and temp is not None and temp >= HOT_C:
             # Never let a profile transition or a retry raise a hot APU.
             if self.tdp is not None:
                 self.thermal_ceiling = min(self._top(), self.tdp)
@@ -445,6 +449,17 @@ class PowerGovernor:
         if self.acquisition_restore is not None and self.owned:
             self._retry_acquisition_restore()
             return self.status()
+        if self.experimental_hpcg and self.owned and self.probe_from is not None and not self.search_probe:
+            # Abort a lowered, unconfirmed point before changing policy; never overwrite
+            # an external control or a hot limit. Existing recovery keeps ownership journal.
+            if self._verified().get("external_change"):
+                self.tdp = self.probe_from
+                self.probe_from = None
+                self.owned = False
+                self.external_at = now
+            elif objective != self.objective and (temp is None or temp < HOT_C):
+                self._restore_acquisition(self.probe_from, "predictive-objective-change")
+                return self.status()
         if objective != self.objective and self.owned:
             if self.search_probe and not self._finish_search(now, False):
                 return self.status()
@@ -483,6 +498,23 @@ class PowerGovernor:
 
         if self._thermal(now, temp):
             return self.status()
+        if self.experimental_hpcg:
+            sig = (sample.get("epoch"), sample.get("cap"), objective, sample.get("predictive_context"), ac, self.dock)
+            jump = self._predictive_last_tick is not None and not 0 <= now - self._predictive_last_tick <= 10
+            changed = self._predictive_context is not None and sig != self._predictive_context
+            self._predictive_last_tick, self._predictive_context = now, sig
+            if jump or changed or sample.get("hold_ceiling"):
+                self.window, self.window_start = [], now
+                self.recent.clear()
+                self.healthy_since = None
+                self._predictive_invalid = 0
+                self._unlock("predictive-context")
+                if self.probe_from is not None and (temp is None or temp < HOT_C):
+                    if self.search_probe:
+                        self._finish_search(now, False)
+                    else:
+                        self._restore_acquisition(self.probe_from, "predictive-context-rollback")
+                    return self.status()
         if sample.get("hold_ceiling"):
             if self.search_probe and not self._finish_search(now, False):
                 return self.status()
@@ -517,6 +549,18 @@ class PowerGovernor:
             self.window_start = now
             self.last = {"ok": None, "reason": "no-cap"}
             return self.status()
+        if self.experimental_hpcg and self.probe_from is not None and not self.search_probe:
+            from .governor_predictive import number
+            real, pace = number(sample.get("real")), number(sample.get("pace"))
+            valid = real is not None and (not sample.get("pace_required") or pace is not None) and sample.get("predictive_fresh", True)
+            self._predictive_invalid = 0 if valid else self._predictive_invalid + 1
+            bad = valid and (real < SHORT_RATIO.get(self.objective, FAST_SHORT_RATIO) * self.cap or (pace is not None and pace < PACE_RATIO.get(self.objective, PACE_MIN)) or (sample.get("over_budget") or 0) >= 1 or (sample.get("ring_miss") or 0) > 0)
+            severe = valid and (real < SEVERE_RATIO * self.cap or (pace is not None and pace < SEVERE_RATIO))
+            self.probe_bad = self.probe_bad + 1 if bad else 0
+            if now > self.changed_at and (severe or self.probe_bad >= 2 or self._predictive_invalid >= 3 or now - self.changed_at >= 14):
+                self._restore_acquisition(self.probe_from, "predictive-probe-rollback")
+                self.probe_bad = self._predictive_invalid = 0
+                return self.status()
         real = sample.get("real")
         self.recent.append(None if real is None else float(real))
         if self.search_probe:
@@ -551,6 +595,11 @@ class PowerGovernor:
             verdict["search_coverage"] = (count >= SEARCH_COVERAGE * (now - self.window_start)
                                           and valid_real >= SEARCH_COVERAGE * count
                                           and valid_pace >= SEARCH_COVERAGE * len(required))
+        if self.experimental_hpcg:
+            from .governor_predictive import choose_descent
+            verdict["predictive_target"] = choose_descent(self.window, cap=self.cap, objective=self.objective,
+                current=self.tdp, floor=self._floor(self.cap) or self._limits()["low"] or MIN_TDP_W,
+                duration=now-self.window_start) if self.tdp is not None else None
         self.window = []
         self.window_start = now
         self.last = verdict
@@ -919,13 +968,26 @@ class PowerGovernor:
             # The game uses clearly less than the limit: the limit goes to what it draws.
             target = min(target, draw + DRAW_MARGIN_W)
         target = max(target, floor)
+        if self.experimental_hpcg:
+            target = verdict.get("predictive_target")
+            if target is None or self.warm or self.thermal_ceiling is not None:
+                return
+            target = max(target, floor)
         if target > self.tdp - 0.45:
             return
         frm = self.tdp
         if self._write(target, "window-held"):
-            self.probe_from = frm
-            self.healthy_since = None
-            self.learned = False
+            if not self.experimental_hpcg or self.tdp < frm - .45:
+                self.probe_from = frm
+                self.probe_bad = self._predictive_invalid = 0
+                self.healthy_since = None
+                self.learned = False
+        elif self.experimental_hpcg and self.owned:
+            self._restore_acquisition(frm, "predictive-write-failed")
+
+    def is_settling(self) -> bool:
+        return bool(self.search_probe or self.acquisition_restore is not None or self.restore_pending
+                    or (self.experimental_hpcg and self.probe_from is not None))
 
     def settled(self) -> bool:
         """Holding a point with no TDP step for two windows: other experiments (Power Split)

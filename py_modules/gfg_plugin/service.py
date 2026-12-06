@@ -8,6 +8,7 @@ battery), so the sandbox runs this same code against a virtual Deck.
 """
 from __future__ import annotations
 
+import os
 import time
 import threading
 from typing import Any, Callable, Dict, Optional, Tuple
@@ -52,7 +53,8 @@ class Service:
         self.coord = PolicyCoordinator(ctl, clock=clock, journal=self._j("policy"))
         self.pilot = PointPilot(clock=clock, journal=self._j("pilot"))
         self.autopilot = Autopilot(clock=clock)
-        self.governor = PowerGovernor(actuator, model, clock=clock, journal=self._j("governor"))
+        self.governor = PowerGovernor(actuator, model, clock=clock, journal=self._j("governor"),
+            experimental_hpcg=os.environ.get("GFG_EXPERIMENTAL_HPCG", "").strip() == "1")
         self.rates = cadence.Rates()
         self.stats = SessionStats()
         self.last_game_at = -1e9
@@ -199,7 +201,7 @@ class Service:
             "low_battery":self.autopilot.low_battery,
             "tdp_w":gov.tdp if gov.owned and not gov.paused else None,"gov_settled":gov.settled(),
             "warm":gov.warm,"at_ceiling":gov.at_ceiling(),
-            "settling":bool(gov.search_probe or gov.acquisition_restore is not None or gov.restore_pending),
+            "settling":gov.is_settling(),
         })
         self.last_req = req if game else None
         if game and self.pilot.measured:
@@ -229,6 +231,9 @@ class Service:
         # accumulated faults from a previous game or a stale status interval.
         if rates is not None:
             sample["ring_miss"] = rates.get("ring_miss", 0.0)
+        if gov.experimental_hpcg:
+            sample["predictive_fresh"] = bool(rates is not None and confirmed and st.get("state") == "active" and not st.get("steam_ui"))
+            sample["predictive_context"] = (req.get("multiplier"), st.get("analysis_width"), st.get("analysis_height"), st.get("hdr_enabled"))
         g = gov.tick(sample)
         if game and enabled and g.get("stable") and req["point"]:
             mark = (self.app, refresh, dock, req["point"], g.get("tdp_w"))

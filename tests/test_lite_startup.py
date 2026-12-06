@@ -63,15 +63,17 @@ class LiteStartupTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await p.get_state())["gate"],{"state":"ready"})
         p._worker.assert_not_called()
 
-    async def test_health_worker_stops_after_confirmation(self):
+    async def test_health_worker_checks_later_trials(self):
         from unittest.mock import AsyncMock
         with patch.dict(sys.modules, {"decky": types.SimpleNamespace(logger=logging.getLogger("lite-health-test"))}):
             Plugin=importlib.import_module("gfg_plugin.plugin").Plugin
         p=Plugin()
         p.stopping=False
         p.inst=types.SimpleNamespace(mark_healthy=lambda: True)
-        p._installer_worker=AsyncMock(side_effect=[False, True])
-        with patch("gfg_plugin.plugin.asyncio.sleep", new_callable=AsyncMock) as sleep:
+        p._installer_worker=AsyncMock(side_effect=[True, False, True])
+        async def pause(_seconds):
+            if p._installer_worker.await_count == 3:
+                p.stopping=True
+        with patch("gfg_plugin.plugin.asyncio.sleep", side_effect=pause):
             await p._health()
-        self.assertEqual(p._installer_worker.await_count, 2)
-        sleep.assert_awaited_once_with(5)
+        self.assertEqual(p._installer_worker.await_count, 3)
