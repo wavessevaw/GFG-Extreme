@@ -1,0 +1,34 @@
+name: KNG native-first control research
+on:
+  push:
+    branches: [research/kedavra-neural-governor]
+    paths: ['sandbox/kng_native_first*.py','sandbox/kng_extra_challenges.py','tests/test_kng_native_first.py','.github/workflows/kng-native-first.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  compare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          name: kng-offline-research
+          run-id: 47716395637
+          github-token: ${{ github.token }}
+          path: evidence/kng
+      - name: Validate native-first release transactions and compare matched scenarios
+        run: |
+          PYTHONPATH=py_modules python -m unittest discover -s tests -p test_kng_native_first.py -v
+          python -m sandbox.kng_native_first_loop --out evidence/kng
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: kng-native-first-evidence
+          path: |
+            evidence/kng/native-first-*.json
