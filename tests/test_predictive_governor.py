@@ -70,3 +70,14 @@ class PredictiveGovernorTest(unittest.TestCase):
         g._retry_acquisition_restore()
         self.assertIsNone(g.acquisition_restore)
         self.assertEqual(p.tdp,15)
+
+    def test_sustained_binding_deficit_recovers_without_waiting_two_windows(self):
+        clock=Clock(); p=VPower(user_tdp=15)
+        g=PowerGovernor(p,None,clock=clock,experimental_hpcg=True)
+        g._start("game","autopilot"); g.cap=30; g.epoch=1
+        g._write(9,"test")
+        clock.t+=5
+        g.recent.extend([25,25,25])
+        self.assertFalse(g._predictive_recover(clock(),{"draw_w":6},65))
+        self.assertTrue(g._predictive_recover(clock(),{"draw_w":8.9},65))
+        self.assertEqual(p.tdp,11)

@@ -1,0 +1,35 @@
+name: Lite 4.1.1 governor recovery research
+on:
+  push:
+    branches: [research/lite-4.1.1-governor-recovery]
+    paths: ['.github/workflows/lite-411-recovery.yml']
+jobs:
+  compare:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          ref: 3ed02a5a2a7dca43516c9942c781b74498e6cc52
+          path: previous
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: |
+          python -m unittest discover -s tests -p 'test_*.py'
+          python sandbox/compare_lite.py --repo previous --experimental 0 --out evidence/default.json
+          python sandbox/compare_lite.py --repo previous --experimental 1 --out evidence/previous.json
+          python sandbox/compare_lite.py --experimental 1 --out evidence/recovery.json
+          python - <<'PY'
+          import json,statistics
+          from pathlib import Path
+          a,b,c=[json.loads(Path("evidence/"+n+".json").read_text()) for n in ("default","previous","recovery")]
+          for case in sorted({x["case"] for x in a}):
+              rows=[[r for r in data if r["case"]==case] for data in (a,b,c)]
+              print(case,[(round(statistics.fmean(r["model_device_wh"] for r in v),5),round(statistics.fmean(r["base_fps"] for r in v),3),statistics.fmean(r["pace_or_fps_bad_s"] for r in v)) for v in rows])
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: lite-411-recovery-evidence
+          path: evidence/
