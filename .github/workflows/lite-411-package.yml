@@ -1,8 +1,8 @@
-name: Lite 4.1.1 RC1 verified package
+name: Lite 4.1.1 RC1 context shadow
 on:
   push:
-    branches: [research/lite-4.1.1]
-    paths: ['.github/workflows/lite-411-package.yml', 'sandbox/compare_lite.py', 'py_modules/gfg_plugin/governor*.py', 'py_modules/gfg_plugin/service.py', 'tests/test_predictive_governor.py']
+    branches: [research/lite-4.1.1-context-shadow]
+    paths: ['.github/workflows/lite-411-package.yml', 'sandbox/compare_lite.py', 'py_modules/gfg_plugin/governor*.py', 'py_modules/gfg_plugin/service.py', 'tests/test_predictive_governor.py', 'py_modules/gfg_plugin/context_shadow.py', 'py_modules/gfg_plugin/host_sensors.py', 'tests/test_context_shadow.py', 'sandbox/context_replay.py']
   workflow_dispatch:
 permissions:
   contents: read
@@ -24,9 +24,10 @@ jobs:
           python -m compileall -q py_modules
           env -u GFG_EXPERIMENTAL_HPCG python -m unittest discover -s tests -p 'test_*.py' -v
           python sandbox/compare_lite.py --repo stable-source --experimental 0 --out evidence/stable.json
-          python sandbox/compare_lite.py --experimental 0 --out evidence/legacy.json
+          GFG_CONTEXT_SHADOW=0 python sandbox/compare_lite.py --experimental 0 --out evidence/legacy.json
           python sandbox/compare_lite.py --experimental 1 --out evidence/predictive.json
-          python sandbox/compare_lite.py --experimental default --out evidence/default.json
+          GFG_CONTEXT_SHADOW=1 python sandbox/compare_lite.py --experimental default --out evidence/default.json
+          python sandbox/context_replay.py --out evidence/context-replay.json
           python - <<'PY'
           import json,statistics
           from pathlib import Path
@@ -145,7 +146,7 @@ jobs:
           PY
       - uses: actions/upload-artifact@v4
         with:
-          name: GFG-Extreme-4.1.1-Lite.RC1
+          name: GFG-Extreme-4.1.1-Lite.RC1-ContextShadow
           path: out/
       - uses: actions/upload-artifact@v4
         with:

@@ -62,6 +62,10 @@ class HostSensors:
         self._temps: Deque[Tuple[float, float]] = deque(maxlen=120)
         self._hw: Optional[Tuple[float, list]] = None
 
+    @property
+    def sampled_at(self) -> float:
+        return self._last_at
+
     # ------------------------------------------------------------------ public
     def sample(self, force: bool = False) -> Dict[str, Any]:
         now = self.clock()

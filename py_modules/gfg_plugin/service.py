@@ -21,6 +21,7 @@ from . import rates as cadence
 from .pilot import PointPilot, ladder
 from .policy import Policy, PolicyCoordinator
 from .session_stats import SessionStats
+from .context_shadow import ContextShadow
 
 GAME_GRACE_S = 10.0   # the QAM or a loading screen does not end a game session
 STEAM_APP = 769
@@ -53,7 +54,8 @@ class Service:
         self.coord = PolicyCoordinator(ctl, clock=clock, journal=self._j("policy"))
         self.pilot = PointPilot(clock=clock, journal=self._j("pilot"))
         self.autopilot = Autopilot(clock=clock)
-        self.governor = PowerGovernor(actuator, model, clock=clock, journal=self._j("governor"),
+        self.context_shadow = ContextShadow() if os.environ.get("GFG_CONTEXT_SHADOW", "1").strip() == "1" else None
+        self.governor = PowerGovernor(actuator, model, clock=clock, journal=self._governor_journal if self.context_shadow else self._j("governor"),
             experimental_hpcg=os.environ.get("GFG_EXPERIMENTAL_HPCG", "0").strip() == "1")
         self.rates = cadence.Rates()
         self.stats = SessionStats()
@@ -99,6 +101,12 @@ class Service:
             return None
         return lambda kind, **f: self.journal(source, kind, **f)
 
+    def _governor_journal(self, kind, **fields):
+        if self.journal:
+            self.journal("governor", kind, **fields)
+        if self.context_shadow:
+            self.context_shadow.event(kind, fields)
+
     # ------------------------------------------------------------------ tick
     def tick(self) -> Dict[str, Any]:
         with self._lifecycle_lock:
@@ -111,6 +119,8 @@ class Service:
         error = guard() if guard else ""
         lease = getattr(self.ctl, "controller_lease", None)
         if error or (lease is not None and not lease.active()):
+            if self.context_shadow:
+                self.context_shadow.reset()
             self.governor.stop("controller-conflict")
 
             self.snapshot={**self.snapshot, "controller":error or "Another controller owns Gamescope", "game":False}
@@ -234,7 +244,28 @@ class Service:
         if gov.experimental_hpcg:
             sample["predictive_fresh"] = bool(rates is not None and confirmed and st.get("state") == "active" and not st.get("steam_ui"))
             sample["predictive_context"] = (req.get("multiplier"), st.get("analysis_width"), st.get("analysis_height"), st.get("hdr_enabled"))
+        shadow = self.context_shadow
+        observation = None
+        if shadow and game and enabled:
+            try:
+                observation = shadow.observe(now, self.app, sample,
+                    {"stable": gov.stable, "probing": gov.probe_from is not None},
+                    sensors, getattr(self.sensors, "sampled_at", None), st.get("time_ns"),
+                    confirmed=bool(locked and rates is not None),
+                    steam_ui=bool(st.get("steam_ui")), policy_matches=bool(self.coord.engine_runs(policy, st)),
+                    before_tdp=gov.tdp)
+            except Exception:
+                shadow.reset()
+        elif shadow:
+            shadow.reset()
         g = gov.tick(sample)
+        if shadow:
+            try:
+                for event in shadow.drain():
+                    if self.journal and observation:
+                        self.journal("context-shadow", "observation", **event)
+            except Exception:
+                shadow.reset()
         if game and enabled and g.get("stable") and req["point"]:
             mark = (self.app, refresh, dock, req["point"], g.get("tdp_w"))
             if mark != self.noted_point:
@@ -251,6 +282,8 @@ class Service:
             "live":live,"pilot":req,"policy":coord,"governor":g,"game_profile":gp,"dock":dock,
             "sensors":sensors,"power":power,
         }
+        if observation is not None:
+            self.snapshot["context_shadow"] = observation
         if not game and self._idle_ready():
             self.idle, self.idle_rev = True, getattr(self.settings, "rev", 0)
             self.idle_sensors_at = now
@@ -258,6 +291,8 @@ class Service:
 
     def _reset_after_game(self) -> None:
         """The game is gone: nothing of it is kept in memory (the book and the model have it)."""
+        if self.context_shadow:
+            self.context_shadow.reset()
         self.pilot.reset()
         self.pilot.context = None
         self.autopilot.reset()
