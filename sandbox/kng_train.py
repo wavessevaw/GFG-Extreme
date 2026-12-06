@@ -61,10 +61,23 @@ def train(x,a,y,val,seed,epochs):
     v=[[np.zeros_like(z) for z in l] for l in p]
     best=None; best_loss=1e9; it=0
     weights=np.tile(np.array([2.,2.,.7,2.5],np.float32),3)
+    # Every minibatch contains complete four-action counterfactual groups.
+    # Absolute prediction and treatment-effect errors have separate losses.
+    assert len(x)%4==0
+    pair_weights=np.tile(np.array([3.,3.,1.,2.],np.float32),3)
     for epoch in range(epochs):
-        for ids in np.array_split(rng.permutation(len(x)),max(1,len(x)//256)):
+        for groups in np.array_split(rng.permutation(len(x)//4),max(1,len(x)//256)):
+            ids=(groups[:,None]*4+np.arange(4)[None,:]).reshape(-1)
             pred,(xx,h0,r0,h1,z,h2,r2)=forward(p,x[ids],a[ids])
-            d=(pred-y[ids])*weights*(2/pred.size)
+            residual=(pred-y[ids]).reshape(-1,4,12)
+            diff=residual-residual[:,1:2,:]
+            # Upward false gain on flat outcomes is particularly expensive.
+            observed=y[ids].reshape(-1,4,12)
+            flat=np.abs(observed-observed[:,1:2,:])<.02
+            asym=np.where(flat & (diff>0),2.,1.)
+            pair_grad=diff*pair_weights*asym*(2/diff.size)
+            pair_grad[:,1,:]-=pair_grad.sum(axis=1)
+            d=(pred-y[ids])*weights*(2/pred.size)+2.5*pair_grad.reshape(-1,12)
             grads=[None]*4
             grads[3]=[r2.T@d,d.sum(axis=0)]
             d=(d@p[3][0].T)*(h2>0)
@@ -81,7 +94,9 @@ def train(x,a,y,val,seed,epochs):
                     v[j][k]=.999*v[j][k]+.001*grad**2
                     p[j][k]-=.001*(m[j][k]/(1-.9**it))/(np.sqrt(v[j][k]/(1-.999**it))+1e-8)
         vx,va,vy,_=val
-        loss=float(np.mean((forward(p,vx,va)[0]-vy)**2*weights))
+        residual=(forward(p,vx,va)[0]-vy).reshape(-1,4,12)
+        diff=residual-residual[:,1:2,:]
+        loss=float(np.mean(residual**2*weights)+2.5*np.mean(diff**2*pair_weights))
         if loss<best_loss:
             best_loss=loss;best=[[z.copy() for z in l] for l in p]
     return best,best_loss
@@ -93,8 +108,8 @@ def metrics(pred,y):
 def main():
     p=argparse.ArgumentParser()
     p.add_argument("--out",type=Path,required=True)
-    p.add_argument("--train-games",type=int,default=300)
-    p.add_argument("--epochs",type=int,default=45)
+    p.add_argument("--train-games",type=int,default=600)
+    p.add_argument("--epochs",type=int,default=70)
     a=p.parse_args();a.out.mkdir(parents=True,exist_ok=True)
     trainset=dataset(1000,a.train_games,"train")
     val=dataset(200000,60,"train")
@@ -124,6 +139,16 @@ def main():
     gain=mean[3::4,4]-mean[1::4,4]
     true=ty[3::4,4]-ty[1::4,4]
     strong=true>.05; flat=np.abs(true)<.015
+    # Calibrate treatment-effect uncertainty on a disjoint validation set.
+    # One-sided residual bounds are empirical, not universal confidence guarantees.
+    vx,va,vy,_=val
+    vp=np.mean([forward(m,vx,va)[0] for m in models],axis=0).reshape(-1,4,12)
+    vo=vy.reshape(-1,4,12)
+    vp_gain=vp[:,2:4,:]-vp[:,1:2,:]
+    vo_gain=vo[:,2:4,:]-vo[:,1:2,:]
+    margins=np.quantile(vo_gain-vp_gain,.95,axis=0).clip(0).tolist()
+    (a.out/"calibration.json").write_text(json.dumps(dict(schema=1,upper_gain_residual=margins,
+        split="validation",quantile=.95),indent=2))
     report=dict(train_rows=len(x),validation_rows=len(val[0]),test_rows=len(tx),
         parameters_per_model=sum(z.size for l in models[0] for z in l),validation_loss=losses,
         network=metrics(mean,ty),persistence=metrics(persistence,ty),
