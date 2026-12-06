@@ -1,0 +1,946 @@
+GFG Extreme 4.1.1 Lite RC1 Build 6 | 5705640c08cffe5a5eae1b16bc0eefaf15979d50
+
+==== FILE: .github/workflows/lite-411-integrated.yml | BLOB: fc71f291ebf4c6096b42ae59e783eb3451d0d92f ====
+name: Lite 4.1.1 integrated RC1 validation and package
+on:
+  push:
+    branches: [research/lite-4.1.1]
+    paths: ['.github/workflows/lite-411-integrated.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+env:
+  ENGINE_SHA: c15a15e422a6738f43a36275c7e5952e71fb0120
+jobs:
+  runtime:
+    runs-on: ubuntu-24.04
+    container: archlinux:base-devel
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Install build toolchain
+        run: |
+          pacman -Syu --noconfirm --needed base-devel git meson ninja cmake glslang vulkan-headers \
+            wayland wayland-protocols libx11 libxcomposite libxdamage libxext libxfixes libxkbcommon \
+            libxmu libxrender libxres libxtst libxxf86vm libxcursor libxi libdrm libinput seatd sdl2 \
+            libdecor luajit libavif libcap pipewire libei hwdata lcms2 glm benchmark pixman \
+            vulkan-icd-loader xcb-util-errors xcb-util-wm xorg-xwayland libdisplay-info libliftoff \
+            licenses libsamplerate libpulse libxss libglvnd python patchelf curl zip
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: wavessevaw/GSF_Kedavra
+          ref: ${{ env.ENGINE_SHA }}
+          path: engine
+      - name: Build pinned Gamescope
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          pin=$(sed -n 's/^GAMESCOPE_COMMIT=//p' engine/kedavra/gamescope/apply.sh)
+          git init -q gamescope
+          git -C gamescope fetch -q --depth 1 https://github.com/ValveSoftware/gamescope.git "$pin"
+          git -C gamescope checkout -q FETCH_HEAD
+          git -C gamescope submodule update --init --depth 1 --recursive
+          sh engine/kedavra/gamescope/apply.sh gamescope
+          meson setup gamescope/build gamescope --prefix=/usr --buildtype=release -Dpipewire=enabled -Denable_openvr_support=false -Denable_tests=false -Denable_gamescope_wsi_layer=false
+          ninja -C gamescope/build -j2 src/gamescope src/gamescopectl
+      - name: Stage native SDL2 and license notices
+        run: |
+          mkdir -p sdl notices/licenses out
+          curl --fail --location --retry 3 -o sdl/native.deb 'https://deb.debian.org/debian/pool/main/libs/libsdl2/libsdl2-2.0-0_2.32.4+dfsg-1_amd64.deb'
+          (cd sdl && ar x native.deb && tar -xf data.tar.*)
+          SDL="$PWD/sdl/usr/lib/x86_64-linux-gnu/libSDL2-2.0.so.0"
+          echo "ee3ccdd9b5fead3ea6b55622df02b962ef7f0afd6dc193139e5b9c088f56a43f  $SDL" | sha256sum -c
+          echo "KFG_NATIVE_SDL2=$SDL" >> "$GITHUB_ENV"
+          cp gamescope/LICENSE notices/licenses/Gamescope
+          cp engine/LICENSE.md notices/licenses/GSF-Kedavra.md
+          cp engine/kedavra/shaders/THIRD_PARTY.md notices/licenses/
+          cp sdl/usr/share/doc/libsdl2-2.0-0/copyright notices/licenses/native-SDL2
+          # Container images exclude some documentation targeted by license symlinks.
+          # Include available license texts and retain a list of the unavailable targets.
+          (cd /usr/share/licenses && find -L . -type f -print0 | sort -z | tar --null -T - -chf -) | (mkdir -p notices/licenses/arch && tar -xf - -C notices/licenses/arch)
+          find -L /usr/share/licenses -type l | sort > notices/unresolved-system-license-links.txt
+          pacman -Q > notices/packages.txt
+      - name: Stage engine and extract embedded shaders
+        run: |
+          make -C engine/kedavra test-sched
+          c++ -std=c++17 -O2 -Iengine/kedavra/gamescope/src/kfg engine/kedavra/sched/test_lite_hud_file.cpp -o /tmp/lite-hud-file
+          /tmp/lite-hud-file
+          c++ -std=c++17 -O2 -Iengine/kedavra/gamescope/src/kfg engine/kedavra/sched/test_native_cadence.cpp -o /tmp/lite-cadence
+          /tmp/lite-cadence
+          c++ -std=c++17 -O2 -Iengine/kedavra/gamescope/src/kfg engine/kedavra/sched/test_lite_plan_bindings.cpp -o /tmp/lite-plan-bindings
+          /tmp/lite-plan-bindings
+          version=4.1.1-Lite.RC1
+          sh engine/kedavra/gamescope/bundle.sh gamescope/build runtime "kedavra-$version"
+          cp -R notices runtime/share
+          mkdir -p bench
+          python3 tools/audit41/extract.py gamescope/build/src/gamescope.p runtime/bin/gamescope bench
+          test $(find bench -name '*.spv' | wc -l) = 6
+          cc -O2 -std=c11 -Iengine/kedavra/engine engine/kedavra/engine/kfg_vktest.c engine/kedavra/engine/kfg_vk.c -lvulkan -lm -o bench/kfg_vktest
+          tar -czf engine-input.tar.gz runtime bench
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lite-runtime
+          path: engine-input.tar.gz
+
+  compare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: wavessevaw/GSF_Kedavra
+          ref: cb8cf10f6adb585d1c258146335e873c9e33f269
+          path: reference
+      - uses: actions/checkout@v4
+        with:
+          repository: wavessevaw/GSF_Kedavra
+          ref: c15a15e422a6738f43a36275c7e5952e71fb0120
+          path: optimized
+      - name: Install Vulkan software ICD and shader compiler
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq mesa-vulkan-drivers libvulkan-dev glslang-tools spirv-tools
+      - name: Build identical test harness with full precision HDR output dumps
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path("reference/kedavra/engine/kfg_vktest.c")
+          s=p.read_text()
+          key="\t\t\thdr_view(Gf, G, npx, transfer);"
+          assert s.count(key)==1
+          s=s.replace(key, """            const char *dump = getenv("KFG_HDR_DUMP");
+                      if (dump) {
+                          char file[1024];
+                          snprintf(file,sizeof(file),"%s/%s_%s_%d.f32",dump,kfg_transfer_names[transfer],s->name,pi);
+                          FILE *f=fopen(file,"wb");
+                          if (!f) abort();
+                          if (fwrite(Gf,sizeof(float),npx*4,f)!=npx*4) abort();
+                          fclose(f);
+                      }
+          """+key)
+          p.write_text(s)
+          PY
+          cc -O2 -std=c11 -Ireference/kedavra/engine reference/kedavra/engine/kfg_vktest.c reference/kedavra/engine/kfg_vk.c -lvulkan -lm -o /tmp/kfg_ab
+          mkdir -p evidence ref-spv opt-spv
+          for name in kfg_copy kfg_reduce kfg_me kfg_stats kfg_select kfg_warp; do
+            glslangValidator -V --target-env vulkan1.1 -Ireference/kedavra/shaders -o ref-spv/$name.spv reference/kedavra/shaders/$name.comp
+            glslangValidator -V --target-env vulkan1.1 -Ioptimized/kedavra/shaders -o opt-spv/$name.spv optimized/kedavra/shaders/$name.comp
+            spirv-val --target-env vulkan1.2 ref-spv/$name.spv
+            spirv-val --target-env vulkan1.2 opt-spv/$name.spv
+            case "$name" in kfg_me|kfg_stats|kfg_select|kfg_warp) ;; *) cmp ref-spv/$name.spv opt-spv/$name.spv ;; esac
+          done
+      - name: Run reference and candidate through SDR HDR and temporal scenes
+        run: |
+          set -o pipefail
+          for mode in ref opt; do
+            for case in normal lowbase; do
+              d="$PWD/$mode-$case"
+              mkdir -p "$d/frames" "$d/hard" "$d/hdr" "$d/sequence"
+              args=()
+              if [ "$case" = lowbase ]; then args+=(--lowbase); fi
+              KFG_HDR_DUMP="$d/hdr" /tmp/kfg_ab --spv "$mode-spv" --size 1280x800 --out "$d/frames" --json "evidence/$mode-$case.json" "${args[@]}" | tee "evidence/$mode-$case.log"
+              if [ "$case" = normal ]; then
+                for scene in h_lines_slow h_turn64 h_parallax; do
+                  KFG_HARD_FIELD=1 KFG_HARD_OUT="$d/hard" KFG_DETAIL_SEQUENCE_OUT="$d/sequence" /tmp/kfg_ab --spv "$mode-spv" --size 1280x800 --hard --scene "$scene" --json "evidence/$mode-$scene.json" | tee "evidence/$mode-$scene.log"
+                done
+              fi
+            done
+          done
+      - name: Require byte-identical SDR HDR and motion fields
+        run: |
+          python3 - <<'PY'
+          import hashlib
+          from pathlib import Path
+          def files(root):
+              return {str(p.relative_to(root)):hashlib.sha256(p.read_bytes()).hexdigest() for p in root.rglob("*") if p.is_file()}
+          for case in ("normal","lowbase"):
+              a,b=(files(Path(f"{m}-{case}")) for m in ("ref","opt"))
+              assert a and b and a.keys()==b.keys(), (case,len(a),len(b))
+              assert any("/" in k and k.startswith("hdr/") for k in a)
+              if case=="normal":
+                  assert any(k.startswith("hard/") and k.endswith(".f32") for k in a)
+                  assert any(k.startswith("sequence/") for k in a)
+              changes=[k for k in a if a[k]!=b[k]]
+              print(case,len(a),"files,",len(changes),"changed",flush=True)
+              assert not changes, changes[:30]
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: lite-411-integrated-equivalence
+          path: evidence/
+
+  package:
+    needs: [runtime, compare]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/download-artifact@v4
+        with:
+          name: lite-runtime
+      - uses: actions/checkout@v4
+        with:
+          repository: wavessevaw/GSF_Kedavra
+          ref: c15a15e422a6738f43a36275c7e5952e71fb0120
+          path: engine-src
+      - name: Backend and real Decky entry-point regression tests (Lite)
+        run: |
+          python -m compileall -q py_modules
+          python -m unittest discover -s tests -p 'test_*.py' -v
+          python -m sandbox.run --report "$RUNNER_TEMP/SANDBOX_V1.md"
+          GFG_EXPERIMENTAL_HPCG=1 python -m sandbox.run --report "$RUNNER_TEMP/SANDBOX_HPCG.md"
+          mkdir -p evidence
+          cp "$RUNNER_TEMP"/SANDBOX_*.md evidence/
+      - name: Build and verify original green Dash
+        run: |
+          npm ci
+          npm run build
+          npx playwright-core install --with-deps chromium
+          mkdir -p evidence
+          node frontend/harness/smoke.mjs evidence
+      - name: Verify native generation and build Lite package
+        run: |
+          tar xzf engine-input.tar.gz
+          c++ -std=c++17 -O2 -Iengine-src/kedavra/gamescope/src/kfg engine-src/kedavra/sched/test_native_cadence.cpp -o /tmp/lite-native-cadence
+          /tmp/lite-native-cadence
+          c++ -std=c++17 -O2 -Iengine-src/kedavra/gamescope/src/kfg engine-src/kedavra/sched/test_lite_hud_file.cpp -o /tmp/lite-hud-file
+          /tmp/lite-hud-file
+          c++ -std=c++17 -O2 -Iengine-src/kedavra/gamescope/src/kfg engine-src/kedavra/sched/test_lite_plan_bindings.cpp -o /tmp/lite-plan-bindings
+          /tmp/lite-plan-bindings
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq mesa-vulkan-drivers libvulkan-dev spirv-tools
+          cc -O2 -std=c11 -Iengine-src/kedavra/engine engine-src/kedavra/engine/kfg_vktest.c engine-src/kedavra/engine/kfg_vk.c -lvulkan -lm -o bench/kfg_vktest
+          for p in bench/*.spv; do spirv-val --target-env vulkan1.2 "$p"; done
+          bench/kfg_vktest --spv bench
+          python - <<'PY'
+          import zipfile,pathlib
+          import subprocess
+          expected={"autopilot.py":"c3b5472ba943a41889f803c62f87a9461c85bcdc","governor_power.py":"b9408708a76000ffda6f1b75834a9487d40944c7","pilot.py":"bc162f006a47ade6dfe49ec57ee9d4a26996440a"}
+          for f, sha in expected.items():
+              assert subprocess.check_output(["git","hash-object",str(pathlib.Path("py_modules/gfg_plugin",f))],text=True).strip()==sha,f
+          mods=list(pathlib.Path("bench").glob("*.spv"))
+          assert len(mods)==6,mods
+          b=pathlib.Path("runtime/bin/gamescope").read_bytes()
+          for f in mods: assert f.read_bytes() in b
+          assert b"gfg-lite-hud.raw" in b
+          assert b"kfg_hud" not in b
+          assert b"native_frame_ms" not in b
+          for name in (b"kfg_post",b"kfg_blade",b"kfg_sr",b"kfg_smaa",b"kfg_trace",b"kfg_debug_marker"):
+              assert name not in b,name
+          PY
+          bash scripts/build_lite.sh runtime out
+          bash scripts/build_lite.sh runtime out2
+          cmp out/*.zip out2/*.zip
+          python - <<'PY'
+          import zipfile,pathlib,json
+          with zipfile.ZipFile(next(pathlib.Path("out").glob("*.zip"))) as z:
+              assert z.testzip() is None
+              assert "GFG-Extreme/py_modules/gfg_plugin/lite_hud.py" in z.namelist()
+              for name in ("hud_render.py","hud_font.py","hud_logo.py"):
+                  assert "GFG-Extreme/py_modules/gfg_plugin/kedavra/"+name in z.namelist()
+              for p in [pathlib.Path("dist/index.js"), *pathlib.Path("py_modules/gfg_plugin").rglob("*.py")]:
+                  assert z.read("GFG-Extreme/"+p.as_posix())==p.read_bytes(),p
+              manifest=json.loads(z.read("GFG-Extreme/plugin.json"))
+              assert manifest["name"]=="GFG Extreme Lite"
+              assert json.loads(z.read("GFG-Extreme/package.json"))["version"]=="4.1.1-Lite.RC1"
+              assert ("const manifest = "+json.dumps(manifest,separators=(",",":"))+";").encode() in z.read("GFG-Extreme/dist/index.js")
+              assert z.read("GFG-Extreme/runtime/VERSION").strip()==b"kedavra-4.1.1-Lite.RC1"
+              for n in z.namelist():
+                  assert not n.startswith(("GFG-Extreme/bench/","GFG-Extreme/bin/")),n
+                  assert not any(n.endswith("/"+x+".py") for x in ("boost","filters","resolution","benchmark","benchmark_session","gpu_clock","split_control","resource_optimizer","system_profile")),n
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: GFG-Extreme-4.1.1-Lite.RC1
+          path: out/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Lite-UI-evidence
+          path: evidence/
+
+
+==== FILE: .github/workflows/lite-411-package.yml | BLOB: 8019e348e3e8a153ad9a2432f622da777b6e24e2 ====
+name: Lite 4.1.1 RC1 verified package
+on:
+  push:
+    branches: [research/lite-4.1.1]
+    paths: ['.github/workflows/lite-411-package.yml', 'sandbox/compare_lite.py', 'py_modules/gfg_plugin/governor*.py', 'py_modules/gfg_plugin/service.py', 'tests/test_predictive_governor.py']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  backend:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          ref: 28a69d3d1218ad2aaba7d5fe866a22bb2bdb4210
+          path: stable-source
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Complete backend regression and real paired sandbox
+        run: |
+          python -m compileall -q py_modules
+          env -u GFG_EXPERIMENTAL_HPCG python -m unittest discover -s tests -p 'test_*.py' -v
+          python sandbox/compare_lite.py --repo stable-source --experimental 0 --out evidence/stable.json
+          python sandbox/compare_lite.py --experimental 0 --out evidence/legacy.json
+          python sandbox/compare_lite.py --experimental 1 --out evidence/predictive.json
+          python sandbox/compare_lite.py --experimental default --out evidence/default.json
+          python - <<'PY'
+          import json,statistics
+          from pathlib import Path
+          stable,legacy,predictive,default=[json.loads(Path("evidence/"+n+".json").read_text()) for n in ("stable","legacy","predictive","default")]
+          assert len(stable)==len(legacy)==len(predictive)==len(default)==240
+          assert stable==legacy, "Explicit legacy override differs from released Lite"
+          assert default==stable, "Default governor differs from released Lite"
+          print("PASS: 240 exact legacy trajectories and 240 exact default-legacy trajectories")
+          for key in ("model_device_wh","base_fps","pace_or_fps_bad_s","writes"):
+              print(key,statistics.fmean(x[key] for x in stable),statistics.fmean(x[key] for x in predictive))
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: lite-411-governor-paired-evidence
+          path: evidence/
+  native-gate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Require independent combined shader and runtime jobs
+        run: |
+          for i in $(seq 1 540); do
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/47608090264/jobs" > /tmp/jobs.json
+            cat /tmp/jobs.json | jq -r '.jobs[] | [.name,.status,.conclusion] | @tsv'
+            if jq -e '[.jobs[] | select(.name=="runtime" or .name=="compare")] | length==2 and all(.conclusion=="success")' /tmp/jobs.json >/dev/null; then exit 0; fi
+            if jq -e '[.jobs[] | select(.name=="runtime" or .name=="compare")] | any(.status=="completed" and .conclusion!="success")' /tmp/jobs.json >/dev/null; then exit 1; fi
+            sleep 10
+          done
+          exit 1
+  package:
+    needs: [backend, native-gate]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/download-artifact@v4
+        with:
+          name: lite-runtime
+          run-id: 47608090264
+          github-token: ${{ github.token }}
+      - uses: actions/checkout@v4
+        with:
+          repository: wavessevaw/GSF_Kedavra
+          ref: c15a15e422a6738f43a36275c7e5952e71fb0120
+          path: engine-src
+      - name: Backend and real Decky entry-point regression tests (Lite)
+        run: |
+          python -m compileall -q py_modules
+          env -u GFG_EXPERIMENTAL_HPCG python -m unittest discover -s tests -p 'test_*.py' -v
+          mkdir -p evidence
+      - name: Build and verify original green Dash
+        run: |
+          npm ci
+          npm run build
+          npx playwright-core install --with-deps chromium
+          mkdir -p evidence
+          node frontend/harness/smoke.mjs evidence
+      - name: Verify native generation and build Lite package
+        run: |
+          tar xzf engine-input.tar.gz
+          c++ -std=c++17 -O2 -Iengine-src/kedavra/gamescope/src/kfg engine-src/kedavra/sched/test_native_cadence.cpp -o /tmp/lite-native-cadence
+          /tmp/lite-native-cadence
+          c++ -std=c++17 -O2 -Iengine-src/kedavra/gamescope/src/kfg engine-src/kedavra/sched/test_lite_hud_file.cpp -o /tmp/lite-hud-file
+          /tmp/lite-hud-file
+          c++ -std=c++17 -O2 -Iengine-src/kedavra/gamescope/src/kfg engine-src/kedavra/sched/test_lite_plan_bindings.cpp -o /tmp/lite-plan-bindings
+          /tmp/lite-plan-bindings
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq mesa-vulkan-drivers libvulkan-dev spirv-tools
+          cc -O2 -std=c11 -Iengine-src/kedavra/engine engine-src/kedavra/engine/kfg_vktest.c engine-src/kedavra/engine/kfg_vk.c -lvulkan -lm -o bench/kfg_vktest
+          for p in bench/*.spv; do spirv-val --target-env vulkan1.2 "$p"; done
+          bench/kfg_vktest --spv bench
+          python - <<'PY'
+          import zipfile,pathlib
+          import subprocess
+          expected={"autopilot.py":"c3b5472ba943a41889f803c62f87a9461c85bcdc","governor_power.py":"b9408708a76000ffda6f1b75834a9487d40944c7","pilot.py":"bc162f006a47ade6dfe49ec57ee9d4a26996440a"}
+          for f, sha in expected.items():
+              assert subprocess.check_output(["git","hash-object",str(pathlib.Path("py_modules/gfg_plugin",f))],text=True).strip()==sha,f
+          mods=list(pathlib.Path("bench").glob("*.spv"))
+          assert len(mods)==6,mods
+          b=pathlib.Path("runtime/bin/gamescope").read_bytes()
+          for f in mods: assert f.read_bytes() in b
+          assert b"gfg-lite-hud.raw" in b
+          assert b"kfg_hud" not in b
+          assert b"native_frame_ms" not in b
+          for name in (b"kfg_post",b"kfg_blade",b"kfg_sr",b"kfg_smaa",b"kfg_trace",b"kfg_debug_marker"):
+              assert name not in b,name
+          PY
+          bash scripts/build_lite.sh runtime out
+          bash scripts/build_lite.sh runtime out2
+          cmp out/*.zip out2/*.zip
+          python - <<'PY'
+          import zipfile,pathlib,json
+          with zipfile.ZipFile(next(pathlib.Path("out").glob("*.zip"))) as z:
+              assert z.testzip() is None
+              assert "GFG-Extreme/py_modules/gfg_plugin/lite_hud.py" in z.namelist()
+              for name in ("hud_render.py","hud_font.py","hud_logo.py"):
+                  assert "GFG-Extreme/py_modules/gfg_plugin/kedavra/"+name in z.namelist()
+              for p in [pathlib.Path("dist/index.js"), *pathlib.Path("py_modules/gfg_plugin").rglob("*.py")]:
+                  assert z.read("GFG-Extreme/"+p.as_posix())==p.read_bytes(),p
+              manifest=json.loads(z.read("GFG-Extreme/plugin.json"))
+              assert manifest["name"]=="GFG Extreme Lite"
+              assert json.loads(z.read("GFG-Extreme/package.json"))["version"]=="4.1.1-Lite.RC1"
+              assert ("const manifest = "+json.dumps(manifest,separators=(",",":"))+";").encode() in z.read("GFG-Extreme/dist/index.js")
+              assert z.read("GFG-Extreme/runtime/VERSION").strip()==b"kedavra-4.1.1-Lite.RC1"
+              for n in z.namelist():
+                  assert not n.startswith(("GFG-Extreme/bench/","GFG-Extreme/bin/")),n
+                  assert not any(n.endswith("/"+x+".py") for x in ("boost","filters","resolution","benchmark","benchmark_session","gpu_clock","split_control","resource_optimizer","system_profile")),n
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: GFG-Extreme-4.1.1-Lite.RC1
+          path: out/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Lite-UI-evidence
+          path: evidence/
+
+
+==== FILE: docs/lite-411-research.md | BLOB: ea75bcd9c85473012bf186fc6286b156f3d60e3d ====
+# Lite 4.1.1 research candidate
+
+Native integration: c15a15e422a6738f43a36275c7e5952e71fb0120, on stable cb8cf10. Combined shader equivalence is a mandatory package gate. LDS and register changes need physical Deck timing; no GPU performance claims from software Vulkan.
+
+Governor: the released Lite governor is restored as the default after a physical Steam Deck report of no TDP descent in Battery (AC Mirage, base 30, x3, 15 W). H-PCG is research-only opt-in via GFG_EXPERIMENTAL_HPCG=1; not recommended for normal use. Native and backend optimizations are unchanged.
+
+The supplied R3 simulator bypassed the main safety tick for R2, used second-rate FPS as frame times, and exported aggregates, not raw runs. R3 results are not release evidence.
+
+Backend: retain original Dash/HUD and tested memoization, omit unused GPU clock read, retain GPU discovery ordering and periodic boot health verification.
+
+The existing sandbox.run file has no command-line entry point in Lite. The new compare_lite.py executes paired real Service simulations and checks 240 default-off trace identities against the exact released source. Metrics describe the virtual Deck, not hardware P99 or battery measurements.
+
+Independent development replay (240 runs per configuration): baseline 0.97250 model device Wh, 38.1103 base FPS, 25.0542 violation seconds, 11.5417 writes; recovery candidate 0.98116 Wh, 38.0335 FPS, 13.3708 violation seconds, 8.875 writes. Cyclic scenario improves from 85.05 seconds to 37.0 versus baseline 45.55. Heavy-to-light changes the chosen native point (38.857 vs 35.933 FPS); no equal-QoE claim. This is a development set, not independent final holdout. The default-on decision was reversed after the hardware report; H-PCG remains experimental.
+
+
+==== FILE: frontend/build.mjs | BLOB: e3c765ba4e7e5681deb1a2509662cc720185ab00 ====
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+const here = path.dirname(fileURLToPath(import.meta.url));
+async function loadEsbuild() {
+  for (const spec of ["esbuild"]) {
+    try { return await import(spec); } catch (e) {}
+  }
+  throw new Error("esbuild not found (npm i -D esbuild)");
+}
+const { build } = await loadEsbuild();
+const out = await build({ entryPoints: [path.join(here, "src/app.js")], bundle: true, format: "esm", write: false, target: "es2020" });
+const target = process.argv[2] || path.join(here, "..", "dist", "index.js");
+const manifest = JSON.parse(fs.readFileSync(path.join(here, "..", "plugin.json"), "utf8"));
+const shim = fs.readFileSync(path.join(here, "shim.js"), "utf8");
+if (!shim.includes("__GFG_PLUGIN_MANIFEST__") || !manifest.name) throw new Error("Missing Decky manifest identity");
+fs.writeFileSync(target, shim.replace("__GFG_PLUGIN_MANIFEST__", JSON.stringify(manifest)) + "\n" + out.outputFiles[0].text);
+console.log("built", target);
+
+
+==== FILE: frontend/harness/cards.mjs | BLOB: 9091e9506c67a9871671d7c72a66454ab3384299 ====
+// README cards: renders the real 3.0 UI (same mock backend as smoke.mjs) and lays the shots out
+// on 2.x-style cards in docs/img.
+// Usage: node frontend/harness/cards.mjs [hud-png-dir]   (GFG_CHROMIUM: a Chromium binary)
+import { build } from "esbuild";
+import { chromium } from "playwright-core";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../.."), hudDir = process.argv[2] || "";
+const img = path.join(root, "docs/img");
+const app = await build({ entryPoints: [path.join(root, "frontend/src/app.js")], bundle: true, format: "iife", globalName: "GFGPlugin", write: false, target: "es2020" });
+const rb = await build({ stdin: { contents: 'import * as React from "react"; import { createRoot } from "react-dom/client"; window.React = React; window.__createRoot = createRoot;', resolveDir: root }, bundle: true, format: "iife", write: false, define: { "process.env.NODE_ENV": '"production"' } });
+const settings = (objective) => ({ profiles: { default: { name: "Default", fg: "auto", base_fps: 45, objective, filters: { effects: ["vibrance"], sharpen: "cas", sharpness: 0.5, denoise: 0.17, aa: "none" } } },
+  hud: { enabled: true, position: "top-right", detail: "standard" }, autopilot: { preference: "auto" }, power: { enabled: true, split: true, gpu_clock: true }, engine: { hdr: true, hdr_output: true }, telemetry: { level: "standard" } });
+const state = ({ objective = "autopilot", live = "balanced", real = 30, mult = 3, tdp = 9.5 } = {}) => ({ version: "3.0.8", codename: "", device: "Steam Deck OLED", settings: settings(objective),
+  profiles: { active: "default", game_key: "app:1245620", names: { default: "Default" } }, migration: {}, coexist: { standalone: false }, capture: {},
+  live: { game: true, app: 1245620, refresh: 90, objective: live, live: { fps: 90, real, pace: 0.998 },
+    pilot: { phase: "locked", point: real, reason: `point ${real} holds: locked` }, policy: { state: "confirmed", epoch: 412 },
+    engine: { state: "active", multiplier: mult, cap_fps: real, auto: true, auto_floor: 24, gpu_us_avg: 2100, transfer: "sdr" },
+    governor: { tdp_w: tdp, ceiling_w: 15, draw_w: tdp + 1.3, owned: true }, sensors: { temp_c: 68, cpu_top_core_pct: 41, gpu_busy_pct: 96, gpu_clock_mhz: 1600, fan_rpm: 3900 },
+    split: { phase: "hold", cap_khz: 1800000, max_khz: 3500000, measured: true, pairs: 3, gain_pct: 6.8 }, gpu_clock: { phase: "observe" } } });
+const catalog = { presets: [["off","Off"],["sharp","Sharp"],["vivid","Vivid"],["hdr","HDR look"],["cinema","Cinema"],["noir","Noir"],["retro","Retro"],["smooth","Smooth"]].map(([id,name]) => ({ id, name, filters: id === "vivid" ? { effects: ["vibrance"], sharpen: "cas", aa: "none" } : {} })),
+  effects: ["HDR Look","Clarity","Levels+","Curves","Vibrance","Colourfulness","Technicolor","DPX","Noir","Sepia","Film grain","Vignette","Deband"].map((n) => ({ key: n === "Vibrance" ? "vibrance" : n, name: n })) };
+const mock = `try { localStorage.length; } catch (e) { const m = {}; Object.defineProperty(window, "localStorage", { value: { getItem: (k) => (k in m ? m[k] : null), setItem: (k, v) => { m[k] = String(v); } } }); }
+window.SP_REACT = React; window.DFL = { staticClasses: { Title: "t" } }; window.appStore = { GetAppOverviewByAppID: () => ({ display_name: "Elden Ring" }) };
+window.__state = null; const __cat = ${JSON.stringify(catalog)};
+var callable = (n) => async (...a) => ({ get_state: () => window.__state, get_catalog: () => __cat, diagnose: () => ({ checks: [{ key: "a", ok: true, text: "Gamescope KEDAVRA 3.0.0 installed" }, { key: "b", ok: true, text: "Running after reboot (confirmed)" }, { key: "c", ok: true, text: "Libraries found on this SteamOS" }] }) }[n] || (() => ({})))(...a);
+var definePlugin = (f) => f; var toaster = { toast: () => {} };`;
+const b = await chromium.launch({ args: ["--no-sandbox"], ...(process.env.GFG_CHROMIUM ? { executablePath: process.env.GFG_CHROMIUM } : {}) });
+const page = await b.newPage({ viewport: { width: 330, height: 300 }, deviceScaleFactor: 2 });
+const errors = []; page.on("pageerror", (e) => errors.push(String(e)));
+await page.setContent(`<html><body style="margin:0;background:#000"><div id=r style="width:330px"></div></body></html>`);
+await page.addScriptTag({ content: rb.outputFiles[0].text });
+await page.addScriptTag({ content: mock + "\n" + app.outputFiles[0].text.replace(/^var GFGPlugin = /, "window.__P = ") });
+
+// One shot of the panel (or one element of it) for a backend state, ring layout and tab.
+async function shot(st, { layout = "side", tab = "Dash", sel = "#r" } = {}) {
+  await page.evaluate(([s, l]) => { window.__state = s; localStorage.setItem("gfg3.ring", l); if (window.__root) window.__root.unmount();
+    window.__root = window.__createRoot(document.getElementById("r")); window.__root.render(window.__P.default().content); }, [st, layout]);
+  await page.waitForTimeout(400);
+  if (tab !== "Dash") { await page.locator(".tab", { hasText: tab }).first().click(); await page.waitForTimeout(300); }
+  return (await page.locator(sel).first().screenshot()).toString("base64");
+}
+const css = `body{margin:0;background:#0a0a0c;font-family:Inter,"Segoe UI",system-ui,sans-serif}
+.w{display:inline-flex;gap:40px;padding:44px 48px 36px;align-items:flex-start;background:radial-gradient(90% 60% at 50% 0%,#170b0c 0%,#0a0a0c 70%)}
+.c{display:flex;flex-direction:column;align-items:center}
+.f{border:1px solid #2e2e36;border-radius:22px;overflow:hidden;box-shadow:0 0 40px rgba(251,13,0,.08),inset 0 1px 0 rgba(255,255,255,.04)}
+.f img{display:block}
+.l{margin-top:18px;font-size:13px;font-weight:700;letter-spacing:.24em;color:#a1a1ab}.l b{color:#fb0d00}`;
+async function card(name, panels, width) {
+  const cp = await b.newPage({ viewport: { width: 400, height: 400 }, deviceScaleFactor: 2 });
+  await cp.setContent(`<html><head><style>${css}</style></head><body><div class=w>${panels.map(([png, label, w]) =>
+    `<div class=c><div class=f><img src="data:image/png;base64,${png}" style="width:${w || width}px"></div><div class=l>${label}</div></div>`).join("")}</div></body></html>`);
+  await cp.waitForTimeout(200);
+  await cp.locator(".w").screenshot({ path: path.join(img, name) });
+  await cp.close();
+}
+
+const base = state();
+await card("card-overview.png", [
+  [await shot(base), "<b>DASH</b> · LIVE POINT"],
+  [await shot(base, { tab: "Graphics" }), "GRAPHICS · FILTERS & HUD"],
+  [await shot(base, { tab: "Engine" }), "ENGINE · POWER"],
+  [await shot(base, { tab: "Setup" }), "SETUP · INSTALL & LOGS"]], 330);
+await card("card-modes.png", [
+  [await shot(state({ objective: "battery", live: "battery", real: 30, mult: 3, tdp: 8 }), { sel: ".hero" }), "BATTERY"],
+  [await shot(state({ objective: "balanced", live: "balanced", real: 45, mult: 2, tdp: 10 }), { sel: ".hero" }), "BALANCED"],
+  [await shot(state({ objective: "quality", live: "quality", real: 45, mult: 2, tdp: 12 }), { sel: ".hero" }), "QUALITY"],
+  [await shot(state({ objective: "autopilot", live: "autopilot", real: 35, mult: 2.57, tdp: 11 }), { sel: ".hero" }), "<b>AUTOPILOT</b> · BASE 35"]], 310);
+await card("card-ring-sizes.png", [
+  [await shot(base, { layout: "side", sel: ".hero" }), "SIDE"],
+  [await shot(base, { layout: "classic", sel: ".hero" }), "CLASSIC"],
+  [await shot(base, { layout: "compact", sel: ".hero" }), "COMPACT"],
+  [await shot(base, { layout: "arc", sel: ".hero" }), "ARC"]], 310);
+if (hudDir) {
+  const hud = (f) => fs.readFileSync(path.join(hudDir, f)).toString("base64");
+  await card("hud-rings-gfg3.png", [[hud("hud-minimal.png"), "HUD · MINIMAL", 152], [hud("hud-standard.png"), "HUD · STANDARD", 368]]);
+}
+console.log(JSON.stringify({ errors }));
+await b.close();
+if (errors.length) process.exit(1);
+
+
+==== FILE: frontend/harness/smoke.mjs | BLOB: d718519f30d0b9515a879a1b092eb239996a3ea5 ====
+// Lite: one Dash, four modes, one HUD toggle and two rings.
+// Usage: node frontend/harness/smoke.mjs [screenshot-dir]   (GFG_CHROMIUM: a Chromium binary)
+import { build } from "esbuild";
+import { chromium } from "playwright-core";
+import path from "node:path";
+import fs from "node:fs";
+import { fileURLToPath } from "node:url";
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../.."), outDir = process.argv[2] || "";
+const manifest = JSON.parse(fs.readFileSync(path.join(root,"plugin.json"),"utf8"));
+const app = fs.readFileSync(path.join(root,"dist/index.js"),"utf8");
+const rb = await build({ stdin: { contents: 'import * as React from "react"; import { createRoot } from "react-dom/client"; window.React = React; window.__createRoot = createRoot;', resolveDir: root }, bundle: true, format: "iife", write: false, define: { "process.env.NODE_ENV": '"production"' } });
+const state={version:"4.1.0-Lite.10",mode:"autopilot",device:"Steam Deck OLED",hud:true,gate:{state:"ready"},live:{mode:"autopilot",game:true,refresh:90,live:{fps:90,real:30,pace:1},engine:{state:"active",cap_fps:30},policy:{state:"confirmed"},governor:{tdp_w:8,ceiling_w:15},sensors:{temp_c:68,cpu_top_core_pct:62,gpu_busy_pct:87,cpu_cap_khz:3500000,cpu_max_khz:3500000,fan_rpm:3500},power:{percent:80}}};
+const mock=`window.SP_REACT=React;window.DFL={staticClasses:{Title:"title"}};window.__state=${JSON.stringify(state)};window.__calls=[];const mockCallable=n=>async(...args)=>{window.__calls.push([n,args]);const s=window.__state;if(n==="get_state")return structuredClone(s);if(n==="set_mode"){s.mode=args[0];s.live.mode=args[0];s.live.engine.state=args[0]==="off"?"off":"active";return {ok:true}}if(n==="set_hud"){s.hud=args[0];return {ok:true}}if(n==="engine_install"){s.gate.state="reboot";return {ok:true}}if(n==="reboot"){s.gate.state="ready";return {ok:true}}throw Error("unexpected RPC "+n)};window.__DECKY_SECRET_INTERNALS_DO_NOT_USE_OR_YOU_WILL_BE_FIRED_deckyLoaderAPIInit={connect:(version,name)=>{window.__connected=name;return {_version:version,callable:(n)=>name===${JSON.stringify(manifest.name)}?mockCallable(n):async()=>{throw Error("Python KeyError: "+name)},toaster:{}}}};`;
+const browser=await chromium.launch({args:["--no-sandbox"],...(process.env.GFG_CHROMIUM?{executablePath:process.env.GFG_CHROMIUM}:{})});
+try{
+const page=await browser.newPage({viewport:{width:330,height:900}});
+const errors=[];page.on("pageerror",e=>errors.push(String(e)));
+await page.setContent('<div id="r"></div><div id="icon"></div>');
+await page.addScriptTag({content:rb.outputFiles[0].text});
+await page.addScriptTag({content:mock});
+await page.evaluate(async source=>{const url=URL.createObjectURL(new Blob([source],{type:"text/javascript"}));try{const mod=await import(url);const plugin=mod.default();window.__createRoot(document.getElementById("r")).render(plugin.content);window.__createRoot(document.getElementById("icon")).render(plugin.icon)}finally{URL.revokeObjectURL(url)}},app);
+if(await page.evaluate(()=>window.__connected)!==manifest.name)throw Error("Decky RPC identity mismatch");
+await page.locator("#icon img").waitFor();
+await page.locator("#r .brand img").waitFor();
+if(await page.locator("#icon img").getAttribute("src")!==await page.locator("#r .brand img").getAttribute("src"))throw Error("logo asset mismatch");
+if(await page.locator("#r .brand img").evaluate(el=>getComputedStyle(el).maskImage)!=="none")throw Error("logo masked");
+await page.waitForFunction(()=>[...document.querySelectorAll("#icon img,#r .brand img")].every(i=>i.complete&&i.naturalWidth>0));
+await page.getByRole("button",{name:"Quality",exact:true}).waitFor();
+const controls=()=>page.locator("#r button,[role=button],input,select,[role=switch],a");
+if(await controls().count()!==6)throw Error("unexpected controls");
+if(await page.locator(".mini").count()!==8)throw Error("eight original mini rings required");
+if((await page.locator(".mini>span").allTextContents()).join(",")!=="TDP,APU,PACE,COLOR,CPU TOP,GPU,CPU CLOCK,FAN")throw Error("original gauge order changed");
+if(await page.locator(".ring").count()!==1)throw Error("original hero ring missing");
+if(await page.locator(".gfg").evaluate(el=>getComputedStyle(el).getPropertyValue("--accent-rgb").replace(/\s/g,""))!=="82,214,74")throw Error("wrong accent");
+if(await page.locator(".tile.mode .mico svg").count()!==4)throw Error("original mode icons missing");
+if(await page.locator(".tabs,.core,.core-key").count())throw Error("removed UI remains");
+const hero=page.getByRole("button",{name:"Change ring layout"});
+for(const width of ["176px","128px"]){await hero.click();await page.waitForFunction(w=>document.querySelector(".ring")?.style.width===w,width);}
+await hero.click();await page.locator(".arc").waitFor();await hero.click();await page.waitForFunction(()=>document.querySelector(".ring")?.style.width==="112px");
+for(const [label,mode] of [["Quality","quality"],["Balanced","balanced"],["Battery","battery"],["Autopilot","autopilot"]]){
+ const button=page.getByRole("button",{name:label,exact:true});
+ await button.click();await page.waitForFunction(m=>window.__state.mode===m,mode);await page.waitForFunction(m=>!!document.querySelector(".tile.m-"+m+".on"),mode);
+ await button.click();await page.waitForFunction(()=>window.__state.mode==="off");await page.waitForFunction(()=>!document.querySelector(".tile.mode.on"));
+}
+const hud=page.getByRole("button",{name:"HUD",exact:true});
+await hud.click();await page.waitForFunction(()=>window.__state.hud===false);await page.waitForFunction(()=>!document.querySelector(".tog.on"));
+await hud.click();await page.waitForFunction(()=>window.__state.hud===true);await page.locator(".tog.on").waitFor();
+if(outDir)await page.locator("#r").screenshot({path:path.join(outDir,"lite-dash.png")});
+await page.evaluate(()=>window.__state.gate={state:"failed",replace:true,error:"RuntimeError: Remove the Pro engine from Setup and reboot before installing Lite"});
+await page.getByRole("button",{name:"Replace engine",exact:true}).click();
+await page.getByRole("button",{name:"Reboot now",exact:true}).click();
+await page.getByRole("button",{name:"Quality",exact:true}).waitFor();
+if(await controls().count()!==6)throw Error("extra controls");
+if(errors.length)throw Error(errors.join("\n"));
+console.log("PASS: original Dash hero, four ring layouts, eight gauges, four original mode tiles, green theme, HUD and replacement gate");
+}finally{await browser.close()}
+
+
+==== FILE: frontend/shim.js | BLOB: b109b0e770939db58c13997cdf62b209af7d9640 ====
+// Decky Loader will pass this api in, it's versioned to allow for backwards compatibility.
+// @ts-ignore
+
+// Prevents it from being duplicated in output.
+const manifest = __GFG_PLUGIN_MANIFEST__;
+const API_VERSION = 2;
+const internalAPIConnection = window.__DECKY_SECRET_INTERNALS_DO_NOT_USE_OR_YOU_WILL_BE_FIRED_deckyLoaderAPIInit;
+// Initialize
+if (!internalAPIConnection) {
+    throw new Error('[@decky/api]: Failed to connect to the loader as as the loader API was not initialized. This is likely a bug in Decky Loader.');
+}
+// Version 1 throws on version mismatch so we have to account for that here.
+let api;
+try {
+    api = internalAPIConnection.connect(API_VERSION, manifest.name);
+}
+catch {
+    api = internalAPIConnection.connect(1, manifest.name);
+    console.warn(`[@decky/api] Requested API version ${API_VERSION} but the running loader only supports version 1. Some features may not work.`);
+}
+if (api._version != API_VERSION) {
+    console.warn(`[@decky/api] Requested API version ${API_VERSION} but the running loader only supports version ${api._version}. Some features may not work.`);
+}
+const callable = api.callable;
+const toaster = api.toaster;
+const definePlugin = (fn) => {
+    return (...args) => {
+        // TODO: Maybe wrap this
+        return fn(...args);
+    };
+};
+
+
+
+==== FILE: frontend/src/app.js | BLOB: f3da546b28ce296fe3f22e9325616f2e2b835cfb ====
+// GFG Extreme Lite: original 4.1.0 Dash, green accents, no secondary pages.
+import { css } from "./theme.js";
+import { LOGO } from "./logo.js";
+const R=window.SP_REACT,{useState,useEffect,useRef}=R;
+const h=(t,p,...c)=>R.createElement(t,p,...c);
+const rpc=Object.fromEntries(["get_state","set_mode","set_hud","engine_install","reboot"].map(n=>[n,callable(n)]));
+const num = (v) => (typeof v === "number" && isFinite(v) ? v : null);
+const fmt = (v, d = 0, unit = "") => (num(v) === null ? "—" : v.toFixed(d) + unit);
+
+const Focusable = ({ onClick, className, children, style, label, active, disabled }) => {
+  const F = window.DFL && window.DFL.Focusable;
+  const action=disabled?undefined:onClick;
+  const props={className,style,onClick:action,...(onClick?{role:"button",tabIndex:0,"aria-label":label,"aria-pressed":active,"aria-disabled":!!disabled}:{} )};
+  if(F) return h(F,{...props,onActivate:action},children);
+  return h("div",{...props,onKeyDown:e=>{if(action&&(e.key==="Enter"||e.key===" ")){e.preventDefault();action()}}},children);
+};
+const Tog = ({ on, onChange, disabled }) => h(Focusable, { className: "tog" + (on ? " on" : ""), label:"HUD",active:on,disabled,onClick: () => onChange(!on) });
+const Row = ({ k, v, first, children }) => h("div", { className: "lrow" + (first ? " first" : "") }, k, children || h("span", { className: "v" }, v));
+const Card = ({ title, children, cls }) => h("div", { className: "card" + (cls ? " " + cls : "") }, title ? h("div", { className: "sec" }, title) : null, children);
+
+// ---------------------------------------------------------------- the ring (tap to resize, as in 2.x)
+const LAYOUTS = ["side", "classic", "compact", "arc"];
+const LAYOUT_KEY = "gfg3.ring";
+function useLayout() {
+  const [v, setV] = useState(() => { try { const s = window.localStorage.getItem(LAYOUT_KEY); if (LAYOUTS.includes(s)) return s; } catch (e) {} return "side"; });
+  const next = () => setV((cur) => { const n = LAYOUTS[(LAYOUTS.indexOf(cur) + 1) % LAYOUTS.length]; try { window.localStorage.setItem(LAYOUT_KEY, n); } catch (e) {} return n; });
+  return [v, next];
+}
+const Style = R.memo(() => h("style", null, css));
+const Ring = R.memo(function Ring({ size, stroke, frac, label, sub }) {
+  const r = (size - stroke) / 2 - 1, c = 2 * Math.PI * r, off = c * (1 - Math.max(0, Math.min(1, frac)));
+  const big = size >= 170 ? 34 : size >= 120 ? 24 : size >= 100 ? 22 : 15;
+  return h("div", { className: "ring", style: { width: size, height: size } },
+    h("svg", { viewBox: `0 0 ${size} ${size}`, width: size, height: size },
+      h("circle", { cx: size / 2, cy: size / 2, r, fill: "none", stroke: "#26262d", strokeWidth: stroke }),
+      h("circle", { cx: size / 2, cy: size / 2, r, fill: "none", stroke: "var(--red)", strokeOpacity: 0.25, strokeWidth: stroke + 5, strokeLinecap: "round", strokeDasharray: c, strokeDashoffset: off }),
+      h("circle", { className: "arcg", cx: size / 2, cy: size / 2, r, fill: "none", stroke: "var(--red)", strokeWidth: stroke, strokeLinecap: "round", strokeDasharray: c, strokeDashoffset: off })),
+    h("div", { className: "n" }, h("img", { className: "wolfimg", src: LOGO, width: Math.round(size * 0.34), height: Math.round(size * 0.34) }),
+      h("div", { className: "big", style: { fontSize: big } }, label), sub && size >= 100 ? h("div", { className: "sm", style: { fontSize: size >= 170 ? 9.5 : 8 } }, sub) : null));
+});
+const Arc = R.memo(function Arc({ frac, label, sub }) {
+  const len = Math.PI * 83, off = len * (1 - Math.max(0, Math.min(1, frac)));
+  return h("div", { className: "arc" },
+    h("svg", { viewBox: "0 0 190 104", width: 190, height: 104 },
+      h("path", { d: "M12 98 A83 83 0 0 1 178 98", fill: "none", stroke: "#26262d", strokeWidth: 9, strokeLinecap: "round" }),
+      h("path", { className: "arcg", d: "M12 98 A83 83 0 0 1 178 98", fill: "none", stroke: "var(--red)", strokeWidth: 9, strokeLinecap: "round", strokeDasharray: len, strokeDashoffset: off, style: { filter: "drop-shadow(0 0 6px var(--arc-glow))" } })),
+    h("div", { className: "n" }, h("img", { className: "wolfimg", src: LOGO, width: 34, height: 34 }),
+      h("div", { className: "big", style: { fontSize: 28 } }, label), sub ? h("div", { className: "sm", style: { fontSize: 9 } }, sub) : null));
+});
+
+// Dash gauges: a small ring per reading, the number centred in it (the HUD's rule), unit
+// under the number, name under the ring. The colour runs smoothly from green at the ideal
+// through yellow to red when the reading is way off (user, 3.0.6); grey has no ideal.
+const FAN_MAX = 7000;
+const frac = (v, max) => (num(v) === null || !max ? 0 : v / max);
+// 0 = at the ideal (or better), 1 = way off. `ideal` > `off` means higher is better.
+const off = (v, ideal, offAt) => (num(v) === null ? null : Math.max(0, Math.min(1, (v - ideal) / (offAt - ideal))));
+const tone = (t) => (t === null || t === undefined ? null : `hsl(${Math.round(130 - 126 * t)},85%,${Math.round(50 + 4 * Math.sin(Math.PI * t))}%)`);
+const Mini = R.memo(function Mini({ frac: f, v, u, k, t }) {
+  const size = 62, stroke = 5, r = (size - stroke) / 2 - 1, c = 2 * Math.PI * r, dash = c * (1 - Math.max(0, Math.min(1, f || 0)));
+  const col = tone(t);
+  return h("div", { className: "mini" },
+    h("div", { className: "mring" },
+      h("svg", { viewBox: `0 0 ${size} ${size}`, width: size, height: size },
+        h("circle", { cx: size / 2, cy: size / 2, r, fill: "none", stroke: "#26262d", strokeWidth: stroke }),
+        h("circle", { className: "mg", cx: size / 2, cy: size / 2, r, fill: "none", stroke: col || "#4a4a55", strokeWidth: stroke, strokeLinecap: "round", strokeDasharray: c, strokeDashoffset: dash })),
+      h("div", { className: "mn" }, h("b", { style: { fontSize: String(v).length > 4 ? 12 : 14 } }, v), u ? h("i", null, u) : null)),
+    h("span", null, k));
+});
+
+// ---------------------------------------------------------------- texts
+const PHASES = ["MEASURE", "LOCK", "GUARD", "ADAPT"];
+const phaseOf = (p) => ({ measure: "MEASURE", trial: "ADAPT", demote: "ADAPT", locked: "GUARD", fixed: "LOCK" }[p] || null);
+const multText = (refresh, point, eng) => {
+  if (eng && eng.state !== "active") return "OFF";
+  if (!point) return eng && eng.multiplier > 1 ? "×" + eng.multiplier : "OFF";
+  const m = refresh / point; return "×" + (Math.abs(m - Math.round(m)) < 0.01 ? Math.round(m) : m.toFixed(2).replace(/0$/, ""));
+};
+const heroLine = (live) => {
+  const p = live.pilot || {};
+  if (!live.game) return ["Waiting for a game", "GFG Extreme starts when a game draws frames."];
+  if (live.policy && live.policy.state === "conflict") return ["Another tool owns the engine", "Close the other controller."];
+  return [{ measure: "Measuring the game", trial: "Trying the next point up", demote: "Stepping down", locked: "Point locked and guarded.", fixed: "Fixed multiplier" }[p.phase] || "Starting", p.reason || ""];
+};
+const gameName = (app) => { try { const o = window.appStore && window.appStore.GetAppOverviewByAppID(app); return (o && o.display_name) || (app ? "App " + app : ""); } catch (e) { return ""; } };
+const OBJ = { autopilot: ["Autopilot", "adapts · 12 W"], battery: ["Battery", "×3 · low watts"], balanced: ["Balanced", "best point"], quality: ["Quality", "real frames"] };
+
+// Mode icons (user, 3.0.6): drawn, not emoji, so Steam's fonts cannot turn them into boxes.
+const svg = (...c) => h("svg", { viewBox: "0 0 24 24", width: 16, height: 16, fill: "none", stroke: "currentColor", strokeWidth: 2, strokeLinecap: "round", strokeLinejoin: "round" }, ...c);
+const ICON = {
+  autopilot: svg(h("path", { d: "M12 2.5l2.2 5.3 5.3 2.2-5.3 2.2L12 17.5l-2.2-5.3L4.5 10l5.3-2.2z", fill: "currentColor", stroke: "none" }), h("path", { d: "M18.5 15.5l.9 2.1 2.1.9-2.1.9-.9 2.1-.9-2.1-2.1-.9 2.1-.9z", fill: "currentColor", stroke: "none" })),
+  battery: svg(h("rect", { x: 2.5, y: 7, width: 17, height: 10, rx: 2.5 }), h("path", { d: "M21.5 10.5v3" }), h("rect", { x: 5, y: 9.5, width: 7, height: 5, rx: 1, fill: "currentColor", stroke: "none" })),
+  balanced: svg(h("path", { d: "M12 4v16M7 20h10M5 7h14" }), h("path", { d: "M5 7l-2.5 6a2.5 2.5 0 0 0 5 0z M19 7l-2.5 6a2.5 2.5 0 0 0 5 0z" })),
+  quality: svg(h("path", { d: "M6 3h12l3 6-9 12L3 9z" }), h("path", { d: "M3 9h18M9.5 3L12 21M14.5 3L12 21" })),
+};
+
+function Dash({ s, act, busy }) {
+  const [layout, next] = useLayout();
+  const live = s.live || {}, eng = live.engine || {}, gov = live.governor || {}, sen = live.sensors || {};
+  const mode=s.mode;
+  const refresh = live.refresh || 90, fps = num((live.live || {}).fps), real = num((live.live || {}).real);
+  const point = (live.pilot || {}).point || 0;
+  const [head, body] = heroLine(live);
+  const ph = phaseOf((live.pilot || {}).phase);
+  const ring = layout === "arc" ? h(Arc, { frac: (fps || 0) / refresh, label: fmt(fps), sub: real !== null ? Math.round(real) + " REAL" : "" })
+    : h(Ring, { ...({ side: { size: 112, stroke: 7 }, classic: { size: 176, stroke: 9 }, compact: { size: 128, stroke: 7 } }[layout]), frac: (fps || 0) / refresh, label: fmt(fps), sub: real !== null ? Math.round(real) + " REAL" : "" });
+  const status = h("div", { className: "st" },
+    h("h3", null, h("b", null, multText(refresh, point, eng)), point ? ` · ${point} FPS` : ""),
+    h("p", null, head, h("br"), live.game ? `${gameName(live.app)} · ${(OBJ[live.objective] || [live.objective])[0]}` : body),
+    h("div", { className: "phase" }, PHASES.map((p) => h("span", { key: p, className: p === ph ? "on" : "" }, p))));
+  const cap=num(sen.cpu_cap_khz), max=num(sen.cpu_max_khz);
+  const cpuGhz=cap!==null&&max!==null&&cap<max?(cap/1e6).toFixed(1):null;
+  const tdp=gov.tdp_w??gov.observed_tdp_w;
+  const pace = num((live.live || {}).pace), hdr = !!(eng.transfer && eng.transfer !== "sdr");
+  const short = !!(point && real !== null && real < 0.9 * point);
+  return h("div", null,
+    h("div", { className: "card hero" + (layout === "side" ? "" : " col") }, h(Focusable, { className: "herotap", label:"Change ring layout", onClick: next }, ring), status),
+    h("div", { className: "minis" },
+      // TDP: 12 W good, 9-10 W ideal (user, 3.0.3); 20 W is way off.
+      h(Mini, { frac: frac(tdp, gov.ceiling_w || 15), v: fmt(tdp, 1), u: "W", k: "TDP", t: off(tdp, 10, 20) }),
+      // APU: the Governor steps down from 90 C, 97 C is critical.
+      h(Mini, { frac: frac(sen.temp_c, 100), v: fmt(sen.temp_c, 0), u: "°C", k: "APU", t: off(sen.temp_c, 70, 95) }),
+      h(Mini, { frac: frac(pace, 1), v: pace === null ? "—" : (100 * pace).toFixed(1), u: "%", k: "PACE", t: off(pace === null ? null : 100 * pace, 99.5, 95) }),
+      h(Mini, { frac: 1, v: eng.transfer?(hdr ? "HDR" : "SDR"):"—", k: "COLOR" }),
+      h(Mini, { frac: frac(sen.cpu_top_core_pct, 100), v: fmt(sen.cpu_top_core_pct, 0), u: "%", k: "CPU TOP", t: off(sen.cpu_top_core_pct, 70, 100) }),
+      // GPU: a busy GPU is the point of a low TDP; it is off only when the game misses its cap too.
+      h(Mini, { frac: frac(sen.gpu_busy_pct, 100), v: fmt(sen.gpu_busy_pct, 0), u: "%", k: "GPU",
+        t: num(sen.gpu_busy_pct) === null ? null : short ? off(sen.gpu_busy_pct, 80, 98) : 0.25 * off(sen.gpu_busy_pct, 90, 100) }),
+      // CPU clock: read-only frequency ceiling; MAX means no restriction below hardware maximum.
+      h(Mini, { frac: cap&&max ? cap/max : 0, v: cpuGhz || (cap&&max?"MAX":"—"), u: cpuGhz ? "GHz" : "", k: "CPU CLOCK", t: cap&&max?(cpuGhz?0:0.3):null }),
+      h(Mini, { frac: frac(sen.fan_rpm, FAN_MAX), v: num(sen.fan_rpm) === null ? "—" : (sen.fan_rpm / 1000).toFixed(1), u: "k rpm", k: "FAN", t: off(sen.fan_rpm, 3500, 7000) })),
+    h(Card, { title: "MODE" }, h("div", { className: "grid2" }, Object.entries(OBJ).map(([k, [name, sub]]) =>
+      // A second tap on the selected mode turns generation off; any mode tap while off turns it back on.
+      h(Focusable, { key: k, label:name, active:mode===k, disabled:busy, onClick: () => act("set_mode",mode===k?"off":k) },
+        h("div", { className: "tile mode m-" + k + (mode===k ? " on" : "") },
+        h("div", { className: "mico" }, ICON[k]), h("div", null, h("b", null, name),
+        h("span", null, k === "autopilot" && mode==="autopilot" && live.objective && live.objective !== "autopilot" ? "now " + (OBJ[live.objective] || [live.objective])[0] : sub))))))),
+    h(Card,{cls:"hud-card"},h(Row,{k:"HUD",first:true},h(Tog,{on:s.hud===true,disabled:busy,onChange:v=>act("set_hud",v)}))));
+}
+
+function Gate({g,act,busy}) {
+  const reboot=g.state==="reboot";
+  const tiles=(a,b)=>h("div",{className:"steps"},h("div",{className:"st "+a},h("b",null,"1"),"Install"),h("div",{className:"st "+b},h("b",null,"2"),"Reboot"),h("div",{className:"st"},h("b",null,"3"),"Play"));
+  const label=reboot?"Reboot now":g.replace?"Replace engine":g.state==="failed"?"Try again":g.update?"Update engine":"Install engine";
+  return h("div",{className:"card hero col gate"},h("img",{className:"wolf",src:LOGO}),h("div",{className:"gh"},reboot?"Reboot to start the engine":g.replace?"Replace the KEDAVRA engine":"Install the KEDAVRA engine"),h("div",{className:"gp"},reboot?"Installed. Gamescope KEDAVRA starts with the next boot.":g.replace?"Replace the previous engine and reboot once.":"Install the generation-only engine, then reboot."),tiles(reboot?"done":"on",reboot?"on":""),h(Focusable,{className:"btn red",label,disabled:busy,onClick:()=>act(reboot?"reboot":"engine_install")},busy?"Applying…":label),g.error&&!g.error.includes("Remove the Pro engine from Setup")?h("div",{className:"note bad"},g.error):null,h("div",{className:"small"},"GFG Extreme 4.1.0"));
+}
+function Content(){
+ const [s,setS]=useState(null),[error,setError]=useState(""),[busy,setBusy]=useState(false);
+ const lock=useRef(false),seq=useRef(0);
+ async function read(){const id=++seq.current;try{const next=await rpc.get_state();if(id===seq.current){setS(next);setError("")}}catch(e){if(id===seq.current)setError(String(e?.message||e))}}
+ useEffect(()=>{read();const t=setInterval(()=>{if(!lock.current)read()},1000);return()=>{clearInterval(t);seq.current++}},[]);
+ async function act(name,...args){
+  if(lock.current)return;lock.current=true;seq.current++;setBusy(true);setError("");
+  try{const r=await rpc[name](...args);if(r?.ok===false)throw Error(r.error||"Operation failed");await read()}
+  catch(e){await read();setError(String(e?.message||e))}
+  finally{lock.current=false;setBusy(false)}
+ }
+ return h(Focusable,{className:"gfg"},h(Style),
+  h("div",{className:"top"},h("div",{className:"brand"},h("img",{src:LOGO}),"GFG ·",h("b",null,"EXTREME")),h("div",{className:"chip"},h("i"),s?.live?.dock?"Dock":s?.device||"Steam Deck")),
+  error?h("div",{className:"err",role:"alert"},error):null,
+  !s?(error?h(Focusable,{className:"btn",label:"Retry",onClick:read},"Retry"):h("div",{className:"sub"},"Loading…")):s.gate?.state!=="ready"?h(Gate,{g:s.gate||{},act,busy}):h(Dash,{s,act,busy}));
+}
+const Icon=()=>h("img",{src:LOGO,width:20,height:20});
+export default definePlugin(()=>({name:"GFG Extreme Lite",titleView:h("div",{className:window.DFL?.staticClasses?.Title},"GFG · EXTREME"),alwaysRender:false,content:h(Content),icon:h(Icon)}));
+
+
+==== FILE: frontend/src/logo.js | BLOB: 959c9d3a85e22fb3ecca04a47e7857b3be1602c6 ====
+export const LOGO = "data:image/png;base64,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";
+
+
+==== FILE: frontend/src/theme.js | BLOB: 5ab149ffac2d8242ad8d6fe4447ad96be21dd708 ====
+export const css = `
+.gfg{--bg:#0a0a0c;--s1:#141417;--s2:#1c1c21;--s3:#26262d;--line:#2e2e36;--tx:#f5f5f7;--tx2:#a1a1ab;--tx3:#6b6b76;--accent-rgb:82,214,74;--red:rgb(var(--accent-rgb));--redbg:rgba(var(--accent-rgb),0.13);--ok:#3ecf6e;--warn:#e3c04a;
+ font-family:"Motiva Sans","Inter","Segoe UI",system-ui,sans-serif;color:var(--tx);box-sizing:border-box;-webkit-font-smoothing:antialiased;
+ padding:10px 10px 18px;min-height:100%;background:linear-gradient(180deg,rgb(12,18,13) 0%,var(--bg) 22%,var(--bg) 100%)}
+.gfg{--arc-glow:rgba(var(--accent-rgb),0.75)}
+.gfg *{box-sizing:border-box}
+.gfg .top{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 10px;margin:4px 2px 12px;line-height:1.2}
+.gfg .brand{display:flex;align-items:center;font-weight:800;letter-spacing:.14em;font-size:12px;white-space:nowrap}
+.gfg .brand img{width:20px;height:20px;margin-right:6px;filter:drop-shadow(0 0 6px rgba(var(--accent-rgb),0.6))}
+.gfg .brand b{color:var(--red);text-shadow:0 0 12px rgba(var(--accent-rgb),0.65);margin-left:5px}
+.gfg .chip{display:inline-flex;align-items:center;gap:5px;font-size:9.5px;font-weight:600;color:var(--tx2);background:var(--s2);border:1px solid var(--line);border-radius:999px;padding:3px 8px;white-space:nowrap;margin-left:auto}
+.gfg .chip i{width:5px;height:5px;border-radius:50%;background:var(--red);box-shadow:0 0 8px var(--red)}
+.gfg .card{background:linear-gradient(160deg,rgb(24,22,26) 0%,var(--s1) 55%,#121214 100%);border:1px solid var(--line);border-radius:16px;padding:12px;margin-bottom:10px;box-shadow:inset 0 1px 0 rgba(255,255,255,.035)}
+.gfg .sec{font-size:10.5px;font-weight:800;letter-spacing:.14em;color:var(--tx3);margin:0 0 9px}
+.gfg .hero{display:flex;gap:12px;align-items:center;background:radial-gradient(120% 110% at 22% 20%,rgba(var(--accent-rgb),0.16) 0%,rgb(18,26,20) 38%,var(--s1) 72%)}
+.gfg .hero.col{flex-direction:column;text-align:center}
+.gfg .herotap{flex:none;border-radius:50%}
+.gfg .ring{position:relative;flex:none}.gfg .ring svg{position:absolute;inset:0;transform:rotate(-90deg);overflow:visible}
+.gfg .ring .arcg{filter:drop-shadow(0 0 6px rgba(var(--accent-rgb),0.75));transition:stroke-dashoffset .6s}
+.gfg .ring .n,.gfg .arc .n{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center}
+.gfg .arc{position:relative;width:190px;height:104px}.gfg .arc svg{overflow:visible}.gfg .arc .n{top:auto;justify-content:flex-end}
+.gfg .wolfimg{display:block;filter:drop-shadow(0 0 6px rgba(var(--accent-rgb),0.6))}
+.gfg .big{font-weight:800;line-height:1;font-variant-numeric:tabular-nums}
+.gfg .sm{font-weight:700;letter-spacing:.14em;color:var(--tx2);margin-top:2px}
+.gfg .st h3{margin:0 0 3px;font-size:19px;font-weight:800}.gfg .st h3 b{color:var(--red)}
+.gfg .st p{margin:0;font-size:11.5px;color:var(--tx2);line-height:1.35}
+.gfg .phase{display:flex;flex-wrap:wrap;gap:4px;margin-top:8px}.gfg .hero.col .phase{justify-content:center}
+.gfg .phase span{font-size:8px;font-weight:800;letter-spacing:.06em;padding:3px 5px;border-radius:6px;background:var(--s3);color:var(--tx3)}
+.gfg .phase span.on{background:linear-gradient(135deg,rgb(82,214,74),rgb(25,126,37));color:#fff;box-shadow:0 0 10px rgba(var(--accent-rgb),0.55)}
+.gfg .minis{display:grid;grid-template-columns:repeat(4,1fr);gap:8px 4px;background:linear-gradient(160deg,rgb(24,22,26) 0%,var(--s1) 55%,#121214 100%);border:1px solid var(--line);border-radius:16px;padding:10px 4px 8px;margin-bottom:10px}
+.gfg .mini{display:flex;flex-direction:column;align-items:center}
+.gfg .mring{position:relative;width:62px;height:62px}.gfg .mring svg{position:absolute;inset:0;transform:rotate(-90deg);overflow:visible}
+.gfg .mring .mg{transition:stroke-dashoffset .6s,stroke .6s}
+.gfg .mn{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1}
+.gfg .mn b{font-weight:800;font-variant-numeric:tabular-nums;line-height:1}.gfg .mn i{font-style:normal;line-height:1;font-size:8px;font-weight:700;color:var(--tx3);margin-top:2px;letter-spacing:.04em}
+.gfg .mini>span{font-size:8.5px;font-weight:800;letter-spacing:.08em;color:var(--tx3);margin-top:4px}
+.gfg .tile.mode{display:flex;align-items:center;gap:8px;position:relative;overflow:hidden;padding:7px 8px;line-height:1.2}
+.gfg .tile.mode>div:last-child{min-width:0}
+.gfg .tile.mode b{font-size:12.5px;line-height:1.2}.gfg .tile.mode span{display:block;font-size:10px;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.gfg .mico{width:26px;height:26px;flex:none;border-radius:8px;display:flex;align-items:center;justify-content:center;color:var(--tx2);
+ background:linear-gradient(160deg,#33333b,#1c1c21);box-shadow:inset 0 1px 0 rgba(255,255,255,.06),0 0 0 1px var(--line)}
+.gfg .tile.mode{background:linear-gradient(160deg,#222228 0%,var(--s2) 60%,#18181c 100%)}
+.gfg .tile.mode.on .mico{color:#fff;background:linear-gradient(160deg,rgb(82,214,74),rgb(25,126,37));box-shadow:0 0 12px rgba(var(--accent-rgb),0.5)}
+.gfg .grid2{display:grid;grid-template-columns:1fr 1fr;gap:7px}
+.gfg .tile{background:var(--s2);border:1px solid var(--line);border-radius:12px;padding:9px 10px;height:100%}
+.gfg .tile b{display:block;font-size:13px}.gfg .tile span{font-size:10.5px;color:var(--tx2)}
+.gfg .tile.on{border-color:var(--red);background:linear-gradient(160deg,rgba(var(--accent-rgb),0.22),rgba(var(--accent-rgb),0.06));box-shadow:0 0 16px rgba(var(--accent-rgb),0.25);color:var(--tx)}
+.gfg .lrow{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 2px;border-top:1px solid var(--line);font-size:12.5px}
+.gfg .lrow.first{border-top:0}
+.gfg .lrow .v{color:var(--tx);font-weight:700;font-size:11.5px;text-align:right}
+.gfg .tog{width:34px;height:20px;border-radius:999px;background:var(--s3);position:relative;flex:none}
+.gfg .tog::after{content:"";position:absolute;top:3px;left:3px;width:14px;height:14px;border-radius:50%;background:var(--tx3)}
+.gfg .tog.on{background:linear-gradient(180deg,rgb(82,214,74),rgb(30,140,41));box-shadow:0 0 10px rgba(var(--accent-rgb),0.55)}.gfg .tog.on::after{left:17px;background:#fff}
+.gfg .note{font-size:10.5px;color:var(--tx2);background:var(--s2);border-radius:10px;padding:8px 9px;line-height:1.4;margin-top:8px}
+.gfg .note.bad{color:#ffb4a8;background:#2a1010}
+.gfg .btns{display:flex;gap:6px;margin-top:9px}.gfg .btns>div{flex:1}
+.gfg .btn{text-align:center;font-size:11.5px;font-weight:800;padding:9px 0;border-radius:10px;background:var(--s3)}
+.gfg .btn.red{background:linear-gradient(180deg,rgb(82,214,74),rgb(32,150,44));box-shadow:0 0 14px rgba(var(--accent-rgb),0.45)}
+.gfg .sub{font-size:10.5px;color:var(--tx3);line-height:1.4}
+.gfg .err{font-size:11px;color:#ffb4a8;background:#2a1010;border:1px solid #5a1a10;border-radius:10px;padding:7px 9px;margin-bottom:8px}
+.gfg .row{display:block}
+.gfg .gate{text-align:center;padding:18px 12px 16px}
+.gfg .gate .wolf{display:block;width:60px;height:60px;margin:2px auto 10px;filter:drop-shadow(0 0 16px rgba(var(--accent-rgb),0.7))}
+.gfg .gate .gh{font-size:14px;font-weight:800;margin:0 0 6px;line-height:1.25}
+.gfg .gate .gp{font-size:10.5px;color:var(--tx2);line-height:1.45;margin:0 0 12px}
+.gfg .steps{display:flex;gap:5px;margin:0 0 12px}
+.gfg .steps .st{flex:1;min-width:0;border-radius:10px;padding:7px 2px;background:var(--s2);border:1px solid var(--line);font-size:9.5px;font-weight:700;color:var(--tx3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.gfg .steps .st b{display:block;font-size:12.5px;margin-bottom:1px}
+.gfg .steps .st.on{color:var(--tx);border-color:rgba(var(--accent-rgb),0.6);background:linear-gradient(180deg,rgba(var(--accent-rgb),0.22),rgba(var(--accent-rgb),0.06));box-shadow:0 0 14px rgba(var(--accent-rgb),0.25)}
+.gfg .steps .st.done{color:var(--ok)}
+.gfg .gate>.steps,.gfg .gate>.btn,.gfg .gate>.btns,.gfg .gate>.note{align-self:stretch;width:100%}
+.gfg .gate .btn{white-space:nowrap}
+.gfg .gate .small{font-size:9.5px;color:var(--tx3);margin-top:9px;line-height:1.4}
+.gfg .gate .note{text-align:left}
+.gfg .gpfocus,.gfg :focus-visible{outline:none}
+.gfg .btn.gpfocus,.gfg .btn:focus-visible,.gfg .gpfocus>.tile,.gfg :focus-visible>.tile{background:linear-gradient(180deg,#fff 0%,#dcdce2 100%)!important;color:#0a0a0c!important;border-color:#fff!important;box-shadow:0 0 16px rgba(255,255,255,.35)!important}
+.gfg .gpfocus>.tile span,.gfg :focus-visible>.tile span{color:#3a3a44!important}
+.gfg .btn.red.gpfocus,.gfg .btn.red:focus-visible,.gfg .gpfocus>.tile.on,.gfg :focus-visible>.tile.on{background:linear-gradient(180deg,#52d64a,#20962c)!important;color:#fff!important;box-shadow:0 0 0 2px #fff,0 0 18px rgba(var(--accent-rgb),0.6)!important}
+.gfg .gpfocus>.tile.on span,.gfg :focus-visible>.tile.on span{color:#d9ffd8!important}
+.gfg .tog.gpfocus,.gfg .tog:focus-visible,.gfg .herotap.gpfocus,.gfg .herotap:focus-visible{box-shadow:0 0 0 2px #fff,0 0 14px rgba(255,255,255,.4)!important}
+.gfg [aria-disabled=true]{opacity:.6;pointer-events:none}
+`;
+
+
+==== FILE: main.py | BLOB: dbed86563b7ea147ea629c0d705b6ae226f984a2 ====
+"""Decky entry point for GFG Extreme 3.0."""
+
+from gfg_plugin.plugin import Plugin
+
+__all__ = ["Plugin"]
+
+
+==== FILE: package.json | BLOB: 63cdeb3cd53656070ef5de5f1bcb73c3a09f89d5 ====
+{
+  "name": "gfg-extreme-plugin",
+  "version": "4.1.1-Lite.RC1",
+  "description": "GFG Extreme Lite: frame generation and TDP Governor",
+  "type": "module",
+  "scripts": {
+    "build": "node frontend/build.mjs",
+    "test:backend": "python3 -m unittest discover -s tests -p 'test_*.py'",
+    "test:frontend": "node frontend/harness/smoke.mjs",
+    "test": "npm run test:backend && npm run build && npm run test:frontend"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/wavessevaw/GFG-Extreme.git"
+  },
+  "keywords": [
+    "decky",
+    "plugin",
+    "steam-deck",
+    "steam-machine",
+    "deck",
+    "frame-generation",
+    "framegen",
+    "gfg-extreme",
+    "kedavra",
+    "gamescope"
+  ],
+  "author": "Eugenio Segala",
+  "license": "GPL-3.0-or-later",
+  "bugs": {
+    "url": "https://github.com/wavessevaw/GFG-Extreme/issues"
+  },
+  "homepage": "https://github.com/wavessevaw/GFG-Extreme#readme",
+  "devDependencies": {
+    "esbuild": "0.24.0",
+    "react": "18.3.1",
+    "react-dom": "18.3.1",
+    "playwright-core": "1.56.1"
+  }
+}
+
