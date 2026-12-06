@@ -81,3 +81,69 @@ class BoundedVeto:
             self.started=now
         self.held+=1
         return False
+
+class SessionAdaptation:
+    """Bounded online hold-model calibration, no gradient training or persistence.
+    Only a completed unchanged-power horizon is compared with its forecast.
+    This is prediction calibration, not causal identification of game load.
+    """
+    def __init__(self):
+        self.pending=None
+        self.bias=[0.,0.,0.]
+        self.error=[.04,.04,.05]
+        self.count=0
+
+    def reset(self):
+        self.__init__()
+
+    def update(self,now,tdp,obs,hold=None):
+        valid=(finite(obs.get("real")) and finite(obs.get("pace")) and
+               finite(obs.get("draw")) and finite(obs.get("cap")) and obs["cap"]>0)
+        if not valid:
+            self.pending=None
+            return
+        y=(obs["real"]/obs["cap"],obs["pace"],obs["draw"]/15)
+        if self.pending is not None:
+            start,w,forecast,rows=self.pending
+            if abs(w-tdp)>.05 or now-start>3 or now-start!=len(rows)+1:
+                self.pending=None
+            else:
+                rows.append(y)
+                if len(rows)==3:
+                    for j in range(3):
+                        err=sum(r[j] for r in rows)/3-forecast[j]
+                        self.bias[j]=max(-.08,min(.08,.9*self.bias[j]+.1*err))
+                        self.error[j]=max(.01,min(.25,.9*self.error[j]+.1*abs(err)))
+                    self.count+=1
+                    self.pending=None
+        if self.pending is None and hold is not None:
+            self.pending=(now,tdp,list(hold["mean"][:3]),[])
+
+    def can_release(self,assessment,history):
+        if not assessment or len(history)!=12:
+            return False
+        q=history[-6:]
+        if not all(r[9]>.5 and r[11]>.5 and r[0]>=.985 and r[1]>=.99 for r in q):
+            return False
+        if any((r[2]-r[3])*15<1.6 for r in q[-3:]):
+            return False
+        down,hold=assessment["predictions"][:2]
+        # Prioritize the *difference* from hold. The calibrated absolute
+        # lower forecast is an extra safeguard, not a gate on legacy search.
+        risk=max(hold["mean"][j]-down["mean"][j]+.5*down["spread"][j] for j in (0,1,4,5))
+        floor=min(down["mean"][j]+self.bias[j%4] for j in (0,1,4,5))
+        return risk<.06 and floor>=.91 and max(self.error[:2])<.12
+
+    def transient(self,assessment,history):
+        if not assessment or len(history)!=12:
+            return False
+        # For a bounded 2-second defer only, reject optimistic neural gain
+        # when both models and measured low draw agree. Never veto binding
+        # load or a rollback. A shared blind spot remains possible.
+        h=history[-1]
+        if h[9]<.5 or h[11]<.5 or (h[2]-h[3])*15<1.8:
+            return False
+        hold=assessment["predictions"][1]
+        up=assessment["predictions"][3]
+        gain=max(up["mean"][j]-hold["mean"][j]+.5*(up["spread"][j]+hold["spread"][j]) for j in (0,1,4,5))
+        return gain<.04 and max(self.error[:2])<.12

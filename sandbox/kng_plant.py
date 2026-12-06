@@ -2,7 +2,7 @@
 Exogenous workload is generated independently of the power action; every branch
 shares the same future workload and noise. Latent cause is never a model input.
 """
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 import math
 import random
 
@@ -27,6 +27,8 @@ class Load:
     sensor_drop: bool
     frame_drop: bool
     draw_drop: bool
+    allocation_bias: float = 1.
+    thermal_limit: float = 15.
 
 @dataclass(frozen=True)
 class Game:
@@ -38,6 +40,7 @@ class Game:
     overhead: float
     inertia: float
     ambient: float
+    race_to_idle: float = .0
 
 def scenario(seed,steps=100,split="train",family=None):
     rng=random.Random(seed)
@@ -72,9 +75,9 @@ def scenario(seed,steps=100,split="train",family=None):
 def step(g,s,l,target):
     target=max(4.,min(15.,float(target)))
     effective=s.effective*g.inertia+target*(1-g.inertia)
-    budget=max(.25,effective-g.overhead)
+    budget=max(.25,min(effective,l.thermal_limit)-g.overhead)
     # Share dynamic power between CPU and GPU according to relative requested work.
-    cw=l.cpu/(l.cpu+l.gpu)
+    cw=max(.15,min(.85,l.cpu*l.allocation_bias/(l.cpu*l.allocation_bias+l.gpu)))
     cpu_power=max(.1,budget*cw)
     gpu_power=max(.1,budget*(1-cw))
     cpu_cap=g.cpu_eff*cpu_power**g.exponent/l.cpu
@@ -86,7 +89,8 @@ def step(g,s,l,target):
     c_busy=min(1.,native/max(cpu_cap,1e-6))*l.wait
     g_busy=min(1.,native/max(gpu_cap,1e-6))*l.wait
     # Draw can be low under CPU bottleneck or a blocked source; not a proxy for FPS.
-    draw=min(effective,g.overhead+cpu_power*c_busy+gpu_power*g_busy)
+    need=g.overhead+cpu_power*c_busy+gpu_power*g_busy
+    draw=min(effective,need+g.race_to_idle*max(0.,effective-need))
     temp=s.temp+(g.ambient+17+2.7*draw-s.temp)*.025
     age=s.age+1 if target==s.limit else 0
     sensor_age=(s.sensor_age+1)%2
@@ -97,3 +101,54 @@ def step(g,s,l,target):
         cpu=None if l.sensor_drop else cpu,gpu=None if l.sensor_drop else gpu,
         temp=temp,cap=g.cap,fault=1-l.fg,age=age,launch=ns.launch,mult=g.mult,gap=1.)
     return ns,obs,(ratio,pace,draw/15)
+
+def stress_scenario(seed,steps=240,split="test"):
+    """Multiple interacting, exogenous workload changes, some not seen in training.
+    Event schedule is not exposed to the policy. Randomness is fixed per seed.
+    """
+    rng=random.Random(seed ^ 0x918FA)
+    g,_,_,_,_=scenario(seed,steps,"train" if split=="train" else "test")
+    g=replace(g,race_to_idle=rng.uniform(0,.35),ambient=rng.uniform(18,34),
+              inertia=rng.uniform(.15,.65 if split=="train" else .85))
+    family=rng.choice(("bursts","load_return","mixed_sequence","telemetry","competition","thermal"))
+    events=[]
+    t=rng.randint(3,14)
+    types=("io","gpu","cpu","compile","fg","light","mixed","sensor")
+    if family=="load_return":
+        types=("gpu","light","cpu","light")
+    if family=="bursts":
+        types=("io","compile","io","fg","gpu")
+    if family=="telemetry":
+        types=("sensor","io","cpu","light","sensor")
+    if family=="competition":
+        types=("cpu","gpu","competition","mixed","light")
+    if family=="thermal":
+        types=("gpu","thermal","light","thermal","cpu")
+    while t<steps-3:
+        kind=rng.choice(types)
+        d=rng.randint(1,7) if family=="bursts" else rng.randint(2,25)
+        if kind=="light":
+            d=rng.randint(9,35)
+        events.append((t,min(steps,t+d),kind))
+        t+=d+rng.randint(-2,9)
+        t=max(t,events[-1][0]+1)
+    c0=rng.uniform(.50,1.20);d0=rng.uniform(.50,1.20)
+    loads=[]
+    for t in range(steps):
+        c=c0*(1+.10*math.sin(t/13));d=d0*(1+.15*math.sin(t/19))
+        wait=fg=bias=1.;limit=15.
+        sd=rng.random()<.035;fd=rng.random()<.02;dd=rng.random()<.03
+        for start,end,kind in events:
+            if not start<=t<end:continue
+            if kind=="io":wait*=rng.uniform(.32,.68)
+            elif kind=="compile":c*=1.8;wait*=.85
+            elif kind=="cpu":c*=1.8
+            elif kind=="gpu":d*=1.85
+            elif kind=="fg":fg*=.6;d*=1.12
+            elif kind=="light":c*=.68;d*=.60
+            elif kind=="mixed":c*=1.45;d*=1.5;wait*=.8
+            elif kind=="competition":bias*=rng.choice((.55,1.7))
+            elif kind=="sensor":sd=True;dd=True;fd=fd or (t%4==0)
+            elif kind=="thermal":limit=min(limit,9.5)
+        loads.append(Load(c,d,max(.2,wait),max(.3,fg),rng.uniform(.96,1.04),sd,fd,dd,bias,limit))
+    return g,loads,family,events

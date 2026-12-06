@@ -8,12 +8,15 @@ import numpy as np
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/"py_modules"))
 from gfg_plugin.neural_governor import FEATURES,HORIZONS,SHAPES,features,action_features,Ensemble
-from sandbox.kng_plant import State,scenario,step
+from sandbox.kng_plant import State,scenario,stress_scenario,step
 
 def dataset(start,n,split):
     X=[]; A=[]; Y=[]; group=[]
     for seed in range(start,start+n):
-        g,loads,cause,onset,duration=scenario(seed,80,split)
+        if seed%2==0:
+            g,loads,cause,_=stress_scenario(seed,80,split)
+        else:
+            g,loads,cause,onset,duration=scenario(seed,80,split)
         rng=np.random.default_rng(seed)
         initial=float(rng.integers(6,15))
         s=State(initial,initial,50.,10,int(rng.integers(0,200)))
@@ -108,12 +111,12 @@ def metrics(pred,y):
 def main():
     p=argparse.ArgumentParser()
     p.add_argument("--out",type=Path,required=True)
-    p.add_argument("--train-games",type=int,default=600)
+    p.add_argument("--train-games",type=int,default=1000)
     p.add_argument("--epochs",type=int,default=70)
     a=p.parse_args();a.out.mkdir(parents=True,exist_ok=True)
     trainset=dataset(1000,a.train_games,"train")
-    val=dataset(200000,60,"train")
-    test=dataset(300000,100,"test")
+    val=dataset(200000,100,"train")
+    test=dataset(300000,200,"test")
     x,act,y,_=trainset
     models=[];losses=[]
     for seed in (17,71,123):

@@ -2,7 +2,7 @@ name: KNG offline research
 on:
   push:
     branches: [research/kedavra-neural-governor]
-    paths: ['sandbox/kng_*.py','py_modules/gfg_plugin/neural_governor.py','py_modules/gfg_plugin/neural_mpc.py','.github/workflows/kng-research.yml']
+    paths: ['sandbox/kng_*.py','tests/test_kng_adaptive.py','py_modules/gfg_plugin/neural_governor.py','py_modules/gfg_plugin/neural_mpc.py','.github/workflows/kng-research.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -22,6 +22,7 @@ jobs:
       - name: Train and evaluate independent dynamics models
         run: |
           python -m compileall -q py_modules/gfg_plugin/neural_governor.py sandbox/kng_plant.py sandbox/kng_train.py
+          PYTHONPATH=py_modules python -m unittest discover -s tests -p test_kng_adaptive.py -v
           python -m sandbox.kng_train --out evidence/kng
           python -m sandbox.kng_closed_loop --out evidence/kng
       - uses: actions/upload-artifact@v4
