@@ -68,7 +68,12 @@ def main():
             power=QuantizedPower(user_tdp=15,minimum=4)
             rig.power=power; rig.engine.power=power; rig.sensors.power=power
             rig.service.governor.actuator=power
-            assert rig.service.governor.experimental_hpcg == (a.experimental == "1"), "Unexpected governor mode"
+            # The released baseline predates the experimental flag. Only the
+            # explicitly selected external legacy baseline may omit it.
+            governor = rig.service.governor
+            external_legacy = a.experimental == "0" and a.repo.resolve() != Path(__file__).resolve().parents[1]
+            actual_mode = getattr(governor, "experimental_hpcg", False) if external_legacy else governor.experimental_hpcg
+            assert actual_mode == (a.experimental == "1"), "Unexpected governor mode"
             trace=[]; bad=0; streak=0; worst=0; slider=None
             for t in range(240):
                 if event=="refresh" and t==120: rig.engine.refresh=60
