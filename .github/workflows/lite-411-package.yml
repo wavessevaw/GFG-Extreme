@@ -2,7 +2,7 @@ name: Lite 4.1.1 RC1 verified package
 on:
   push:
     branches: [research/lite-4.1.1]
-    paths: ['.github/workflows/lite-411-package.yml']
+    paths: ['.github/workflows/lite-411-package.yml', 'sandbox/compare_lite.py', 'py_modules/gfg_plugin/governor*.py']
   workflow_dispatch:
 permissions:
   contents: read

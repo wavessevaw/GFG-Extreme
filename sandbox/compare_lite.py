@@ -67,13 +67,16 @@ def main():
             rig.service.governor.actuator=power
             if a.experimental:
                 assert rig.service.governor.experimental_hpcg
-            trace=[]; bad=0; streak=0; worst=0
+            trace=[]; bad=0; streak=0; worst=0; slider=None
             for t in range(240):
                 if event=="refresh" and t==120: rig.engine.refresh=60
                 if event=="charger" and t in (60,120,180):
                     rig.sensors.external_power=not rig.sensors.external_power
                     power.steamos_power_source()
-                if event=="external" and t==100: power.steam_slider(11)
+                if event=="external" and t==100:
+                    slider=14 if abs(power.tdp-14)>.05 else 11
+                    assert slider!=power.tdp and slider!=15
+                    power.steam_slider(slider)
                 rig.engine.step(); rig.sensors.step()
                 snap=rig.service.tick()
                 gov=snap.get("governor") or {}; pilot=snap.get("pilot") or {}
@@ -89,10 +92,10 @@ def main():
                 rig.clock.t+=1
             assert len(trace)==240 and sum(bool(row[4]) for row in trace)>150,(name,seed)
             if event=="external":
-                assert power.tdp==11 and not power.owned,(name,seed,power.tdp,power.owned)
+                assert power.tdp==slider and not power.owned,(name,seed,power.tdp,power.owned,slider)
             writes=power.writes
             rig.service.stop()
-            assert not power.owned and power.tdp==(11 if event=="external" else 15),(name,seed,power.tdp)
+            assert not power.owned and power.tdp==(slider if event=="external" else 15),(name,seed,power.tdp)
             rows.append({"case":name,"seed":seed,"apu_draw_w":statistics.fmean(row[2] for row in trace),
                          "model_device_wh":sum(row[2]+4 for row in trace)/3600,
                          "tdp_cap_w":statistics.fmean(row[1] for row in trace),
