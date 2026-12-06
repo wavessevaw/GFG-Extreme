@@ -1,0 +1,30 @@
+name: KNG offline research
+on:
+  push:
+    branches: [research/kedavra-neural-governor]
+    paths: ['sandbox/kng_*.py','py_modules/gfg_plugin/neural_governor.py','.github/workflows/kng-research.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  research:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      OPENBLAS_NUM_THREADS: '1'
+      OMP_NUM_THREADS: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install numpy==2.2.6
+      - name: Train and evaluate independent dynamics models
+        run: |
+          python -m compileall -q py_modules/gfg_plugin/neural_governor.py sandbox/kng_plant.py sandbox/kng_train.py
+          python -m sandbox.kng_train --out evidence/kng
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: kng-offline-research
+          path: evidence/kng/
