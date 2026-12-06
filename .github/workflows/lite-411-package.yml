@@ -2,7 +2,7 @@ name: Lite 4.1.1 RC1 context shadow
 on:
   push:
     branches: [research/lite-4.1.1-context-shadow]
-    paths: ['.github/workflows/lite-411-package.yml', 'sandbox/compare_lite.py', 'py_modules/gfg_plugin/governor*.py', 'py_modules/gfg_plugin/service.py', 'tests/test_predictive_governor.py', 'py_modules/gfg_plugin/context_shadow.py', 'py_modules/gfg_plugin/host_sensors.py', 'tests/test_context_shadow.py', 'sandbox/context_replay.py']
+    paths: ['.github/workflows/lite-411-package.yml', 'sandbox/compare_lite.py', 'py_modules/gfg_plugin/governor*.py', 'py_modules/gfg_plugin/service.py', 'tests/test_predictive_governor.py', 'py_modules/gfg_plugin/context_shadow.py', 'py_modules/gfg_plugin/host_sensors.py', 'tests/test_context_shadow.py', 'sandbox/context_replay.py', 'sandbox/context_service_replay.py']
   workflow_dispatch:
 permissions:
   contents: read
@@ -28,6 +28,7 @@ jobs:
           python sandbox/compare_lite.py --experimental 1 --out evidence/predictive.json
           GFG_CONTEXT_SHADOW=1 python sandbox/compare_lite.py --experimental default --out evidence/default.json
           python sandbox/context_replay.py --out evidence/context-replay.json
+          python sandbox/context_service_replay.py --out evidence/context-service-replay.json
           python - <<'PY'
           import json,statistics
           from pathlib import Path

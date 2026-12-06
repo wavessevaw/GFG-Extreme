@@ -47,10 +47,39 @@ class ContextShadowTest(unittest.TestCase):
         self.o.event("governor-tdp",dict(why="fast-severe:18/30",was=9,watts=11))
         self.o.event("governor-tdp",dict(why="fast-restore:18/30",was=9,watts=11))
         self.o.event("governor-tdp",dict(why="pilot-measures",was=9,watts=15))
-        self.assertEqual([x["suggestion"] for x in self.o.drain()],
+        self.assertEqual([x["suggestion"] for x in self.o.drain(now=1,observed_tdp=11)],
                          ["review_transient_raise","legacy","legacy"])
 
     def test_event_buffer_bounded(self):
         for i in range(100):
             self.o.event("governor-tdp",dict(why="test",watts=i))
         self.assertEqual(len(self.o.drain()),16)
+
+    def test_requested_raise_that_did_not_change_observed_limit(self):
+        self.sample(0)
+        self.sample(1)
+        self.o.event("governor-tdp",dict(why="fast-severe:18/30",was=9,watts=11))
+        self.assertEqual(self.o.drain(now=1,observed_tdp=9)[0]["suggestion"],"legacy")
+        self.assertIsNone(self.o.response)
+
+    def test_recovery_of_power_draw_invalidates_old_stall_label(self):
+        self.sample(0)
+        self.sample(1)
+        self.assertEqual(self.sample(2,sensor_at=1,draw_w=8.9)["label"],"unexplained_deficit")
+
+    def test_observer_failure_cannot_interrupt_governor_write(self):
+        from sandbox.run import make_rig
+        from sandbox.vdeck import VGame
+        rig=make_rig(VGame("shadow fault",60),objective="battery")
+        svc=rig.service
+        if svc.context_shadow is None:
+            self.skipTest("shadow explicitly disabled")
+        def fail(*a,**kw):
+            raise RuntimeError("injected diagnostic failure")
+        svc.context_shadow.event=fail
+        svc.governor._start("test","battery")
+        self.assertTrue(svc.governor._write(10,"test"))
+        self.assertEqual(svc.governor.tdp,10)
+        self.assertEqual(rig.power.tdp,10)
+        self.assertIsNone(svc.context_shadow)
+        svc.stop()

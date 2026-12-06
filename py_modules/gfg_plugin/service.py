@@ -105,7 +105,11 @@ class Service:
         if self.journal:
             self.journal("governor", kind, **fields)
         if self.context_shadow:
-            self.context_shadow.event(kind, fields)
+            try:
+                self.context_shadow.event(kind, fields)
+            except Exception:
+                # Diagnostics must never interrupt an accepted actuator write.
+                self.context_shadow = None
 
     # ------------------------------------------------------------------ tick
     def tick(self) -> Dict[str, Any]:
@@ -255,17 +259,18 @@ class Service:
                     steam_ui=bool(st.get("steam_ui")), policy_matches=bool(self.coord.engine_runs(policy, st)),
                     before_tdp=gov.tdp)
             except Exception:
-                shadow.reset()
+                self.context_shadow = None
+                shadow = None
         elif shadow:
             shadow.reset()
         g = gov.tick(sample)
         if shadow:
             try:
-                for event in shadow.drain():
+                for event in shadow.drain(now=now, observed_tdp=g.get("tdp_w")):
                     if self.journal and observation:
                         self.journal("context-shadow", "observation", **event)
             except Exception:
-                shadow.reset()
+                self.context_shadow = None
         if game and enabled and g.get("stable") and req["point"]:
             mark = (self.app, refresh, dock, req["point"], g.get("tdp_w"))
             if mark != self.noted_point:
