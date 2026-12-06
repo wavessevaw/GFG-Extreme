@@ -68,3 +68,29 @@ class HostSensorsTest(unittest.TestCase):
             s = HostSensors(hwmon_root=root, drm_root=root, power_supply_root=root, proc_stat=root/"stat", cpufreq_root=root, include_battery=False)
             with patch.object(s,"_battery",side_effect=AssertionError("duplicate battery read")):
                 self.assertNotIn("battery_pct",s.sample(force=True))
+
+    def test_lite_gpu_clock_not_read_and_device_recovers(self):
+        from unittest.mock import patch
+        from gfg_plugin import host_sensors
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            first = root / "drm/card0/device"
+            first.mkdir(parents=True)
+            (first / "gpu_busy_percent").write_text("70")
+            (first / "pp_dpm_sclk").write_text("0: 1000Mhz *")
+            s = HostSensors(drm_root=root / "drm", hwmon_root=root / "hwmon",
+                            include_gpu_clock=False)
+            original = host_sensors._read
+            with patch.object(host_sensors, "_read", wraps=original) as read:
+                self.assertEqual(s._gpu(), {"gpu_busy_pct": 70.0, "gpu_clock_mhz": None})
+                (first / "gpu_busy_percent").write_text("45")
+                self.assertEqual(s._gpu()["gpu_busy_pct"], 45.0)
+                (first / "gpu_busy_percent").unlink()
+                second = root / "drm/card1/device"
+                second.mkdir(parents=True)
+                (second / "gpu_busy_percent").write_text("60")
+                self.assertEqual(s._gpu()["gpu_busy_pct"], 60.0)
+                self.assertFalse(any(call.args[0].name == "pp_dpm_sclk" for call in read.call_args_list))
+            full = HostSensors(drm_root=root / "drm")
+            (second / "pp_dpm_sclk").write_text("0: 1000Mhz *")
+            self.assertEqual(full._gpu()["gpu_clock_mhz"], 1000.0)

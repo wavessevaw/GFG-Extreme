@@ -48,12 +48,16 @@ class HostSensors:
         cpufreq_root: Path = Path("/sys/devices/system/cpu/cpufreq/policy0"),
         clock=time.monotonic,
         include_battery: bool = True,
+        include_gpu_clock: bool = True,
     ) -> None:
         self.hwmon_root, self.drm_root = Path(hwmon_root), Path(drm_root)
         self.power_supply_root, self.proc_stat = Path(power_supply_root), Path(proc_stat)
         self.cpufreq_root = Path(cpufreq_root)
         self.clock = clock
         self.include_battery = include_battery
+        self.include_gpu_clock = include_gpu_clock
+        self._gpu_device = None
+        self._gpu_discovered_at = -1e9
         self._last: Dict[str, Any] = {}
         self._last_at = -1e9
         self._cpu_prev: Optional[Tuple[int, int, Dict[str, Tuple[int, int]]]] = None
@@ -130,15 +134,28 @@ class HostSensors:
     # --------------------------------------------------------------------- GPU
     def _gpu(self) -> Dict[str, Any]:
         out: Dict[str, Any] = {"gpu_busy_pct": None, "gpu_clock_mhz": None}
-        try:
-            devices = sorted(self.drm_root.glob("card*/device"))
-        except OSError:
-            devices = []
-        for device in devices:
+        now = self.clock()
+        device = self._gpu_device
+        busy = None
+        if device is not None and 0 <= now - self._gpu_discovered_at < self.DISCOVER_S:
             busy = _num(device / "gpu_busy_percent")
-            if busy is None:
-                continue
-            out["gpu_busy_pct"] = busy
+        if busy is None:
+            # Rediscover immediately after a failed read; never cache missing devices.
+            self._gpu_device = None
+            try:
+                devices = sorted(self.drm_root.glob("card*/device"))
+            except OSError:
+                devices = []
+            for candidate in devices:
+                busy = _num(candidate / "gpu_busy_percent")
+                if busy is not None:
+                    device = self._gpu_device = candidate
+                    self._gpu_discovered_at = now
+                    break
+        if busy is None:
+            return out
+        out["gpu_busy_pct"] = busy
+        if self.include_gpu_clock:
             sclk = _read(device / "pp_dpm_sclk")
             if sclk:
                 for line in sclk.splitlines():
@@ -147,7 +164,6 @@ class HostSensors:
                             out["gpu_clock_mhz"] = float(line.split(":")[1].strip().split("Mhz")[0].strip().rstrip("*"))
                         except (IndexError, ValueError):
                             pass
-            break
         return out
 
     # --------------------------------------------------------------------- CPU

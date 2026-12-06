@@ -56,7 +56,7 @@ class Plugin:
         ensure_dir(self.home / ".config/gfg-extreme/runtime", self.owner, stop=self.home)
         model = GameModelStore(self.data / "game-models.json", owner=self.owner)
         self.service=Service(settings=self.settings,ctl=self.ctl,actuator=actuator,model=model,
-            sensors=HostSensors(include_battery=False),battery=read_battery,book=GameBook(self.data / "game-book.json", save=lambda path, value: write_json_atomic(path, value, self.owner)),
+            sensors=HostSensors(include_battery=False, include_gpu_clock=False),battery=read_battery,book=GameBook(self.data / "game-book.json", save=lambda path, value: write_json_atomic(path, value, self.owner)),
             journal=lambda src,kind,**f:self.log.record(src,kind,**f))
         self.lock = asyncio.Lock()
         self._installer_lock = asyncio.Lock()
@@ -125,7 +125,8 @@ class Plugin:
         # unconfirmed boot is rolled back on the next boot.
         while not self.stopping:
             try:
-                await self._installer_worker(self.inst.mark_healthy)
+                if await self._installer_worker(self.inst.mark_healthy):
+                    return
             except Exception as error:
                 decky.logger.warning(f"health: {error}")
             await asyncio.sleep(5)
