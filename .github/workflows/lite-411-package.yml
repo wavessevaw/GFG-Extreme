@@ -2,7 +2,7 @@ name: Lite 4.1.1 RC1 verified package
 on:
   push:
     branches: [research/lite-4.1.1]
-    paths: ['.github/workflows/lite-411-package.yml', 'sandbox/compare_lite.py', 'py_modules/gfg_plugin/governor*.py']
+    paths: ['.github/workflows/lite-411-package.yml', 'sandbox/compare_lite.py', 'py_modules/gfg_plugin/governor*.py', 'py_modules/gfg_plugin/service.py', 'tests/test_predictive_governor.py']
   workflow_dispatch:
 permissions:
   contents: read
@@ -22,7 +22,7 @@ jobs:
       - name: Complete backend regression and real paired sandbox
         run: |
           python -m compileall -q py_modules
-          GFG_EXPERIMENTAL_HPCG=0 python -m unittest discover -s tests -p 'test_*.py' -v
+          env -u GFG_EXPERIMENTAL_HPCG python -m unittest discover -s tests -p 'test_*.py' -v
           python sandbox/compare_lite.py --repo stable-source --experimental 0 --out evidence/stable.json
           python sandbox/compare_lite.py --experimental 0 --out evidence/legacy.json
           python sandbox/compare_lite.py --experimental 1 --out evidence/predictive.json
@@ -33,8 +33,8 @@ jobs:
           stable,legacy,predictive,default=[json.loads(Path("evidence/"+n+".json").read_text()) for n in ("stable","legacy","predictive","default")]
           assert len(stable)==len(legacy)==len(predictive)==len(default)==240
           assert stable==legacy, "Explicit legacy override differs from released Lite"
-          assert default==predictive, "Default mode differs from explicit predictive mode"
-          print("PASS: 240 exact legacy trajectories and 240 exact default-on trajectories")
+          assert default==stable, "Default governor differs from released Lite"
+          print("PASS: 240 exact legacy trajectories and 240 exact default-legacy trajectories")
           for key in ("model_device_wh","base_fps","pace_or_fps_bad_s","writes"):
               print(key,statistics.fmean(x[key] for x in stable),statistics.fmean(x[key] for x in predictive))
           PY
@@ -83,7 +83,7 @@ jobs:
       - name: Backend and real Decky entry-point regression tests (Lite)
         run: |
           python -m compileall -q py_modules
-          GFG_EXPERIMENTAL_HPCG=0 python -m unittest discover -s tests -p 'test_*.py' -v
+          env -u GFG_EXPERIMENTAL_HPCG python -m unittest discover -s tests -p 'test_*.py' -v
           mkdir -p evidence
       - name: Build and verify original green Dash
         run: |
