@@ -9,3 +9,5 @@ The supplied R3 simulator bypassed the main safety tick for R2, used second-rate
 Backend: retain original Dash/HUD and tested memoization, omit unused GPU clock read, retain GPU discovery ordering and periodic boot health verification.
 
 The existing sandbox.run file has no command-line entry point in Lite. The new compare_lite.py executes paired real Service simulations and checks 240 default-off trace identities against the exact released source. Metrics describe the virtual Deck, not hardware P99 or battery measurements.
+
+Independent development replay (240 runs per configuration): baseline 0.97250 model device Wh, 38.1103 base FPS, 25.0542 violation seconds, 11.5417 writes; recovery candidate 0.98116 Wh, 38.0335 FPS, 13.3708 violation seconds, 8.875 writes. Cyclic scenario improves from 85.05 seconds to 37.0 versus baseline 45.55. Heavy-to-light changes the chosen native point (38.857 vs 35.933 FPS); no equal-QoE claim. This is a development set, not independent final holdout. Experimental flag remains off. Hardware validation required.

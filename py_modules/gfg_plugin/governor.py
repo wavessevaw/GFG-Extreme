@@ -569,6 +569,8 @@ class PowerGovernor:
             if now - self.changed_at >= (14 if self.experimental_hpcg else 2 * WINDOW_S):
                 self._finish_search(now, False)
                 return self.status()
+        elif self.experimental_hpcg and self._predictive_recover(now, sample, temp):
+            return self.status()
         elif self._fast_guard(now, sample):
             return self.status()
         if now - self.changed_at < SETTLE_S:
@@ -854,6 +856,32 @@ class PowerGovernor:
                 self.probe_from = None
                 self._unlock("actuator-recovery")
                 self._pause("TDP rollback could not be verified; player limits restored if owned")
+
+    def _predictive_recover(self, now: float, sample: Dict[str, Any], temp: Optional[float]) -> bool:
+        """Bounded early recovery for a confirmed, power-bound native-FPS deficit."""
+        from .governor_predictive import number
+        if (self.probe_from is not None or self.tdp is None or self.ceiling is None
+                or self.cap <= 0 or temp is None or temp >= HOT_C
+                or now-self.changed_at < SETTLE_S or now-self.fast_at < FAST_GAP_S
+                or not sample.get("predictive_fresh", True)):
+            return False
+        draw = number(sample.get("draw_w"))
+        if draw is None or not self._binding(draw) or self.tdp >= self._top()-.05:
+            return False
+        recent = list(self.recent)
+        severe = len(recent) >= 2 and all(number(v) is not None and v < SEVERE_RATIO*self.cap for v in recent[-2:])
+        short = len(recent) >= 3 and all(number(v) is not None and v < SHORT_RATIO.get(self.objective, FAST_SHORT_RATIO)*self.cap for v in recent[-3:])
+        if not severe and not short:
+            return False
+        previous = self.tdp
+        self.fast = False
+        self.fast_at = now
+        self.healthy_since = None
+        self.recent.clear()
+        self._unlock("predictive-load-recovery")
+        if not self._write(previous + (2 if severe else 1), "predictive-load-recovery") and self.owned:
+            self._restore_acquisition(previous, "predictive-recovery-write-failed")
+        return True
 
     def _fast_guard(self, now: float, sample: Dict[str, Any]) -> bool:
         """Up fast: the last 3 s short of the cap at a binding limit get watts back at once."""
