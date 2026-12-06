@@ -82,12 +82,12 @@ class PredictiveGovernorTest(unittest.TestCase):
         self.assertTrue(g._predictive_recover(clock(),{"draw_w":8.9},65))
         self.assertEqual(p.tdp,11)
 
-    def test_service_default_on_and_explicit_legacy_override(self):
+    def test_service_default_legacy_and_explicit_predictive_opt_in(self):
         import os
         from unittest.mock import patch
         from sandbox.run import make_rig
         from sandbox.vdeck import VGame
-        for env, expected in (({}, True), ({"GFG_EXPERIMENTAL_HPCG": "0"}, False),
+        for env, expected in (({}, False), ({"GFG_EXPERIMENTAL_HPCG": "0"}, False),
                               ({"GFG_EXPERIMENTAL_HPCG": "1"}, True)):
             with self.subTest(env=env), patch.dict(os.environ, env, clear=True):
                 rig=make_rig(VGame("default-check",60),objective="autopilot")
