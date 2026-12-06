@@ -1,0 +1,2279 @@
+GFG Extreme 4.1.1 Lite RC1 Build 6 | 5705640c08cffe5a5eae1b16bc0eefaf15979d50
+
+==== FILE: sandbox/run.py | BLOB: f3b1aa3eb17fa7b1768fafdfcea5fc442dd85168 ====
+"""Sandbox scenarios: the real GFG Extreme service on the virtual Deck.
+
+    python3 -m sandbox.run                 # all scenarios, summary table
+    python3 -m sandbox.run --only battery  # some
+    python3 -m sandbox.run --report docs/SANDBOX_REPORT.md --json build/sandbox.json
+
+Each scenario plays N seconds at one tick per second and checks what the controllers did:
+which point the pilot locked, what the Governor did with the TDP, whether the game held the
+point, whether the engine confirmed every policy, and that nothing fought anything.
+Model results, not hardware measurements.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import statistics
+import sys
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any, Callable, Dict, List, Optional
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "py_modules"))
+
+from gfg_plugin import settings as settings_mod  # noqa: E402
+from gfg_plugin.service import Service  # noqa: E402
+from gfg_plugin.game_book import GameBook  # noqa: E402
+from gfg_plugin.pilot import ladder  # noqa: E402
+
+
+from .vdeck import VClock, VControl, VEngine, VGame, VModel, VPower, VSensors  # noqa: E402
+
+
+class MemSettings(settings_mod.Settings):
+    def __init__(self, data: Dict[str, Any]) -> None:
+        self.path = Path("/nonexistent")
+        self.owner = None
+        self.exists = True
+        self.data = settings_mod.normalize(data)
+
+    def set_mode(self, mode):
+        self.data = settings_mod.normalize({'mode':mode})
+        self.rev = getattr(self, 'rev', 0) + 1
+        return mode
+
+
+@dataclass
+class Rig:
+    clock: VClock
+    game: VGame
+    power: VPower
+    engine: VEngine
+    sensors: VSensors
+    service: Service
+    settings: MemSettings
+    log: List[Dict[str, Any]] = field(default_factory=list)
+    timeline: List[Dict[str, Any]] = field(default_factory=list)
+
+
+def make_rig(game: VGame, *, fg: str = "auto", objective: str = "balanced", preference: str = "auto",
+             refresh: int = 90, user_tdp: float = 15.0, ambient: float = 25.0, battery: float = 80.0,
+             external_power: bool = False, base_fps: int = 45, power_enabled: bool = True,
+             split: bool = True, gpu_clock: bool = True, dock: bool = False, game_list: bool = False,
+             above_x3: bool = False, boost: bool = False) -> Rig:
+    clock = VClock()
+    power = VPower(user_tdp=user_tdp, maximum=max(15.0, user_tdp))
+    engine = VEngine(clock, game, power, refresh=refresh)
+    sensors = VSensors(clock, power, ambient=ambient)
+    sensors.battery, sensors.external_power = battery, external_power
+    sensors.engine = engine
+    st = MemSettings({"mode": "off" if fg=="off" or not power_enabled else objective})
+    log: List[Dict[str, Any]] = []
+    # The real game list only where a scenario asks for it: VGame's default app id is a listed
+    # heavy game, and every other scenario measures its game from scratch.
+    engine.dock = dock
+    book = GameBook(None) if game_list else GameBook(None, list_path=Path("/nonexistent"))
+    svc = Service(settings=st, ctl=VControl(engine), book=book, display=lambda: engine.dock, actuator=power, model=VModel(), sensors=sensors,
+                  battery=sensors.read_battery, clock=clock,
+                  journal=lambda src, kind, **f: log.append({"t": clock(), "src": src, "kind": kind, **f}))
+    return Rig(clock, game, power, engine, sensors, svc, st, log)
+
+
+def play(rig: Rig, seconds: int, events: Optional[Dict[int, Callable[[Rig], None]]] = None) -> None:
+    events = events or {}
+    start = len(rig.timeline)
+    for i in range(seconds):
+        k = start + i
+        if k in events:
+            events[k](rig)
+        rig.engine.step()
+        rig.sensors.step()
+        snap = rig.service.tick()
+        rig.timeline.append({
+            "t": k, "point": snap["pilot"]["point"], "phase": snap["pilot"]["phase"], "cap": rig.engine.cap,
+            "rate": round(rig.engine.rate, 2), "capability": round(rig.engine.capability, 2),
+            "tdp": rig.power.tdp, "draw": rig.power.draw, "temp": rig.sensors.temp, "battery": rig.sensors.battery,
+            "objective": snap["objective"], "policy": snap["policy"]["state"], "game": snap["game"],
+            "sends": rig.engine.sends, "gov_paused": bool(snap["governor"].get("paused")),
+            "mult": rig.engine._int("kfg_multiplier"), "base": rig.engine._int("kfg_base_fps"),
+
+        })
+        rig.clock.t += 1.0
+
+
+def metrics(rig: Rig, skip: int = 60, until: Optional[int] = None) -> Dict[str, Any]:
+    rows = [r for r in rig.timeline[skip:until] if r["game"]]
+    if not rows:
+        return {}
+    held = [r for r in rows if r["cap"] and r["rate"] >= 0.95 * r["cap"]]
+    locked = [r for r in rows if r["phase"] in ("locked", "fixed")]
+    return {
+        "seconds": len(rows),
+        "smooth_pct": round(100.0 * len(held) / len(rows), 1),
+        "point_final": rows[-1]["point"],
+        "points": sorted({r["point"] for r in locked}),
+        "tdp_final": rows[-1]["tdp"],
+        "tdp_avg": round(statistics.fmean(r["tdp"] for r in rows), 2),
+        "draw_avg_w": round(statistics.fmean(r["draw"] for r in rows), 2),
+        "energy_wh": round(sum(r["draw"] for r in rows) / 3600.0, 3),
+        "temp_max": round(max(r["temp"] for r in rows), 1),
+        "confirmed_pct": round(100.0 * sum(r["policy"] == "confirmed" for r in rows) / len(rows), 1),
+        "conflict_s": sum(r["policy"] == "conflict" for r in rows),
+        "sends": rows[-1]["sends"] - rows[0]["sends"],
+        "objective_final": rows[-1]["objective"],
+        "demotions": rig.service.pilot.demotions,
+        "promotions": rig.service.pilot.promotions,
+        "tdp_writes": rig.power.writes,
+    }
+
+
+
+
+==== FILE: sandbox/vdeck.py | BLOB: 40288fd70a9121b77c431da699e978239895a792 ====
+"""A virtual Steam Deck for the GFG Extreme 3.0 sandbox.
+
+Modelled, not measured: these are plausible shapes (fps against watts, temperature against
+draw, Kedavra Auto's cap steps), good enough to show that the controllers take the right
+steps in the right order and do not fight. Hardware numbers come only from the Deck.
+
+  VGame      fps the game can render: base fps at 15 W x scene load x ((TDP - 2.5) / 12.5)^0.55,
+             8 % slower while generation runs, +-2 % noise per second
+  VEngine    the KEDAVRA Gamescope as GFG sees it: convars (set by gamescopectl), the status
+             file once a second (policy echo, counters, Auto's cap), Auto's cap steps with the
+             x3.75 floor, restarts, stale status, a rival tool changing convars
+  VPower     slowPPT/fastPPT with the actuator API of governor_power, draw from the game's
+             load, Steam's slider (an outside change)
+  VSensors   APU temperature (first order, 60 s), battery percent from draw, busiest CPU core,
+             GPU busy and clock
+  VCpu       cpufreq sysfs in a temp directory, so Power Split runs the real CpuFreqActuator;
+             a lower CPU clock frees up to CPU_BOOST_W for the GPU (CPU and GPU share the
+             TDP) and lowers what the CPU can feed (cpu_fps x clock share)
+"""
+from __future__ import annotations
+
+import math
+import random
+import statistics
+import tempfile
+from pathlib import Path
+from typing import Any, Callable, Dict, List, Optional
+
+CPU_BOOST_W = 3.0      # what the CPU's boost takes from the shared budget at full clock
+CPU_MAX_KHZ = 3_500_000
+CPU_MIN_KHZ = 1_400_000
+
+
+class VCpu:
+    """Four cpufreq policies under a temp root; ``share`` is the clock the game runs at."""
+
+    def __init__(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory(prefix="gfg-vcpu-")
+        self.root = Path(self.tmp.name)
+        for i in range(4):
+            d = self.root / f"policy{i}"
+            d.mkdir()
+            (d / "cpuinfo_max_freq").write_text(f"{CPU_MAX_KHZ}\n")
+            (d / "cpuinfo_min_freq").write_text(f"{CPU_MIN_KHZ}\n")
+            (d / "scaling_max_freq").write_text(f"{CPU_MAX_KHZ}\n")
+
+    @property
+    def share(self) -> float:
+        try:
+            return int((self.root / "policy0" / "scaling_max_freq").read_text()) / CPU_MAX_KHZ
+        except (OSError, ValueError):
+            return 1.0
+
+    def actuator(self):
+        from gfg_plugin.cpu_freq import CpuFreqActuator
+        return CpuFreqActuator(root=self.root, helper=lambda: None, access=lambda p, m: True,
+                               marker=self.root / "cpu-cap.json")
+
+
+class VClock:
+    def __init__(self) -> None:
+        self.t = 1000.0
+
+    def __call__(self) -> float:
+        return self.t
+
+
+class VGame:
+    def __init__(self, name: str, fps15: float, load: Optional[Callable[[float], float]] = None,
+                 app_id: int = 1245620, noise: float = 0.02, seed: int = 1, cpu_fps: float = 200.0) -> None:
+        self.name, self.fps15, self.app_id = name, fps15, app_id
+        self.cpu_fps = cpu_fps   # what the CPU can feed at full clock (high = GPU-bound game)
+        self.load = load or (lambda t: 1.0)
+        self.noise = noise
+        self.rng = random.Random(seed)
+
+    def capability(self, tdp: float, t: float, generating: bool) -> float:
+        f = self.fps15 * self.load(t) * (max(tdp - 2.5, 0.1) / 12.5) ** 0.55
+        if generating:
+            f *= 0.92
+        return f * (1.0 + self.noise * (2 * self.rng.random() - 1))
+
+    def watts_for(self, fps: float, t: float, generating: bool) -> float:
+        """APU watts needed to render fps (plus 2.5 W for the rest of the Deck's APU)."""
+        full = self.fps15 * self.load(t) * (0.92 if generating else 1.0)
+        return 2.5 + 12.5 * (max(fps, 0.0) / max(full, 1e-6)) ** (1 / 0.55)
+
+
+def ladder_floor(refresh: int, floor: int) -> List[int]:
+    lo, hi = -(-refresh // 3), refresh // 2
+    out = []
+    if floor:
+        mf = max(20, -(-refresh * 4 // 15))
+        floor = max(floor, mf)
+        if floor < lo:
+            out.append(floor)
+    out.append(lo)
+    c = (lo // 5 + 1) * 5
+    while c < hi:
+        out.append(c)
+        c += 5
+    if hi > lo:
+        out.append(hi)
+    return out
+
+
+class VAuto:
+    """Kedavra Auto per second: climbs one cap per clean second after its wait, drops at once to
+    the highest cap the game's median holds, failed trials double the wait (8 s .. 32 s)."""
+
+    def __init__(self, refresh: int, floor: int) -> None:
+        self.levels = ladder_floor(refresh, floor)
+        self.level = 0
+        self.wait = 8.0
+        self.backoff = 1
+        self.probe_at = 0.0
+        self.trial = False
+        self.hist: List[float] = []
+        self.switches = 0
+
+    @property
+    def cap(self) -> int:
+        return self.levels[self.level]
+
+    def step(self, t: float, capability: float) -> None:
+        rate = min(capability, self.cap)
+        self.hist = (self.hist + [rate])[-5:]
+        bad = capability < 0.985 * self.cap
+        before = self.level
+        if bad and self.level > 0:
+            med = statistics.median(self.hist)
+            lvl = self.level - 1
+            while lvl > 0 and 0.97 * self.levels[lvl] > med:
+                lvl -= 1
+            self.level = lvl
+            if self.trial and self.backoff < 4:
+                self.backoff *= 2
+            self.trial = False
+            self.probe_at = t + self.wait * self.backoff
+        elif not bad and self.trial:
+            self.trial = False
+            self.backoff = 1
+            self.probe_at = t
+        elif not bad and t >= self.probe_at and self.level + 1 < len(self.levels):
+            self.level += 1
+            self.trial = True
+        if self.level != before:
+            self.switches += 1
+
+
+class VEngine:
+    DEFAULTS = {"kfg_multiplier": "0", "kfg_base_fps": "0", "kfg_auto_floor": "0",
+                "kfg_hud": "", "kfg_policy": "0"}
+
+    def __init__(self, clock: VClock, game: VGame, power: "VPower", refresh: int = 90) -> None:
+        self.clock, self.game, self.power = clock, game, power
+        self.refresh = refresh
+        self.vars = dict(self.DEFAULTS)
+        self.running = True
+        self.stale_until = -1.0
+        self.old_engine = False
+        self.steam_ui = False
+        self.app_id = game.app_id
+        self.auto: Optional[VAuto] = None
+        self.auto_floor_built = None
+        self.counters = {k: 0 for k in ("flips", "sources", "real", "gen", "repeat", "over_budget", "ring_miss", "paints")}
+        self.sends = 0
+        self.last: Dict[str, Any] = {}
+        self.rival: Optional[Callable[["VEngine"], None]] = None
+        self.capability = 0.0
+        self.rate = 0.0
+        self.cap = 0
+        self.gpu_us = 1700.0
+        self.over_budget_per_s = 0.0
+        self.cpu: Optional[VCpu] = None
+        self.gpu_backend: Any = None   # gpu_clock.MemoryBackend: SteamOSManager's manual GPU clock
+        self.cpu_share = 1.0
+        self.gpu_capability = 0.0
+
+    # gamescopectl
+    def set_var(self, name: str, value: Any) -> None:
+        if not self.running:
+            raise RuntimeError("gamescopectl: no Gamescope")
+        self.sends += 1
+        self.vars[name] = str(value)
+
+    def restart(self) -> None:
+        """Gamescope restarted: every convar back to its default, policy 0."""
+        self.vars = dict(self.DEFAULTS)
+        self.auto = None
+
+    def _int(self, name: str) -> int:
+        try:
+            return int(self.vars.get(name) or 0)
+        except ValueError:
+            return 0
+
+    def step(self) -> None:
+        """One second of the engine and the game."""
+        t = self.clock()
+        if self.rival:
+            self.rival(self)
+        mult, base, floor = self._int("kfg_multiplier"), self._int("kfg_base_fps"), self._int("kfg_auto_floor")
+        generating = mult != 0 and self.app_id not in (0, 769)
+        # CPU and GPU share the TDP: a capped CPU clock gives part of its boost back to the GPU
+        # and limits how many frames the CPU can prepare.
+        share = self.cpu.share if self.cpu else 1.0
+        freed = CPU_BOOST_W * (1.0 - share * share)
+        cap_power = self.power.tdp + 0.6 * freed
+        self.cpu_share = share
+        self.gpu_capability = self.game.capability(cap_power, t, generating)
+        # A manual GPU clock (the QAM slider) caps what the GPU can render and stops it boosting
+        # past what the frame needs.
+        gb = self.gpu_backend
+        gshare = gb.maximum / 1600.0 if gb is not None and gb.level == "manual" else 1.0
+        self.gpu_share = gshare
+        self.gpu_capability *= gshare ** 0.9
+        capability = min(self.gpu_capability, self.game.cpu_fps * share)
+        if mult == 0:
+            cap = 0
+            self.auto = None
+        elif base:
+            minimum = max(20, -(-self.refresh // 4))
+            cap = min(self.refresh, max(minimum, base))
+            self.auto = None
+        elif mult == 1:
+            if self.auto is None or self.auto_floor_built != floor:
+                self.auto = VAuto(self.refresh, floor)
+                self.auto_floor_built = floor
+            self.auto.step(t, capability)
+            cap = self.auto.cap
+        else:
+            cap = self.refresh // mult
+            self.auto = None
+        rate = min(capability, cap) if cap else min(capability, self.refresh)
+        self.capability, self.rate, self.cap = capability, rate, cap
+        need = max(2.5, self.game.watts_for(rate, t, generating) * (0.85 + 0.15 * gshare) - 0.5 * freed)
+        # A capped game below its TDP still boosts clocks past what it needs ("race to idle" is
+        # not free): a third of the headroom is drawn. Lowering the TDP takes that away.
+        self.power.draw = min(self.power.tdp, need + 0.33 * gshare * gshare * max(0.0, self.power.tdp - need))
+        c = self.counters
+        c["flips"] += self.refresh
+        c["sources"] += rate
+        if cap and generating:
+            repeat = max(0.0, self.refresh * (1.0 - rate / cap))
+            c["real"] += rate
+            c["repeat"] += repeat
+            c["gen"] += max(0.0, self.refresh - rate - repeat)
+        else:
+            c["real"] += rate
+        c["over_budget"] += self.over_budget_per_s
+
+    def status(self) -> Dict[str, Any]:
+        t = self.clock()
+        if not self.running:
+            return {"engine": "absent", "fresh": False}
+        if t < self.stale_until:
+            return {**self.last, "fresh": False, "engine": "stale"}
+        mult = self._int("kfg_multiplier")
+        st = {
+            "engine": "running", "fresh": True, "time_ns": int(t * 1e9), "refresh_ns": int(1e9 / self.refresh),
+            "multiplier": mult, "state": "active" if mult and self.app_id not in (0, 769) else "off",
+            "width": 1280, "height": 800, "app_id": self.app_id, "steam_ui": self.steam_ui,
+            "auto": mult == 1 and not self._int("kfg_base_fps"), "cap_fps": self.cap,
+            "base_fps": self._int("kfg_base_fps"), "gpu_us_avg": self.gpu_us,
+            **{k: int(v) for k, v in self.counters.items()},
+        }
+        if not self.old_engine:
+            st.update({"policy": self._int("kfg_policy"), "req_multiplier": mult,
+                       "req_base_fps": self._int("kfg_base_fps"), "req_auto_floor": self._int("kfg_auto_floor"),
+                       "auto_floor": self.auto.levels[0] if self.auto else 0, "lite_capable": True,
+                       "hdr_enabled": True, "transfer": "sdr"})
+        self.last = st
+        return st
+
+
+class VPower:
+    """The actuator API GFG's Governor uses (governor_power.SteamDeckPowerActuator)."""
+
+    def __init__(self, user_tdp: float = 15.0, minimum: float = 3.0, maximum: float = 15.0) -> None:
+        self.user_tdp = user_tdp
+        self.tdp = user_tdp
+        self.minimum, self.maximum = minimum, maximum
+        self.owned = False
+        self.initial: Optional[float] = None
+        self.external = False
+        self.expected: Optional[float] = None
+        self.draw = 0.0
+        self.writes = 0
+
+    def claim(self) -> Dict[str, Any]:
+        self.initial = self.tdp
+        self.expected = self.tdp
+        self.owned, self.external = True, False
+        return self.status()
+
+    def set_tdp_w(self, w: float) -> Dict[str, Any]:
+        if not self.owned:
+            return {"success": False, "error": "not owned", "state": self.status()}
+        if self.tdp != self.expected:
+            self.owned, self.external = False, True
+            return {"success": False, "error": "external", "state": self.status()}
+        w = max(self.minimum, min(self.initial or self.maximum, float(w)))
+        self.tdp = self.expected = w
+        self.writes += 1
+        return {"success": True, "error": None, "state": self.status()}
+
+    def verify_ownership(self) -> Dict[str, Any]:
+        if self.owned and self.tdp != self.expected:
+            self.owned, self.external = False, True
+        return self.status()
+
+    def restore_if_owned(self) -> Dict[str, Any]:
+        if self.owned and self.tdp == self.expected and self.initial is not None:
+            self.tdp = self.initial
+            self.owned = False
+            return {"success": True, "restored": True}
+        self.owned = False
+        return {"success": True, "restored": False}
+
+    def steam_slider(self, w: float) -> None:
+        """The player moves Steam's TDP slider."""
+        self.tdp = self.slider = w
+
+    def status(self) -> Dict[str, Any]:
+        return {"owned": self.owned, "external_change": self.external, "initial_tdp_w": self.initial,
+                "ceiling_tdp_w": self.initial, "minimum_tdp_w": self.minimum, "draw_w": round(self.draw, 2),
+                "observed_tdp_w": self.tdp, "method": "virtual"}
+
+    def steamos_power_source(self) -> None:
+        """SteamOS re-applies its own TDP (the player's slider) when the charger is plugged or pulled."""
+        self.tdp = getattr(self, "slider", self.user_tdp)
+
+
+class VSensors:
+    def __init__(self, clock: VClock, power: VPower, ambient: float = 25.0) -> None:
+        self.clock, self.power = clock, power
+        self.ambient = ambient
+        self.temp = 45.0
+        self.battery = 80.0
+        self.external_power = False
+        self.capacity_wh = 50.0
+
+    def step(self) -> None:
+        eq = self.ambient + 15.0 + 2.6 * self.power.draw
+        self.temp += (eq - self.temp) / 60.0
+        if not self.external_power:
+            self.battery = max(0.0, self.battery - (self.power.draw + 4.0) / 3600.0 / self.capacity_wh * 100.0)
+
+    def sample(self) -> Dict[str, Any]:
+        out: Dict[str, Any] = {"temp_c": round(self.temp, 1)}
+        e = getattr(self, "engine", None)
+        if e is not None and e.rate > 0:
+            cpu_cap = e.game.cpu_fps * e.cpu_share
+            out["cpu_top_core_pct"] = round(min(100.0, 100.0 * e.rate / max(cpu_cap, 1e-6) * 0.95), 1)
+            out["gpu_busy_pct"] = round(min(100.0, 100.0 * e.rate / max(e.gpu_capability, 1e-6)), 1)
+            out["gpu_clock_mhz"] = round(1600.0 * getattr(e, "gpu_share", 1.0), 0)
+        return out
+
+    def read_battery(self) -> Dict[str, Any]:
+        return {"available": True, "external_power": self.external_power, "percent": round(self.battery, 1),
+                "discharging": not self.external_power}
+
+
+class VControl:
+    """What service.py sees as kedavra.ctl.Control."""
+
+    def __init__(self, engine: VEngine) -> None:
+        self.engine = engine
+
+    def status(self) -> Dict[str, Any]:
+        return self.engine.status()
+
+    def set_var(self, name: str, value: Any) -> None:
+        self.engine.set_var(name, value)
+
+
+class VModel:
+    """In-memory GameModelStore."""
+
+    def __init__(self) -> None:
+        self.entries: Dict[str, Dict[str, Any]] = {}
+        self.floors: Dict[str, Dict[str, tuple]] = {}
+
+    def get(self, key):
+        return self.entries.get(key)
+
+    def record(self, key, point, tdp):
+        self.entries[key] = {"point": point, "tdp_w": tdp}
+        return True
+
+    def floor_failures(self, key):
+        return {p: (v[0], 0.0, 1) for p, v in (self.floors.get(key) or {}).items()}
+
+    def record_floor_failure(self, key, point, tdp, count=1):
+        if tdp is None:  # the level held: game_model.py clears the entry
+            return self.floors.get(key, {}).pop(point, None) is not None
+        self.floors.setdefault(key, {})[point] = (tdp,)
+        return True
+
+
+==== FILE: scripts/build_lite.sh | BLOB: a415d24d3b18bf4094f52f613c03436c03156361 ====
+#!/usr/bin/env bash
+set -euo pipefail
+runtime="$1"; out="$2"
+root="$(git rev-parse --show-toplevel)"
+tmp="$(mktemp -d)"
+trap 'rm -rf "$tmp"' EXIT
+p="$tmp/GFG-Extreme"
+mkdir -p "$p"
+cp "$root"/{main.py,plugin.json,package.json,LICENSE.md,THIRD_PARTY_NOTICES.md,ASSET_PROVENANCE.md,README.md,README.ru.md} "$p/"
+cp -a "$root"/{dist,py_modules,third_party_licenses} "$p/"
+cp -a "$runtime" "$p/runtime"
+find "$p" -type d -name __pycache__ -prune -exec rm -rf {} +
+chmod 755 "$p"/runtime/bin/* "$p"/runtime/lib/ld-linux*.so*
+find "$p" -type d -exec chmod 755 {} +
+find "$p" -type f -exec chmod a+r {} +
+export TZ=UTC LC_ALL=C
+epoch=$(git -C "$root" show -s --format=%ct HEAD)
+find "$p" -exec touch -h -d "@$epoch" {} +
+name=GFG-Extreme-v4_1_1-Lite_RC1.zip
+mkdir -p "$out"; out="$(realpath "$out")"
+(cd "$tmp" && find GFG-Extreme -print | sort | zip -q -X -y "$out/$name" -@)
+(cd "$out" && sha256sum "$name" > SHA256SUMS.txt && cat SHA256SUMS.txt)
+
+
+==== FILE: scripts/build_release.sh | BLOB: 011861cbc60b3530cfdbfee7a47caf3f38058670 ====
+#!/usr/bin/env bash
+# Build the Decky install zip from the current commit with the KEDAVRA Gamescope runtime.
+# Usage: scripts/build_release.sh <version> <gamescope-runtime-dir> <out-dir> [bench-dir]
+#   gamescope-runtime-dir: GSF Kedavra's bundled runtime (bin/gamescope, gamescopectl, lib/, VERSION),
+#   built by the release workflow from wavessevaw/GSF_Kedavra at the pinned commit.
+#   bench-dir: kfg_vktest, kfg_posttest and the SPIR-V shaders (Setup -> Benchmark).
+set -euo pipefail
+version="$1"; runtime="$2"; out="$3"; bench="${4:-}"
+root="$(git rev-parse --show-toplevel)"
+work="$(mktemp -d)"
+trap 'rm -rf "$work"' EXIT
+# Export only files used on Deck, including the recovery helper, runtime notices and UI.
+git -C "$root" archive --prefix=GFG-Extreme/ HEAD -- \
+  main.py plugin.json package.json dist py_modules third_party_licenses \
+  LICENSE.md THIRD_PARTY_NOTICES.md ASSET_PROVENANCE.md README.md README.ru.md \
+  docs/img docs/sr-rc1 RESOURCE_OPTIMIZER.md TEST-60HZ.md NATIVE-SR.md | tar -x -C "$work"
+p="$work/GFG-Extreme"
+mkdir -p "$p/bin"
+git -C "$root" show HEAD:tools/kfg_pacing.py > "$p/bin/kfg_pacing.py"
+test -f "$runtime/bin/gamescope" || { echo "no gamescope in $runtime" >&2; exit 1; }
+cp -a "$runtime" "$p/runtime"
+# Workflow artifacts drop the executable bit: set it back on the binaries and the bundled loader.
+chmod 755 "$p"/runtime/bin/* "$p"/runtime/lib/ld-linux*.so* 2>/dev/null || true
+if [ -n "$bench" ]; then
+  test -f "$bench/kfg_vktest" || { echo "no kfg_vktest in $bench" >&2; exit 1; }
+  mkdir -p "$p/bench"
+  cp "$bench"/kfg_vktest "$bench"/*.spv "$p/bench/"
+  if [ -f "$bench/kfg_posttest" ]; then cp "$bench/kfg_posttest" "$p/bench/"; fi
+  if [ -f "$bench/kfg_bladetest" ]; then cp "$bench/kfg_bladetest" "$p/bench/"; fi
+  if [[ "$version" == 4.1.0-audit.* || "$version" == 4.1.0-rc.* || "$version" == 4.1.1-dual.* || "$version" == 4.1.0 || "$version" == 4.1.1-blade.* || "$version" == 4.1.0-Pro ]]; then cp "$bench/kfg_stacktest" "$p/bench/"; fi
+  chmod 755 "$p"/bench/kfg_*test
+fi
+find "$p" -type d -exec chmod 755 {} +
+find "$p" -type f -exec chmod a+r {} +
+# Normalize member order and timestamps for reproducible candidate packages.
+export TZ=UTC LC_ALL=C
+epoch=$(git -C "$root" show -s --format=%ct HEAD)
+find "$p" -exec touch -h -d "@$epoch" {} +
+name="GFG-Extreme-v${version//./_}.zip"
+mkdir -p "$out"
+(cd "$work" && find GFG-Extreme -print | sort | zip -q -X -y "$name" -@)
+if [[ "$version" == 4.1.0-audit.* || "$version" == 4.1.0-rc.* || "$version" == 4.1.1-dual.* || "$version" == 4.1.0 || "$version" == 4.1.1-blade.* || "$version" == 4.1.0-Pro ]]; then
+  python3 "$root/tools/audit41/validate_zip.py" "$work/$name"
+fi
+mv "$work/$name" "$out/"
+(cd "$out" && sha256sum "$name" > SHA256SUMS.txt && cat SHA256SUMS.txt)
+
+
+==== FILE: scripts/package_resource.py | BLOB: cb8ace4d4fee20d6ba1842c49164c13c75be6aef ====
+from pathlib import Path
+from urllib.request import urlopen
+import hashlib, io, zipfile
+root=Path.cwd()
+url='https://github.com/wavessevaw/GFG-Extreme/releases/download/v3.4.4/'
+name='GFG-Extreme-v3_4_4.zip'
+data=urlopen(url+name,timeout=60).read()
+expected=urlopen(url+'SHA256SUMS.txt',timeout=30).read().decode().split()[0]
+assert hashlib.sha256(data).hexdigest()==expected
+files='py_modules/gfg_plugin/resource_usage.py py_modules/gfg_plugin/resource_backup.py py_modules/gfg_plugin/resource_optimizer.py py_modules/gfg_plugin/plugin.py py_modules/gfg_plugin/service.py py_modules/gfg_plugin/settings.py py_modules/gfg_plugin/paths.py package.json package-lock.json dist/index.js RESOURCE_OPTIMIZER.md'.split()
+out=Path('GFG-Extreme-3.4.4-resource.6.zip')
+with zipfile.ZipFile(io.BytesIO(data)) as src, zipfile.ZipFile(out,'w',zipfile.ZIP_DEFLATED) as dst:
+ for i in src.infolist():
+  rel=i.filename.removeprefix('GFG-Extreme/')
+  dst.writestr(i,(root/rel).read_bytes() if rel in files else src.read(i))
+ for rel in files:
+  if 'GFG-Extreme/'+rel not in dst.namelist():dst.write(root/rel,'GFG-Extreme/'+rel)
+with zipfile.ZipFile(out) as z:assert z.testzip() is None
+print(hashlib.sha256(out.read_bytes()).hexdigest(),out)
+
+
+==== FILE: tests/helpers.py | BLOB: 2e3eddc4912d71fb5d99ffbe6287f4913240b87f ====
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "py_modules"))
+sys.path.insert(0, str(ROOT))
+
+
+class Clock:
+    def __init__(self, t=100.0):
+        self.t = t
+
+    def __call__(self):
+        return self.t
+
+
+==== FILE: tests/test_adaptive_power_search.py | BLOB: 92dfdf06ec0f6660fa666be91cb6ddd70b321ea0 ====
+import unittest
+from unittest.mock import Mock
+from helpers import Clock
+from gfg_plugin.governor import PowerGovernor, search_backoff
+
+
+class AdaptivePowerSearchTest(unittest.TestCase):
+    def setUp(self):
+        self.clock = Clock()
+        self.g = PowerGovernor(None, None, clock=self.clock)
+        self.g.objective = "battery"
+        self.g.cap = 30
+        self.g.tdp = 9.0
+        self.g.probe_from = 10.0
+        self.g.search_probe = True
+        self.g.ceiling = 15.0
+        self.g._write = Mock(return_value=True)
+        self.good = {"ok": True, "real": 30, "p5": 30, "pace": 1.0, "search_coverage": True}
+
+    def test_isolated_pace_dip_does_not_restore(self):
+        self.assertFalse(self.g._search_guard(self.clock(), {"real": 30, "pace": .90}))
+        self.clock.t += 1
+        self.assertFalse(self.g._search_guard(self.clock(), {"real": 30, "pace": 1.0}))
+        self.g._write.assert_not_called()
+
+    def test_sustained_pace_drop_restores_previous_limit(self):
+        bad = {"real": 30, "pace": .90}
+        self.assertFalse(self.g._search_guard(self.clock(), bad))
+        self.clock.t += 1
+        self.assertTrue(self.g._search_guard(self.clock(), bad))
+        self.g._write.assert_called_once_with(10.0, "search-rollback", force=True)
+        self.assertIsNone(self.g.probe_from)
+        self.assertEqual(self.g.search_at[30], self.clock()+8)
+        self.assertEqual(self.g.search_failures[30], 1)
+
+    def test_severe_drop_restores_immediately(self):
+        self.assertTrue(self.g._search_guard(self.clock(), {"real": 20, "pace": 1.0}))
+        self.g._write.assert_called_once_with(10.0, "search-rollback", force=True)
+
+    def test_write_failure_does_not_discard_rollback_target(self):
+        self.g._write.return_value = False
+        self.assertTrue(self.g._search_guard(self.clock(), {"real": 20, "pace": 1.0}))
+        self.assertEqual(self.g.probe_from, 10.0)
+        self.assertEqual(self.g.floors, {})
+
+    def test_no_active_probe_does_not_interfere(self):
+        self.g.probe_from = None
+        self.g.search_probe = False
+        self.assertFalse(self.g._search_guard(self.clock(), {"real": 20, "pace": .5}))
+        self.g._write.assert_not_called()
+
+    def test_repeated_failure_backoff(self):
+        self.assertEqual([search_backoff("battery", i) for i in range(1,8)], [8,16,32,64,128,180,180])
+
+    def test_stable_point_probe_waits_for_cooldown(self):
+        self.g.search_probe = False
+        self.g.probe_from = None
+        self.g.stable = True
+        self.g._limits = Mock(return_value={"low": 4.0})
+        self.g._maybe_search(self.clock(), 9.0, self.good)
+        self.g._write.assert_not_called()
+        self.clock.t += 8
+        self.g._write.side_effect = lambda watts, why: setattr(self.g, "tdp", watts) or True
+        self.g._maybe_search(self.clock(), 9.0, self.good)
+        self.g._write.assert_called_once_with(8.0, "adaptive-search")
+        self.assertTrue(self.g.search_probe)
+        self.assertEqual(self.g.probe_from, 9.0)
+
+    def test_profile_bounds(self):
+        for mode, first, maximum in (("battery",8,180),("autopilot",10,240),("balanced",300,1800),("quality",300,1800)):
+            with self.subTest(mode=mode):
+                self.assertEqual(search_backoff(mode,1), first)
+                self.assertEqual(search_backoff(mode,1000000), maximum)
+
+    def test_quality_and_balance_keep_original_policy(self):
+        self.g.search_probe = False
+        self.g.probe_from = None
+        self.g.stable = True
+        self.g._limits = Mock(return_value={"low": 4.0})
+        self.g.search_at[30] = self.clock()-1
+        for mode in ("balanced", "quality"):
+            self.g.objective = mode
+            self.g._maybe_search(self.clock(), 5.0, self.good)
+        self.g._write.assert_not_called()
+
+    def test_thermal_cancel_never_restores_power(self):
+        self.g._cancel_search(self.clock(), "thermal")
+        self.assertFalse(self.g.search_probe)
+        self.assertIsNone(self.g.probe_from)
+        self.g._write.assert_not_called()
+
+    def test_accepted_step_keeps_new_stable_point(self):
+        self.g.stable = True
+        self.g.search_failures[30] = 4
+        self.g.floors[30] = (9.0, self.clock()+300, 1)
+        self.assertTrue(self.g._finish_search(self.clock(), True))
+        self.assertEqual(self.g.stable_tdp, 9.0)
+        self.assertTrue(self.g.stable)
+        self.assertFalse(self.g.search_probe)
+        self.assertNotIn(30, self.g.floors)
+        self.assertNotIn(30, self.g.search_failures)
+        self.assertEqual(self.g.search_at[30], self.clock()+8)
+        self.g._write.assert_not_called()
+
+    def test_virtual_capped_game_rechecks_high_stable_limit(self):
+        from sandbox.vdeck import VPower
+        power = VPower(user_tdp=15.0)
+        clock = Clock()
+        events = []
+        g = PowerGovernor(power, None, clock=clock, journal=lambda kind, **kw: events.append((kind, kw)))
+        g._start("game", "autopilot")
+        g.cap, g.epoch = 30, 1
+        g.stable, g.stable_cap, g.stable_tdp = True, 30, 15.0
+        g.window_start = clock()
+        for _ in range(260):
+            clock.t += 1
+            power.draw = power.tdp - .2
+            holds = power.tdp >= 9.0
+            g.tick({"game": True, "key": "game", "objective": "autopilot",
+                    "cap": 30, "epoch": 1, "real": 30 if holds else 24,
+                    "pace": 1.0 if holds else .8, "draw_w": power.draw, "temp_c": 60})
+        self.assertEqual(power.tdp, 9.0)
+        accepted = [kw["tdp_w"] for kind, kw in events if kind == "governor-search-accepted"]
+        self.assertEqual(accepted, [14, 13, 12, 11, 10, 9])
+        self.assertTrue(any(kind == "governor-search-rejected" for kind, _ in events))
+
+    def test_failed_rollback_remains_mandatory_even_after_good_sample(self):
+        self.g._write.return_value = False
+        self.g._search_guard(self.clock(), {"real": 20, "pace": 1.0})
+        self.assertTrue(self.g.search_restore_pending)
+        self.g._write.return_value = True
+        self.clock.t += 1
+        self.assertTrue(self.g._search_guard(self.clock(), {"real": 30, "pace": 1.0}))
+        self.assertFalse(self.g.search_restore_pending)
+        self.assertFalse(self.g.search_probe)
+        self.assertEqual(self.g.search_failures[30], 1)
+        self.g._write.assert_called_with(10.0, "search-rollback", force=True)
+
+    def test_rejected_probe_cannot_be_accepted_after_write_failure(self):
+        self.g._write.return_value = False
+        self.assertFalse(self.g._finish_search(self.clock(), False))
+        self.g._write.return_value = True
+        self.assertTrue(self.g._finish_search(self.clock(), True))
+        self.assertEqual(self.g.search_failures[30], 1)
+        self.g._write.assert_called_with(10.0, "search-rollback", force=True)
+
+    def test_write_tracks_verified_observed_tdp(self):
+        g = PowerGovernor(Mock(), None, clock=self.clock)
+        g.ceiling, g.tdp = 15.0, 10.0
+        g._limits = Mock(return_value={"low": 4.0})
+        g.actuator.set_tdp_w.return_value = {"success": True, "state": {"observed_tdp_w": 9.0}}
+        self.assertTrue(g._write(9.2, "rounding"))
+        self.assertEqual(g.tdp, 9.0)
+
+    def test_unverified_actuator_rollback_restores_player_limits(self):
+        self.g.owned = True
+        self.g.actuator = Mock()
+        self.g._act = Mock(return_value={"owned": False})
+        self.g.actuator.restore_if_owned.return_value = {"success": True, "restored": True}
+        self.g._write.return_value = False
+        self.assertFalse(self.g._finish_search(self.clock(), False))
+        self.g.actuator.restore_if_owned.assert_called_once()
+        self.assertFalse(self.g.owned)
+        self.assertFalse(self.g.search_probe)
+        self.assertTrue(self.g.paused)
+
+    def test_quantized_noop_does_not_start_probe(self):
+        self.g.search_probe = False
+        self.g.probe_from = None
+        self.g.stable = True
+        self.g._limits = Mock(return_value={"low": 4.0})
+        self.g.search_at[30] = self.clock()
+        self.g._maybe_search(self.clock(), 9.0, self.good)
+        self.assertFalse(self.g.search_probe)
+        self.assertEqual(self.g.search_at[30], self.clock()+8)
+
+    def test_sparse_telemetry_never_authorizes_new_probe(self):
+        self.g.search_probe = False
+        self.g.probe_from = None
+        self.g.stable = True
+        self.g._limits = Mock(return_value={"low": 4.0})
+        self.g.search_at[30] = self.clock()
+        self.g._maybe_search(self.clock(), 9.0, {**self.good, "search_coverage": False})
+        self.g._write.assert_not_called()
+
+    def test_sparse_telemetry_does_not_accept_lower_point(self):
+        self.g._decide(self.clock(), {**self.good, "search_coverage": False}, 60)
+        self.g._write.assert_called_once_with(10.0, "search-rollback", force=True)
+        self.assertFalse(self.g.search_probe)
+
+    def test_initial_probe_recovery_retries_without_forgetting_target(self):
+        g = self.g
+        g.search_probe = False
+        g._write.return_value = False
+        g._restore_acquisition(10.0, "step-dipped")
+        self.assertEqual(g.acquisition_restore, (10.0, "step-dipped", 30, 9.0))
+        self.assertEqual(g.probe_from, 10.0)
+        self.assertEqual(g.floors, {})
+        g._write.return_value = True
+        g._retry_acquisition_restore()
+        self.assertIsNone(g.acquisition_restore)
+        self.assertIsNone(g.probe_from)
+        self.assertEqual(g.floors[30][0], 9.0)
+        self.assertEqual(g._write.call_count, 2)
+
+    def test_window_rejection_keeps_initial_rollback_pending(self):
+        g = self.g
+        g.search_probe = False
+        g._write.return_value = False
+        g._decide(self.clock(), {"ok": False, "reason": "below-cap", "real": 24}, 60)
+        self.assertIsNotNone(g.acquisition_restore)
+        self.assertEqual(g.probe_from, 10.0)
+
+    def test_failed_initial_write_does_not_create_probe(self):
+        g = self.g
+        g.search_probe = False
+        g.probe_from = None
+        g.tdp = 15.0
+        g._write.return_value = False
+        g._first_level(30)
+        self.assertIsNone(g.probe_from)
+
+    def test_thermal_limit_precedes_profile_switch_during_search(self):
+        from sandbox.vdeck import VPower
+        power = VPower(user_tdp=15.0)
+        g = PowerGovernor(power, None, clock=self.clock)
+        g._start("game", "autopilot")
+        g.cap, g.epoch = 30, 1
+        g._write(9.0, "test")
+        g.search_probe, g.probe_from = True, 10.0
+        g.tick({"game": True, "key": "game", "objective": "quality",
+                "cap": 30, "epoch": 1, "real": 30, "pace": 1.0,
+                "draw_w": 9.0, "temp_c": 90})
+        self.assertFalse(g.search_probe)
+        self.assertLessEqual(power.tdp, 9.0)
+        self.assertLessEqual(g.thermal_ceiling, 9.0)
+
+    def test_partial_search_write_forces_recovery_before_learning(self):
+        g = self.g
+        g.search_probe = False
+        g.probe_from = None
+        g.stable = True
+        g.owned = True
+        g._limits = Mock(return_value={"low": 4.0})
+        g._act = Mock(return_value={"owned": True})
+        g.search_at[30] = self.clock()
+        g._write.side_effect = [False, False, True]
+        g._maybe_search(self.clock(), 9.0, self.good)
+        self.assertTrue(g.search_restore_pending)
+        self.assertTrue(g.search_probe)
+        self.assertEqual(g.probe_from, 9.0)
+        g._search_guard(self.clock(), {"real": 30, "pace": 1.0})
+        self.assertFalse(g.search_probe)
+        self.assertFalse(g.search_restore_pending)
+        g._write.assert_called_with(9.0, "search-rollback", force=True)
+
+
+
+==== FILE: tests/test_controller_lease.py | BLOB: 937bf08e45d85e775ed799b85099a1c2e945f5ad ====
+import tempfile
+import unittest
+from pathlib import Path
+import helpers
+from gfg_plugin.kedavra.controller import ControllerLease, ControllerUnavailable
+
+class LeaseTest(unittest.TestCase):
+    def test_priority_release_and_no_command_race(self):
+        with tempfile.TemporaryDirectory() as d:
+            a=ControllerLease('gsf',Path(d)); b=ControllerLease('gfg',Path(d)); other=ControllerLease('gfg',Path(d))
+            self.assertTrue(a.active())
+            self.assertTrue(b.active())
+            self.assertFalse(a.active())
+            self.assertFalse(other.active())
+            with self.assertRaises(ControllerUnavailable):
+                with a.command(): self.fail('Unowned command')
+            with b.command(): pass
+            b.release()
+            self.assertFalse(b.active())
+            self.assertTrue(a.active())
+            a.release();a.release()
+            self.assertTrue(other.active())
+
+    def test_legacy_standalone_is_visible_as_incompatible(self):
+        import json
+        from gfg_plugin.coexist import Coexistence
+        with tempfile.TemporaryDirectory() as d:
+            home=Path(d); plugin=home/'homebrew/plugins/KEDAVRA'
+            plugin.mkdir(parents=True)
+            (plugin/'plugin.json').write_text(json.dumps({'name':'GSF Kedavra'}))
+            coexist=Coexistence(home,var_root=home/'var')
+            self.assertIn('1.6.1',coexist.control_error())
+            (plugin/'py_modules').mkdir()
+            (plugin/'py_modules/kedavra_controller.py').write_text('# compatible module')
+            self.assertEqual(coexist.control_error(),'')
+
+    def test_legacy_guard_blocks_actual_command_path(self):
+        from gfg_plugin.kedavra.ctl import Control
+        ctl=Control.__new__(Control)
+        ctl.control_guard=lambda:'Update companion'
+        ctl._ctl_owned=lambda *args:self.fail('Command escaped compatibility guard')
+        with self.assertRaisesRegex(RuntimeError,'Update companion'):
+            ctl._ctl('kfg_post','detail=1')
+
+
+==== FILE: tests/test_controller_review.py | BLOB: 530ac980425a860f7baa0b793bc9ec959e5e982c ====
+"""Behavior regressions from the 3.0.0 audit; no hardware access."""
+import math
+import unittest
+from helpers import Clock
+from test_core import FakeActuator
+from gfg_plugin.autopilot import Autopilot
+from gfg_plugin.governor import PowerGovernor, healthy
+from gfg_plugin.pilot import PointPilot
+from gfg_plugin.policy import Policy, PolicyCoordinator
+from gfg_plugin.session_stats import SessionStats
+
+
+def sample(**kw):
+    s = dict(game=True, key='app:1|90', objective='balanced', cap=30, epoch=1,
+             real=30., pace=1., over_budget=0., ring_miss=0., temp_c=70.)
+    s.update(kw)
+    return s
+
+
+class ControllerReviewTest(unittest.TestCase):
+    def setUp(self):
+        self.clock = Clock()
+        self.act = FakeActuator()
+        self.gov = PowerGovernor(self.act, None, clock=self.clock)
+
+    def feed(self, seconds, **kw):
+        for _ in range(seconds):
+            self.clock.t += 1
+            self.gov.tick(sample(**kw))
+
+    def test_thermal_recovers_even_while_pilot_requests_ceiling(self):
+        self.feed(1, temp_c=98)
+        self.assertEqual(self.act.tdp, 4)
+        self.feed(140, hold_ceiling=True)
+        self.assertEqual(self.act.tdp, 15)
+        self.assertIsNone(self.gov.thermal_ceiling)
+
+    def test_quality_restores_user_power_after_cooling(self):
+        self.feed(1, objective='quality', temp_c=98)
+        self.feed(140, objective='quality')
+        self.assertEqual(self.act.tdp, 15)
+
+    def test_severe_real_drop_restores_within_three_new_samples(self):
+        self.feed(1, objective='quality')
+        self.gov._write(10, 'prior operating point')
+        self.feed(3, objective='quality', real=0)
+        # Up slowly in every objective (user, 3.0.10): a severe drop gets +2 W at once, not the ceiling.
+        self.assertGreaterEqual(self.act.tdp, 12)
+
+    def test_unknown_temperature_does_not_relax_thermal_ceiling(self):
+        self.feed(1, temp_c=98)
+        self.feed(140, hold_ceiling=True, temp_c=None)
+        self.assertEqual(self.act.tdp, 4)
+
+    def test_sparse_samples_do_not_prove_window(self):
+        self.gov.tick(sample())
+        self.act.writes.clear()   # the first tick sets the start level (10/12 W, 3.0.1)
+        self.clock.t += 10
+        self.gov.tick(sample())
+        self.assertEqual(self.act.writes, [])
+
+    def test_nonfinite_pace_cannot_prove_health(self):
+        # A missing pace stays allowed: with generation off there is none, and the Governor
+        # must still save power then. Broken (non-finite) readings never prove health.
+        for value in (math.nan, math.inf):
+            with self.subTest(pace=value):
+                verdict = healthy([dict(real=30, pace=value)], 30, True)
+                self.assertIsNot(verdict['ok'], True)
+
+    def test_restore_failure_blocks_new_claim_until_restored(self):
+        class RestoreFailure(FakeActuator):
+            fail = True
+            def restore_if_owned(self):
+                if self.fail:
+                    return dict(success=False, restored=False, error='transient')
+                return super().restore_if_owned()
+        a = RestoreFailure()
+        g = PowerGovernor(a, None, clock=self.clock)
+        g.tick(sample())
+        g._write(10, 'simulate existing lower operating point')
+        g.tick(sample(game=False))
+        g.tick(sample(key='app:2|90', objective='quality'))
+        self.assertEqual(a.initial, 15)
+        self.assertTrue(g.status()['restore_pending'])
+        a.fail = False
+        g.tick(sample(key='app:2|90', objective='quality'))
+        self.assertEqual(a.initial, 15)
+        self.assertEqual(a.tdp, 15)
+        self.assertFalse(g.status()['restore_pending'])
+
+    def steam_resets_tdp(self, watts):
+        """SteamOS puts its own TDP back: the caps change outside GFG."""
+        self.act.tdp, self.act.external, self.act.owned = watts, True, False
+        orig_claim = self.act.claim
+        def claim():
+            self.act.external = False
+            return orig_claim()
+        self.act.claim = claim
+
+    def test_unplugging_the_charger_does_not_pause_the_governor(self):
+        self.feed(30, ac=True)
+        level = self.act.tdp
+        self.assertLess(level, 15)
+        self.steam_resets_tdp(15)
+        self.feed(1, ac=False)
+        st = self.gov.status()
+        self.assertTrue(st['owned'])
+        self.assertEqual(st['paused'], '')
+        self.assertEqual(self.act.tdp, level)   # the session's level comes back
+
+    def test_slider_change_without_charger_change_still_pauses(self):
+        self.feed(30, ac=False)
+        self.steam_resets_tdp(9)
+        self.feed(12, ac=False)
+        self.assertTrue(self.gov.status()['paused'])
+        self.assertEqual(self.act.tdp, 9)
+
+    def test_charger_seen_a_few_seconds_after_the_change_still_counts(self):
+        self.feed(30, ac=True)
+        self.steam_resets_tdp(15)
+        self.feed(4, ac=True)       # the battery status lags behind
+        self.feed(1, ac=False)
+        self.assertEqual(self.gov.status()['paused'], '')
+        self.assertTrue(self.gov.status()['owned'])
+
+    def test_stale_auto_cannot_lock_from_old_measurement(self):
+        p = PointPilot(clock=self.clock)
+        ctx = dict(fg='auto', objective='balanced', refresh=90, app=1, game=True,
+                   confirmed=True, real=45, pace=1, at_ceiling=True,
+                   engine=dict(auto=True, cap_fps=45, time_ns=1))
+        p.tick(ctx)
+        self.clock.t += 13
+        ctx.update(confirmed=False, real=None, engine={})
+        self.assertNotEqual(p.tick(ctx)['phase'], 'locked')
+
+    def test_repeated_status_does_not_count_as_stability(self):
+        p = PointPilot(clock=self.clock)
+        ctx = dict(fg='auto', objective='balanced', refresh=90, app=1, game=True,
+                   confirmed=True, real=45, pace=1, at_ceiling=True,
+                   engine=dict(auto=True, cap_fps=45, time_ns=1))
+        for _ in range(20):
+            self.clock.t += 1
+            result = p.tick(ctx)
+        self.assertNotEqual(result['phase'], 'locked')
+
+    def test_fresh_auto_still_locks(self):
+        p = PointPilot(clock=self.clock)
+        for _ in range(20):
+            self.clock.t += 1
+            result = p.tick(dict(fg='auto', objective='balanced', refresh=90, app=1, game=True,
+                                confirmed=True, real=45, pace=1, at_ceiling=True,
+                                engine=dict(auto=True, cap_fps=45, time_ns=int(self.clock()*1e9))))
+        self.assertEqual(result['point'], 45)
+        self.assertEqual(result['phase'], 'locked')
+
+    def test_smoothness_thermal_hysteresis(self):
+        a = Autopilot(clock=self.clock)
+        modes = []
+        for temp in (84.9, 85.1, 84.9, 85.1):
+            modes.append(a.decide({}, temp)['objective'])
+            self.clock.t += 1
+        # 3.0.4: Autopilot is one adaptive mode; heat changes its reason, not its mode.
+        self.assertEqual(modes, ['autopilot'] * 4)
+        self.assertTrue(a.hot)
+
+    def test_no_energy_savings_inferred_from_unused_limit(self):
+        s = SessionStats(); s.start('game', 0)
+        for i in range(1, 61):
+            s.add(i, output=90, real=30, tdp=15, draw=8, reference_w=15)
+        self.assertIsNone(s.summary()['saved_wh'])
+
+    def test_zero_fps_included_in_average(self):
+        s = SessionStats(); s.start('game', 0)
+        for i in range(1, 61):
+            s.add(i, output=90 if i<=30 else 0, real=30 if i<=30 else 0,
+                  tdp=15, draw=8, reference_w=15)
+        self.assertEqual(s.summary()['avg_output_fps'], 45)
+        self.assertEqual(s.summary()['avg_real_fps'], 15)
+
+
+==== FILE: tests/test_core.py | BLOB: eb5ba05a6e1348db133b5a641de864e1781be936 ====
+import json
+import tempfile
+import unittest
+import zipfile
+from pathlib import Path
+
+from helpers import Clock
+
+from gfg_plugin import autopilot, pilot, settings
+from gfg_plugin.governor import PowerGovernor, healthy
+from gfg_plugin.policy import Policy, PolicyCoordinator
+
+
+class FakeCtl:
+    def __init__(self):
+        self.vars = {}
+        self.calls = []
+        self.fail = False
+
+    def set_var(self, name, value):
+        if self.fail:
+            raise RuntimeError("gamescopectl failed")
+        self.calls.append((name, str(value)))
+        self.vars[name] = str(value)
+
+
+def engine_status(ctl, t, fresh=True, old=False):
+    st = {"engine": "running", "fresh": fresh, "time_ns": int(t * 1e9)}
+    if not old:
+        st.update({"policy": int(ctl.vars.get("kfg_policy", 0)), "req_multiplier": int(ctl.vars.get("kfg_multiplier", 0)),
+                   "req_base_fps": int(ctl.vars.get("kfg_base_fps", 0)),
+                   "req_auto_floor": int(ctl.vars.get("kfg_auto_floor", 0)), "lite_capable": True,
+                   "hdr_enabled": ctl.vars.get("kfg_hdr", "1") == "1"})
+    return st
+
+
+class SettingsTest(unittest.TestCase):
+    def test_one_global_mode_and_atomic_migration(self):
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d)/"settings.json"
+            p.write_text(json.dumps({"profiles":{"default":{"objective":"battery"},"app:42":{"objective":"quality"}},"engine":{"above_x3":True}}))
+            s=settings.Settings(p)
+            self.assertEqual(s.data,{"mode":"battery","hud":True})
+            s.set_mode("quality")
+            self.assertEqual(settings.Settings(p).data,{"mode":"quality","hud":True})
+            with self.assertRaises(ValueError): s.set_mode("custom")
+            self.assertEqual(s.data,{"mode":"quality","hud":True})
+            s.set_mode("off")
+            self.assertEqual(settings.Settings(p).data,{"mode":"off","hud":True})
+
+
+class PolicyTest(unittest.TestCase):
+    def setUp(self):
+        self.clock = Clock()
+        self.ctl = FakeCtl()
+        self.c = PolicyCoordinator(self.ctl, clock=self.clock)
+        self.want = Policy(1, 0, 30)
+
+    def tick(self, **kw):
+        self.clock.t += 1
+        return self.c.tick(engine_status(self.ctl, self.clock.t, **kw))
+
+    def test_send_order_and_confirm(self):
+        self.c.want(self.want)
+        self.assertEqual(self.tick()["state"], "applying")
+        names = [n for n, _ in self.ctl.calls]
+        self.assertEqual(names, ["kfg_auto_floor", "kfg_base_fps", "kfg_multiplier", "kfg_policy"])
+        self.assertEqual(self.tick()["state"], "confirmed")
+        sent = len(self.ctl.calls)
+        for _ in range(5):
+            self.tick()
+        self.assertEqual(len(self.ctl.calls), sent, "nothing is re-sent while confirmed")
+        # 3.1.2: a new point sends only what changed, the revision last.
+        self.c.want(Policy(1, 30, 30))
+        self.assertEqual(self.tick()["state"], "applying")
+        self.assertEqual([n for n, _ in self.ctl.calls[sent:]], ["kfg_base_fps", "kfg_policy"])
+        self.assertEqual(self.tick()["state"], "confirmed")
+
+    def test_stale_holds_and_old_engine(self):
+        self.c.want(self.want)
+        self.assertEqual(self.tick(fresh=False)["state"], "hold")
+        self.assertEqual(self.ctl.calls, [])
+        self.assertEqual(self.tick(old=True)["state"], "outdated")
+        self.assertEqual(self.ctl.calls, [])
+
+    def test_errors_back_off(self):
+        self.c.want(self.want)
+        self.ctl.fail = True
+        self.assertEqual(self.tick()["state"], "error")
+        self.ctl.fail = False
+        self.tick()  # inside the 1 s back-off? (1 s passed: retried)
+        self.assertIn(self.c.s.state, ("applying", "error"))
+
+    def test_restart_reapplies_and_rival_conflicts(self):
+        self.c.want(self.want)
+        self.tick(), self.tick()
+        self.ctl.vars = {}  # Gamescope restarted
+        self.tick()
+        self.assertEqual(self.tick()["state"], "confirmed")
+        for i in range(40):  # someone keeps switching to x3
+            if i % 2 == 0:
+                self.ctl.vars["kfg_multiplier"] = "3"
+            self.tick()
+            if self.c.s.state == "conflict":
+                break
+        self.assertEqual(self.c.s.state, "conflict")
+        self.clock.t += 130
+        self.ctl.vars = {}
+        self.tick()
+        self.assertEqual(self.tick()["state"], "confirmed")
+
+
+class PilotTest(unittest.TestCase):
+    def setUp(self):
+        self.clock = Clock()
+        self.p = pilot.PointPilot(clock=self.clock)
+
+    def run_ctx(self, n, **ctx):
+        base = {"fg": "auto", "objective": "balanced", "refresh": 90, "game": True, "app": 1, "confirmed": True,
+                "real": 45.0, "pace": 1.0, "at_ceiling": True, "engine": {"auto": True, "cap_fps": 45}}
+        base.update(ctx)
+        out = None
+        for _ in range(n):
+            self.clock.t += 1
+            out = self.p.tick(base)
+        return out
+
+    def test_ladder(self):
+        self.assertEqual(pilot.ladder(90), [24, 30, 35, 40, 45])
+        self.assertEqual(pilot.ladder(60), [20, 25, 30])
+        self.assertEqual(pilot.mult_label(90, 24), "x3.75")
+
+    def test_measure_then_lock(self):
+        out = self.run_ctx(3)
+        self.assertEqual(out["phase"], "measure")
+        self.assertTrue(out["hold_ceiling"])
+        self.assertEqual((out["multiplier"], out["base_fps"], out["auto_floor"]), (1, 0, 30))  # Balanced: x3 lowest
+        out = self.run_ctx(15)
+        self.assertEqual((out["phase"], out["point"], out["base_fps"]), ("locked", 45, 45))
+        self.assertFalse(out["hold_ceiling"])
+
+    def test_lowest_point_per_objective(self):
+        # User, 3.0.10: Balanced works down to x3, Quality to x2.5; Battery and Autopilot keep x3.75.
+        self.assertEqual(pilot.lowest_point(90, "balanced"), 30)
+        self.assertEqual(pilot.lowest_point(90, "quality"), 40)
+        self.assertEqual(pilot.lowest_point(60, "quality"), 25)
+        self.assertEqual(pilot.lowest_point(90, "battery"), 24)
+        self.assertEqual(pilot.lowest_point(90, "autopilot"), 24)
+
+    def test_quality_never_below_x2_5(self):
+        self.run_ctx(15, objective="quality", real=33.0, engine={"auto": True, "cap_fps": 30})
+        out = self.run_ctx(60, objective="quality", real=33.0, engine={"auto": True, "cap_fps": 30})
+        self.assertEqual(out["point"], 40)
+        self.assertFalse(out["holds"])
+
+    def test_balanced_never_below_x3(self):
+        self.run_ctx(15, real=26.0, engine={"auto": True, "cap_fps": 24})
+        out = self.run_ctx(60, real=26.0, engine={"auto": True, "cap_fps": 24})
+        self.assertEqual(out["point"], 30)
+
+    def test_stale_auto_cap_does_not_lock(self):
+        self.run_ctx(2)
+        out = self.run_ctx(13, confirmed=False, real=None, engine={})
+        self.assertEqual(out["phase"], "measure", "silence is not a stable measurement")
+
+    def test_autopilot_gives_up_a_point_that_costs_over_12w(self):
+        self.run_ctx(20)                       # locked 45
+        out = self.run_ctx(30, autopilot=True, tdp_w=14.0, gov_settled=True)
+        self.assertEqual(out["point"], 45, "a minute first")
+        out = self.run_ctx(35, autopilot=True, tdp_w=14.0, gov_settled=True)
+        self.assertEqual(out["point"], 40)
+        out = self.run_ctx(200, autopilot=True, tdp_w=9.0, gov_settled=True, gpu_busy=50, cpu_top=30)
+        self.assertEqual(out["point"], 40, "the costly point is not retried for 10 minutes")
+
+    def test_demotes_only_at_full_power(self):
+        self.run_ctx(20)
+        out = self.run_ctx(12, real=38.0, at_ceiling=False)
+        self.assertEqual(out["point"], 45, "below the ceiling the Governor answers, not the pilot")
+        out = self.run_ctx(12, real=38.0, at_ceiling=True)
+        self.assertEqual(out["point"], 35)
+
+    def test_only_internal_x2_at_60_and_off(self):
+        self.assertEqual(self.run_ctx(1, fg="x2",refresh=60)["multiplier"],2)
+        self.assertEqual(self.run_ctx(1, fg="off")["multiplier"],0)
+
+    def test_battery_never_exceeds_x3(self):
+        for low in (True,False):
+            self.p.reset();self.p.context=None
+            self.assertEqual(self.run_ctx(2,objective="battery",low_battery=low)["point"],30)
+
+
+class FakeActuator:
+    def __init__(self, tdp=15.0):
+        self.tdp, self.initial, self.owned, self.external, self.writes = tdp, None, False, False, []
+
+    def claim(self):
+        self.initial, self.owned = self.tdp, True
+        return self.status()
+
+    def set_tdp_w(self, w):
+        self.tdp = w
+        self.writes.append(w)
+        return {"success": True, "state": self.status()}
+
+    def verify_ownership(self):
+        return self.status()
+
+    def restore_if_owned(self):
+        self.tdp, self.owned = self.initial, False
+        return {"restored": True}
+
+    def status(self):
+        return {"owned": self.owned, "external_change": self.external, "initial_tdp_w": self.initial,
+                "ceiling_tdp_w": self.initial, "minimum_tdp_w": 3.0, "draw_w": 9.0}
+
+
+class GovernorTest(unittest.TestCase):
+    def setUp(self):
+        self.clock = Clock()
+        self.act = FakeActuator()
+        self.g = PowerGovernor(self.act, None, clock=self.clock)
+
+    def feed(self, n, **kw):
+        s = {"game": True, "key": "app:1|90", "objective": "balanced", "cap": 45, "epoch": 1, "real": 45.0,
+             "pace": 1.0, "over_budget": 0.0, "ring_miss": 0.0, "temp_c": 70.0}
+        s.update(kw)
+        for _ in range(n):
+            self.clock.t += 1
+            self.g.tick(s)
+
+    def test_verdicts(self):
+        self.assertTrue(healthy([{"real": 45, "pace": 1.0}] * 10, 45, True)["ok"])
+        self.assertEqual(healthy([{"real": 40, "pace": 1.0}] * 10, 45, True)["reason"], "below-cap")
+        self.assertEqual(healthy([{"real": 45, "pace": 0.98}] * 10, 45, True)["reason"], "pace")
+
+    def test_steps_down_then_insures(self):
+        self.feed(40)
+        self.assertLess(self.act.tdp, 15.0)
+        low = self.act.tdp
+        self.feed(4, real=30.0)  # severe shortfall at a binding limit
+        self.assertGreater(self.act.tdp, low, "a clear shortfall gets watts back within seconds")
+        self.feed(24, real=30.0)
+        self.assertEqual(self.act.tdp, 15.0)
+
+    def test_failed_probe_leaves_an_expiring_floor(self):
+        self.feed(1)
+        start = self.act.tdp
+        self.assertEqual(start, 12.0, "Balanced starts at 12 W")
+        self.feed(9)
+        probed = self.act.tdp
+        self.assertLess(probed, start)
+        self.feed(3, real=40.0)  # the step down does not hold
+        self.assertGreater(self.act.tdp, probed)
+        self.assertEqual(self.g.floor_fail[45], probed)
+        self.clock.t += 301
+        self.assertNotIn(45, self.g.floor_fail, "a floor expires")
+
+    def test_draw_headroom_jumps_down(self):
+        self.act.draw = 6.0
+        self.feed(30, objective="battery", draw_w=6.0)
+        self.assertLessEqual(self.act.tdp, 7.5, "the limit follows the draw when it is not binding")
+
+    def test_quality_never_probes_and_hold(self):
+        self.feed(60, objective="quality")
+        self.assertEqual(self.act.writes, [])
+        self.feed(30)
+        self.assertLess(self.act.tdp, 15.0)
+        self.feed(2, hold_ceiling=True)
+        self.assertEqual(self.act.tdp, 15.0)
+
+    def test_restore_on_exit(self):
+        self.feed(40)
+        self.feed(1, game=False)
+        self.assertEqual(self.act.tdp, 15.0)
+        self.assertFalse(self.act.owned)
+
+
+class AutopilotTest(unittest.TestCase):
+    def test_one_adaptive_mode(self):
+        clock = Clock()
+        a = autopilot.Autopilot(clock=clock)
+        for power in ({"external_power": True}, {"external_power": False, "percent": 60}):
+            self.assertEqual(a.decide(power, 60)["objective"], "autopilot")
+        a.decide({"external_power": False, "percent": 19}, 60)
+        self.assertTrue(a.low_battery)
+        a.decide({"external_power": False, "percent": 23}, 60)
+        self.assertTrue(a.low_battery, "back only above 25 %")
+        a.decide({"external_power": False, "percent": 26}, 60)
+        self.assertFalse(a.low_battery)
+
+    def test_heat_does_not_flap(self):
+        clock = Clock()
+        a = autopilot.Autopilot(clock=clock)
+        for temp in (84.9, 85.1, 84.9, 85.1, 84.0, 83.0):
+            a.decide({"external_power": True}, temp)
+            clock.t += 1
+        self.assertTrue(a.hot)
+        for _ in range(40):
+            clock.t += 1
+            a.decide({"external_power": True}, 75)
+        self.assertFalse(a.hot, "cool for 30 s")
+
+    def test_governor_never_above_15_in_any_objective(self):
+        for objective in ("quality", "balanced", "battery", "autopilot"):
+            clock = Clock()
+            act = FakeActuator()
+            act.tdp = act.initial = 20.0
+            g = PowerGovernor(act, None, clock=clock)
+            s = {"game": True, "key": "app:1|90", "objective": objective, "cap": 40, "epoch": 1,
+                 "real": 30.0, "pace": 1.0, "over_budget": 0.0, "ring_miss": 0.0, "temp_c": 70.0}
+            for _ in range(120):
+                clock.t += 1
+                g.tick(s)
+                self.assertLessEqual(act.tdp, 15.0, objective)
+
+    def test_governor_autopilot_starts_at_15_and_tolerates_small_dips(self):
+        clock = Clock()
+        act = FakeActuator()
+        act.tdp = act.initial = 20.0
+        g = PowerGovernor(act, None, clock=clock)
+        s = {"game": True, "key": "app:1|90", "objective": "autopilot", "cap": 40, "epoch": 1,
+             "real": 40.0, "pace": 1.0, "over_budget": 0.0, "ring_miss": 0.0, "temp_c": 70.0}
+        clock.t += 1
+        g.tick(s)
+        self.assertEqual(act.tdp, 15.0)
+        for _ in range(12):
+            clock.t += 1
+            g.tick(s)                     # holds: the TDP goes down
+        self.assertLess(act.tdp, 15.0)
+        checked = g.probe_from or act.tdp   # the last level that held a whole window
+        for _ in range(30):
+            clock.t += 1
+            g.tick({**s, "real": 37.6})   # 6 % short: tolerated, no watts for it (5-8 %, user 3.1.1);
+        self.assertLessEqual(act.tdp, checked)   # only the step that caused it is taken back
+        low = act.tdp
+        for _ in range(3):
+            clock.t += 1
+            g.tick({**s, "real": 20.0})   # a short sharp drop: no watts for it
+        self.assertEqual(act.tdp, low)
+        for _ in range(20):
+            clock.t += 1
+            g.tick({**s, "real": 33.0})   # 17 % short and lasting, confirmed by a second window: watts back
+        self.assertGreater(act.tdp, low)
+
+
+==== FILE: tests/test_deep_review.py | BLOB: 59313f67c547fe57747abb71bb57cacbf62360ef ====
+"""Regression tests for telemetry boundaries and damaged on-disk state."""
+import json
+import tempfile
+import unittest
+from pathlib import Path
+import helpers
+from gfg_plugin.rates import Rates
+from gfg_plugin.game_book import GameBook
+from gfg_plugin.settings import normalize
+
+def status(t, app=42, menu=False, count=0):
+    return dict(time_ns=t, app_id=app, steam_ui=menu, refresh_ns=11111111,
+                state="active", flips=count*3, sources=count, real=count, gen=count*2, repeat=0)
+
+class DeepReviewTest(unittest.TestCase):
+    def test_rates_do_not_mix_apps_or_steam_ui(self):
+        r = Rates()
+        self.assertIsNone(r.update(status(1e9, count=30)))
+        self.assertEqual(r.update(status(2e9, count=60))["sources"], 30)
+        self.assertIsNone(r.update(status(3e9, app=43, count=120)))
+        self.assertEqual(r.update(status(4e9, app=43, count=150))["sources"], 30)
+        self.assertIsNone(r.update(status(5e9, app=43, menu=True, count=240)))
+        self.assertIsNone(r.update(status(6e9, app=43, count=270)))
+        self.assertEqual(r.update(status(7e9, app=43, count=300))["sources"], 30)
+
+    def test_fast_polling_accumulates_a_valid_interval(self):
+        r = Rates()
+        r.update(status(1e9, count=30))
+        self.assertIsNone(r.update(status(1.1e9, count=33)))
+        self.assertIsNone(r.update(status(1.1e9, count=33)))
+        self.assertEqual(r.update(status(1.3e9, count=39))["sources"], 30)
+
+    def test_damaged_game_book_is_safe_and_preserves_valid_samples(self):
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d)/"games.json"
+            p.write_text(json.dumps({"games": {"app:42|90|hand": {
+                "sessions": [None, "bad", {"real": 30}, {"real": 10**400}],
+                "point": "invalid", "updated": "invalid"},
+                "app:43|90|hand": {"sessions": None}}}))
+            book = GameBook(p)
+            a = book.profile(42,90,False)
+            self.assertIsNone(a["point"])
+            self.assertEqual(a["median_real"],30)
+            self.assertEqual(book.profile(43,90,False)["sessions"],0)
+            book.note_point(42,90,False,30,10,45)
+            self.assertEqual(book.profile(42,90,False)["point"],30)
+
+    def test_missing_pace_is_not_a_healthy_fg_window(self):
+        from gfg_plugin.governor import healthy
+        samples = [dict(real=40, pace=None, pace_required=True)]*8
+        self.assertIsNone(healthy(samples,40,True)["ok"])
+        self.assertTrue(healthy([dict(real=40,pace=None)]*8,40,True)["ok"])
+        self.assertFalse(healthy([dict(real=20,pace=None,pace_required=True)]*8,40,True)["ok"])
+        self.assertTrue(healthy([dict(real=40,pace=1.,pace_required=True)]*8,40,True)["ok"])
+
+    def test_inconclusive_trial_cannot_hold_ceiling_indefinitely(self):
+        from gfg_plugin.pilot import PointPilot, TRIAL_TIMEOUT_S
+        from helpers import Clock
+        clock = Clock()
+        p = PointPilot(clock=clock)
+        p.trial_from, p.trial_cap = 30, 35
+        p._go("trial","test",30)
+        clock.t += TRIAL_TIMEOUT_S + 1
+        result = p._trial(dict(at_ceiling=False),[30,35,40])
+        self.assertEqual(p.phase,"locked")
+        self.assertEqual(result["base_fps"],30)
+        self.assertFalse(result["hold_ceiling"])
+
+    def test_pilot_cannot_accept_trial_with_unknown_pace(self):
+        from gfg_plugin.pilot import PointPilot
+        from helpers import Clock
+        clock = Clock()
+        p = PointPilot(clock=clock)
+        p.trial_from, p.trial_cap = 30,35
+        p._go("trial","test",30)
+        for _ in range(10):
+            clock.t += 1
+            result = p._trial(dict(game=True,confirmed=True,real=35,pace=None,
+                                   pace_required=True,at_ceiling=True),[30,35,40])
+        self.assertEqual(p.phase,"trial")
+        self.assertEqual(p.promotions,0)
+
+    def test_autopilot_rejects_invalid_sensor_data(self):
+        from gfg_plugin.autopilot import Autopilot
+        a = Autopilot()
+        a.decide({"percent":float("inf")},float("inf"))
+        self.assertFalse(a.hot)
+        self.assertFalse(a.low_battery)
+        a.decide({"percent":10},90)
+        a.decide({"percent":"bad"},"bad")
+        self.assertTrue(a.hot)
+        self.assertTrue(a.low_battery)
+
+    def test_fault_rates_follow_same_context_and_time_as_fps(self):
+        r = Rates()
+        r.update(dict(status(1e9,count=30),over_budget=100,ring_miss=20))
+        v = r.update(dict(status(3e9,count=90),over_budget=104,ring_miss=22))
+        self.assertEqual((v["over_budget"],v["ring_miss"]),(2.,1.))
+        self.assertIsNone(r.update(dict(status(4e9,app=43,count=120),over_budget=150,ring_miss=70)))
+        v = r.update(dict(status(5e9,app=43,count=150),over_budget=150,ring_miss=70))
+        self.assertEqual((v["over_budget"],v["ring_miss"]),(0.,0.))
+        self.assertIsNone(r.update(dict(status(20e9,app=43,count=600),over_budget=200,ring_miss=100)))
+        v = r.update(dict(status(21e9,app=43,count=630),over_budget=200,ring_miss=100))
+        self.assertEqual((v["over_budget"],v["ring_miss"]),(0.,0.))
+
+    def test_incomplete_window_breaks_consecutive_failure_streak(self):
+        from gfg_plugin.governor import PowerGovernor
+        from helpers import Clock
+        g=PowerGovernor(None,None,clock=Clock())
+        g.tdp=10
+        g.ceiling=15
+        g.fail_streak=1
+        g._decide(10,{"ok":None,"reason":"incomplete-pace"},None)
+        self.assertEqual(g.fail_streak,0)
+        self.assertEqual(g.tdp,10)
+
+    def test_floor_backoff_saturates_even_for_large_failure_count(self):
+        from gfg_plugin.governor import PowerGovernor, FLOOR_BACKOFF_MAX_S
+        from helpers import Clock
+        c=Clock()
+        g=PowerGovernor(None,None,clock=c)
+        g.floors[30]=(9,c()+10,1000000)
+        g._failed(30,9)
+        self.assertEqual(g.floors[30][1],c()+FLOOR_BACKOFF_MAX_S)
+
+
+==== FILE: tests/test_device_lcd.py | BLOB: 4c1242025fde2c31cad5fb329b966431491f4405 ====
+import sys
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "py_modules"))
+
+from gfg_plugin.governor_device import target_for  # noqa: E402
+
+
+class LcdTargetTest(unittest.TestCase):
+    def test_stock_lcd_is_60(self):
+        self.assertEqual(target_for("lcd", external=False, current_hz=60)["target"], 60)
+
+    def test_unlocked_lcd_follows_its_panel(self):
+        # user, 3.1.0: some LCD panels are unlocked to about 75 Hz
+        self.assertEqual(target_for("lcd", external=False, current_hz=75)["target"], 75)
+
+    def test_dock_stays_60(self):
+        self.assertEqual(target_for("lcd", external=True, current_hz=75)["target"], 60)
+
+
+if __name__ == "__main__":
+    unittest.main()
+
+
+==== FILE: tests/test_engine_gate.py | BLOB: 9131a5d7d88ada2fc7d253e414f0cdb0a8c7a094 ====
+import sys
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "py_modules"))
+
+from gfg_plugin.engine_gate import gate  # noqa: E402
+
+
+class EngineGateTest(unittest.TestCase):
+    """User, 3.1.0: install the engine, reboot, only then the panel."""
+
+    def test_fresh_plugin_asks_to_install(self):
+        self.assertEqual(gate(None, "k-1", False, "b1", {})["state"], "install")
+
+    def test_installed_in_this_boot_asks_to_reboot(self):
+        self.assertEqual(gate("k-1", "k-1", True, "b1", {"boot_id": "b1", "version": "k-1"})["state"], "reboot")
+
+    def test_after_reboot_the_panel_opens(self):
+        self.assertEqual(gate("k-1", "k-1", True, "b2", {"boot_id": "b1", "version": "k-1"})["state"], "ready")
+
+    def test_a_plugin_update_with_a_new_engine_asks_to_install_again(self):
+        g = gate("k-1", "k-2", True, "b2", {"boot_id": "b1", "version": "k-1"})
+        self.assertEqual((g["state"], g["update"]), ("install", True))
+
+    def test_switch_from_pro_and_retry(self):
+        old, new = "kedavra-4.1.0-Pro", "kedavra-4.1.0-Lite.2"
+        self.assertTrue(gate(old, new, True, "b1", {})["replace"])
+        self.assertTrue(gate(old, new, True, "b1", {"version": new, "error": "old refusal"})["replace"])
+        self.assertEqual(gate(new, new, True, "b1", {"version": new, "boot_id": "b1"})["state"], "reboot")
+
+    def test_a_failed_install_keeps_the_panel_locked(self):
+        g = gate(None, "k-1", False, "b1", {"error": "libfoo.so not found", "version": "k-1"})
+        self.assertEqual(g["state"], "failed")
+        self.assertIn("libfoo", g["error"])
+
+    def test_rebooted_but_not_mounted_is_a_failure(self):
+        self.assertEqual(gate("k-1", "k-1", False, "b2", {"boot_id": "b1", "version": "k-1"})["state"], "failed")
+
+    def test_disabled_runtime_offers_reinstall_even_when_mounted(self):
+        self.assertEqual(gate("k-1", "k-1", True, "b2", {}, disabled=True)["state"], "install")
+
+    def test_an_engine_installed_before_3_1_and_running_opens_the_panel(self):
+        self.assertEqual(gate("k-1", "k-1", True, "b2", {})["state"], "ready")
+
+
+if __name__ == "__main__":
+    unittest.main()
+
+
+==== FILE: tests/test_game_model_persistence.py | BLOB: 67d57c326c8b644d877ce18b0a1f2d7eb8fd1ed0 ====
+"""Persistence errors must not poison a valid learned-point cache."""
+import json
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+import helpers
+from gfg_plugin.game_model import GameModelStore
+
+class GameModelPersistenceTest(unittest.TestCase):
+    def setUp(self):
+        work = tempfile.TemporaryDirectory()
+        self.addCleanup(work.cleanup)
+        self.path = Path(work.name) / "model.json"
+        self.now = 1000.0
+        self.model = GameModelStore(self.path, clock=lambda: self.now)
+        self.key = "app:42|90|cap40"
+
+    def test_failed_replace_preserves_disk_and_allows_immediate_retry(self):
+        self.assertTrue(self.model.record(self.key, "tdp", 12))
+        initial = self.path.read_bytes()
+        self.now += 60
+        with patch("gfg_plugin.game_model.os.replace", side_effect=OSError("disk full")):
+            self.assertFalse(self.model.record(self.key, "tdp", 11))
+        self.assertEqual(self.path.read_bytes(), initial)
+        self.assertEqual(list(self.path.parent.glob("*.tmp")), [])
+        self.assertTrue(self.model.record(self.key, "tdp", 11))
+        loaded = GameModelStore(self.path, clock=lambda: self.now)
+        self.assertEqual(loaded.get(self.key)["tdp_w"], 11)
+        self.assertFalse(self.model.record(self.key, "tdp", 10))
+
+    def test_failed_owner_change_cannot_replace_valid_cache(self):
+        self.assertTrue(self.model.record(self.key, "tdp", 12))
+        before = self.path.read_bytes()
+        self.now += 60
+        self.model.owner = (1000, 1000)
+        with patch("gfg_plugin.game_model.os.geteuid", return_value=0), patch(
+            "gfg_plugin.game_model.os.chown", side_effect=OSError("denied")
+        ):
+            self.assertFalse(self.model.record(self.key, "tdp", 11))
+        self.assertEqual(self.path.read_bytes(), before)
+        self.assertEqual(list(self.path.parent.glob("*.tmp")), [])
+
+    def test_failed_floor_write_keeps_previous_valid_json(self):
+        self.assertTrue(self.model.record_floor_failure("app:42|90", "cap40", 11))
+        before = json.loads(self.path.read_text())
+        with patch("gfg_plugin.game_model.os.replace", side_effect=OSError("read only")):
+            self.assertFalse(self.model.record_floor_failure("app:42|90", "cap40", 10))
+        self.assertEqual(json.loads(self.path.read_text()), before)
+        self.assertEqual(list(self.path.parent.glob("*.tmp")), [])
+
+
+==== FILE: tests/test_host_sensors.py | BLOB: 85ad39a9c6dfc7f9382b886b746232747d2619c8 ====
+import tempfile
+import unittest
+from pathlib import Path
+
+import helpers  # noqa: F401
+
+from gfg_plugin.host_sensors import HostSensors
+
+
+class HostSensorsTest(unittest.TestCase):
+    def test_reads_and_reuses_discovered_hwmons(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            for i, (name, files) in enumerate([("acpitz", {"temp1_input": "40000"}),
+                                               ("steamdeck_hwmon", {"fan1_input": "3100"}),
+                                               ("amdgpu", {"temp1_input": "61500"})]):
+                h = root / "hwmon" / f"hwmon{i}"
+                h.mkdir(parents=True)
+                (h / "name").write_text(name + "\n")
+                for f, v in files.items():
+                    (h / f).write_text(v + "\n")
+            t = [0.0]
+            s = HostSensors(hwmon_root=root / "hwmon", drm_root=root / "drm", power_supply_root=root / "ps",
+                            proc_stat=root / "stat", clock=lambda: t[0])
+            v = s.sample()
+            self.assertEqual((v["temp_c"], v["fan_rpm"]), (61.5, 3100.0))
+            (root / "hwmon/hwmon2/temp1_input").write_text("70000\n")
+            (root / "hwmon/hwmon2/name").write_text("renamed\n")  # names are not read again until rediscovery
+            t[0] = 3.0
+            self.assertEqual(s.sample()["temp_c"], 70.0)
+            t[0] = 3.0 + HostSensors.DISCOVER_S
+            self.assertIsNone(s.sample()["temp_c"])  # rediscovered: no amdgpu or k10temp hwmon left
+
+    def test_nonfinite_and_truncated_sensor_values(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            h = root / "hwmon/hwmon0"
+            h.mkdir(parents=True)
+            (h/"name").write_text("amdgpu")
+            (h/"temp1_input").write_text("nan")
+            (root/"stat").write_text("cpu 1 2\ncpu0 1 2\n")
+            s = HostSensors(hwmon_root=root/"hwmon", drm_root=root/"drm",
+                            power_supply_root=root/"ps", proc_stat=root/"stat")
+            v = s.sample()
+            self.assertIsNone(v["temp_c"])
+            self.assertIsNone(v["cpu_total_pct"])
+
+    def test_cpu_clock_is_read_only_and_cached(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            clock = [0.0]
+            s = HostSensors(hwmon_root=root / "hwmon", drm_root=root / "drm", power_supply_root=root / "ps", proc_stat=root / "stat", cpufreq_root=root, clock=lambda: clock[0])
+            (root / "scaling_max_freq").write_text("2500000")
+            (root / "cpuinfo_max_freq").write_text("3500000")
+            self.assertEqual(s.sample()["cpu_cap_khz"],2500000)
+            self.assertEqual(s.sample()["cpu_max_khz"],3500000)
+            (root / "scaling_max_freq").write_text("3500000")
+            self.assertEqual(s.sample()["cpu_cap_khz"],2500000)
+            clock[0] = 3.0
+            self.assertEqual(s.sample()["cpu_cap_khz"],3500000)
+            (root / "scaling_max_freq").unlink()
+            self.assertIsNone(s.sample(force=True)["cpu_cap_khz"])
+
+    def test_lite_does_not_duplicate_battery_reads(self):
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            s = HostSensors(hwmon_root=root, drm_root=root, power_supply_root=root, proc_stat=root/"stat", cpufreq_root=root, include_battery=False)
+            with patch.object(s,"_battery",side_effect=AssertionError("duplicate battery read")):
+                self.assertNotIn("battery_pct",s.sample(force=True))
+
+    def test_lite_gpu_clock_not_read_and_device_recovers(self):
+        from unittest.mock import patch
+        from gfg_plugin import host_sensors
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            first = root / "drm/card0/device"
+            first.mkdir(parents=True)
+            (first / "gpu_busy_percent").write_text("70")
+            (first / "pp_dpm_sclk").write_text("0: 1000Mhz *")
+            s = HostSensors(drm_root=root / "drm", hwmon_root=root / "hwmon",
+                            include_gpu_clock=False)
+            original = host_sensors._read
+            with patch.object(host_sensors, "_read", wraps=original) as read:
+                self.assertEqual(s._gpu(), {"gpu_busy_pct": 70.0, "gpu_clock_mhz": None})
+                (first / "gpu_busy_percent").write_text("45")
+                self.assertEqual(s._gpu()["gpu_busy_pct"], 45.0)
+                (first / "gpu_busy_percent").unlink()
+                second = root / "drm/card1/device"
+                second.mkdir(parents=True)
+                (second / "gpu_busy_percent").write_text("60")
+                self.assertEqual(s._gpu()["gpu_busy_pct"], 60.0)
+                self.assertFalse(any(call.args[0].name == "pp_dpm_sclk" for call in read.call_args_list))
+            full = HostSensors(drm_root=root / "drm")
+            (second / "pp_dpm_sclk").write_text("0: 1000Mhz *")
+            self.assertEqual(full._gpu()["gpu_clock_mhz"], 1000.0)
+
+
+==== FILE: tests/test_kedavra_ctl.py | BLOB: d8519046bc13875a831d8bb2371c6db100c3c3a9 ====
+# SPDX-License-Identifier: GPL-3.0-or-later
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parent / "py_modules"))
+from gfg_plugin.kedavra import ctl as kedavra_ctl  # noqa: E402
+
+KEDAVRA = HERE.parent  # tools/kfg_pacing.py is vendored at the repo root
+
+
+class Recorder:
+    def __init__(self):
+        self.calls = []
+
+    def __call__(self, argv, **kw):
+        self.calls.append(argv)
+        self.envs = getattr(self, "envs", []) + [kw.get("env")]
+        if argv[0].endswith("python3") or argv[0] == sys.executable:
+            return subprocess.run(argv, **kw)
+        return subprocess.CompletedProcess(argv, 0, "", "")
+
+
+class ControlTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self.now = 1000.0
+        self.rec = Recorder()
+        plugin = self.tmp / "plugin"
+        (plugin / "bin").mkdir(parents=True)
+        self.ctl = kedavra_ctl.Control(self.tmp / "home", plugin, runner=self.rec, clock=lambda: self.now)
+        self.ctl.runtime = self.tmp / "run"
+        self.ctl.runtime.mkdir()
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp)
+
+    def test_absent_engine_is_not_reported_running(self):
+        s = self.ctl.status()
+        self.assertEqual(s["engine"], "absent")
+        self.assertFalse(s["fresh"])
+
+    def test_stale_status_is_not_running(self):
+        p = self.ctl.runtime / "kedavra-status.json"
+        p.write_text(json.dumps({"multiplier": 3, "state": "active"}))
+        os.utime(p, (self.now - 10, self.now - 10))
+        s = self.ctl.status()
+        self.assertEqual(s["engine"], "stale")
+        os.utime(p, (self.now - 1, self.now - 1))
+        s = self.ctl.status()
+        self.assertEqual(s["engine"], "running")
+        self.assertEqual(s["multiplier"], 3)
+
+    def test_invalid_or_future_status_cannot_be_fresh(self):
+        p = self.ctl.runtime / "kedavra-status.json"
+        for value in ([], 5, "invalid", None):
+            p.write_text(json.dumps(value))
+            os.utime(p, (self.now, self.now))
+            self.assertFalse(self.ctl.status()["fresh"])
+        p.write_text(json.dumps({"state": "active"}))
+        os.utime(p, (self.now+100, self.now+100))
+        self.assertFalse(self.ctl.status()["fresh"])
+
+    def test_gamescopectl_does_not_inherit_decky_libraries(self):
+        os.environ["LD_LIBRARY_PATH"] = "/tmp/_MEI1234"
+        try:
+            self.ctl.set_var("kfg_multiplier",2)
+        except Exception:
+            pass
+        finally:
+            del os.environ["LD_LIBRARY_PATH"]
+        env = self.rec.envs[0]
+        self.assertIsNotNone(env)
+        self.assertNotIn("LD_LIBRARY_PATH", env)
+
+if __name__ == "__main__":
+    unittest.main()
+
+class AllowlistTest(unittest.TestCase):
+    def test_only_four_engine_commands(self):
+        self.assertEqual(set(kedavra_ctl.Control.VARS),{"kfg_multiplier","kfg_base_fps","kfg_auto_floor","kfg_policy"})
+        c=kedavra_ctl.Control(Path("/tmp"),Path("/tmp"))
+        with self.assertRaises(ValueError): c.set_var("kfg_hud","path")
+        with self.assertRaises(ValueError): c.set_var("kfg_sr",1)
+
+
+==== FILE: tests/test_kedavra_install.py | BLOB: f5da692379898e406541dfed98178cfb4449277f ====
+# SPDX-License-Identifier: GPL-3.0-or-later
+import errno
+from unittest.mock import patch
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+import unittest
+import zipfile
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parent / "py_modules"))
+from gfg_plugin.kedavra import install as kedavra_install  # noqa: E402
+
+
+class FakeSystem:
+    """Stands in for ldd, findmnt, systemctl and setcap."""
+
+    def __init__(self):
+        self.calls = []
+        self.missing = []
+        self.mounted = False
+        self.version_rc = 0
+        self.enabled = False
+
+    def __call__(self, argv, timeout=20, **kw):
+        self.calls.append(argv)
+        cmd = Path(argv[0]).name
+        if cmd == kedavra_install.LOADER and "--list" in argv:
+            return 0, "".join(f"\t{m} => not found\n" for m in self.missing) + "\tlibc.so.6 => /usr/lib/libc.so.6\n"
+        if cmd == "findmnt":
+            return (0, "/dev/x[/var/lib/kedavra/runtime/bin/gamescope]\n") if self.mounted else (1, "")
+        if cmd == "systemctl":
+            if argv[1] == "enable":
+                self.enabled = True
+            if argv[1] == "disable":
+                self.enabled = False
+            if argv[1] == "is-enabled":
+                return 0, "enabled\n" if self.enabled else "disabled\n"
+            return 0, ""
+        if cmd == kedavra_install.LOADER and "--version" in argv:
+            return self.version_rc, "gamescope version kedavra\n"
+        if cmd == "cat":
+            try:
+                return 0, Path(argv[1]).read_text()
+            except OSError as e:
+                return 1, str(e)
+        return 0, ""
+
+
+class InstallerTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self.root = self.tmp / "root"
+        plugin = self.tmp / "plugin"
+        for d in ("runtime/bin", "runtime/lib"):
+            (plugin / d).mkdir(parents=True)
+        (plugin / "runtime/bin/gamescope").write_text("binary")
+        (plugin / "runtime/bin/gamescopectl").write_text("binary")
+        (plugin / "runtime/lib" / kedavra_install.LOADER).write_text("loader")
+        (plugin / "runtime/VERSION").write_text("kedavra-test\n")
+        (self.root / "usr/bin").mkdir(parents=True)
+        (self.root / "usr/bin/gamescope").write_text("stock")
+        (self.root / "etc").mkdir()
+        (self.root / "etc/os-release").write_text('ID=steamos\nPRETTY_NAME="SteamOS"\nVERSION_ID=3.7\n')
+        (self.root / "proc").mkdir()
+        self.sys = FakeSystem()
+        self.inst = kedavra_install.Installer(plugin, self.tmp / "home", root=self.root, run=self.sys)
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp)
+
+    def test_install_writes_unit_and_runtime(self):
+        r = self.inst.install()
+        self.assertTrue(r["needs_reboot"])
+        self.assertTrue((self.root / "var/lib/kedavra/runtime/bin/gamescope").exists())
+        self.assertEqual(self.inst.installed_version(), "kedavra-test")
+        unit = (self.root / "etc/systemd/system" / kedavra_install.UNIT_NAME).read_text()
+        self.assertIn("Before=display-manager.service", unit)
+        self.assertTrue(self.sys.enabled)
+        self.assertTrue(any(c[0] == "setcap" for c in self.sys.calls))
+        # The stock binary is never touched.
+        self.assertEqual((self.root / "usr/bin/gamescope").read_text(), "stock")
+
+    def test_install_refuses_missing_libraries(self):
+        self.sys.missing = ["libstdc++.so.6"]
+        with self.assertRaises(RuntimeError) as e:
+            self.inst.install()
+        self.assertIn("libstdc++", str(e.exception))
+        self.assertFalse((self.root / "var/lib/kedavra/runtime").exists())
+        self.assertFalse(self.sys.enabled)
+
+    def test_install_checks_with_bundled_loader(self):
+        self.inst.install()
+        lists = [c for c in self.sys.calls if "--list" in c]
+        self.assertTrue(lists and all(Path(c[0]).name == kedavra_install.LOADER for c in lists))
+        self.assertFalse(any(Path(c[0]).name == "ldd" for c in self.sys.calls))
+        boot = (self.root / "var/lib/kedavra/boot.sh").read_text()
+        self.assertIn("runtime/lib/" + kedavra_install.LOADER, boot)
+        self.assertNotIn("ldd \"$BIN\"", boot)
+
+    def test_old_bundle_without_loader_is_refused(self):
+        (self.inst.bundle / "lib" / kedavra_install.LOADER).unlink()
+        with self.assertRaises(RuntimeError) as e:
+            self.inst.install()
+        self.assertIn(kedavra_install.LOADER, str(e.exception))
+
+    def test_install_refuses_broken_binary(self):
+        self.sys.version_rc = 1
+        with self.assertRaises(RuntimeError):
+            self.inst.install()
+        self.assertFalse(self.sys.enabled)
+
+    def test_upgrade_preserves_previous_runtime_on_staging_failure(self):
+        self.inst.install()
+        (self.inst.bundle / "VERSION").write_text("candidate\n")
+        original_run = self.inst.run
+        self.inst.run = lambda argv, **kw: (1, "denied") if argv[0] == "setcap" else original_run(argv, **kw)
+        with self.assertRaisesRegex(RuntimeError, "setcap"):
+            self.inst.install()
+        self.assertEqual(self.inst.installed_version(), "kedavra-test")
+        self.inst.run = original_run
+        self.inst.install()
+        self.assertEqual(self.inst.installed_version(), "candidate")
+        self.assertFalse((self.inst.var / "runtime.new").exists())
+
+    def test_failed_activation_restores_installed_runtime_and_scripts(self):
+        self.inst.install()
+        self.inst.boot.write_text("original")
+        (self.inst.bundle / "VERSION").write_text("candidate")
+        self.inst.run = lambda args, **kw: (1, "denied") if args[:2]==["systemctl","enable"] else self.sys(args, **kw)
+        with self.assertRaisesRegex(RuntimeError, "systemctl enable"):
+            self.inst.install()
+        self.assertEqual(self.inst.installed_version(), "kedavra-test")
+        self.assertEqual(self.inst.boot.read_text(), "original")
+        self.inst.run = self.sys
+        self.inst.install()
+        self.assertEqual(self.inst.installed_version(), "candidate")
+
+    def test_low_space_upgrade_reuses_only_identical_installed_libraries(self):
+        lib = self.inst.bundle / "lib"
+        (lib / "changed").write_bytes(b"old")
+        self.inst.install()
+        loader = self.inst.runtime / "lib" / kedavra_install.LOADER
+        inode = loader.stat().st_ino
+        (lib / "changed").write_bytes(b"new")
+        stale = self.inst.var / "runtime.new"
+        stale.mkdir()
+        (stale / "leftover").write_bytes(b"incomplete")
+        self.inst.install()
+        self.assertEqual(inode, loader.stat().st_ino)
+        self.assertEqual((self.inst.runtime / "lib/changed").read_bytes(), b"new")
+        self.assertFalse(stale.exists())
+
+    def test_enospc_during_copy_preserves_previous_and_cleans_stage(self):
+        self.inst.install()
+        (self.inst.bundle / "VERSION").write_text("update")
+        with patch.object(shutil, "copy2", side_effect=OSError(errno.ENOSPC, "full")):
+            with self.assertRaisesRegex(RuntimeError, "No free blocks or inodes"):
+                self.inst.install()
+        self.assertEqual(self.inst.installed_version(), "kedavra-test")
+        self.assertFalse((self.inst.var / "runtime.new").exists())
+        self.inst.install()
+        self.assertEqual(self.inst.installed_version(), "update")
+
+    def test_preflight_exception_preserves_runtime_and_cleans_stage(self):
+        self.inst.install()
+        (self.inst.bundle / "VERSION").write_text("candidate")
+        with patch.object(self.inst, "_missing_libs", side_effect=OSError(errno.EIO, "read error")):
+            with self.assertRaises(OSError):
+                self.inst.install()
+        self.assertEqual(self.inst.installed_version(), "kedavra-test")
+        self.assertFalse((self.inst.var / "runtime.new").exists())
+        self.inst.install()
+        self.assertEqual(self.inst.installed_version(), "candidate")
+
+    def _previous_pro(self):
+        (self.inst.bundle / "VERSION").write_text("kedavra-4.1.0-Pro")
+        self.inst.install()
+        self.inst.previous_limits.parent.mkdir(parents=True, exist_ok=True)
+        self.inst.previous_limits.write_text(kedavra_install.LEGACY_LIMITS)
+        self.inst.previous_limits.chmod(0o640)
+        self.inst.previous_profile.parent.mkdir(parents=True, exist_ok=True)
+        self.inst.previous_profile.write_text("/proc/sys/vm/swappiness\\t60\\n")
+        self.sys.mounted = True
+        (self.inst.bundle / "VERSION").write_text("kedavra-4.1.0-Lite.2")
+
+    def test_replace_mounted_pro_in_one_install(self):
+        self._previous_pro()
+        self.sys.calls.clear()
+        result = self.inst.install()
+        self.assertTrue(result["replaced_previous"])
+        self.assertTrue(result["needs_reboot"])
+        self.assertEqual(self.inst.installed_version(), "kedavra-4.1.0-Lite.2")
+        self.assertFalse(self.inst.previous_limits.exists())
+        self.assertTrue(self.inst.previous_profile.exists())
+        self.assertNotIn("profile.sh", self.inst.unit.read_text())
+        self.assertFalse(any(c[0] in ("umount", "mount") for c in self.sys.calls))
+        self.assertTrue(self.sys.enabled)
+
+    def test_replace_pro_preflight_failure_keeps_previous(self):
+        self._previous_pro()
+        self.sys.version_rc = 1
+        with self.assertRaises(RuntimeError):
+            self.inst.install()
+        self.assertEqual(self.inst.installed_version(), "kedavra-4.1.0-Pro")
+        self.assertEqual(self.inst.previous_limits.read_text(), kedavra_install.LEGACY_LIMITS)
+        self.assertTrue(self.sys.enabled)
+
+    def test_replace_pro_activation_failure_restores_limits_and_runtime(self):
+        self._previous_pro()
+        original_unit = self.inst.unit.read_bytes()
+        self.inst.run = lambda args, **kw: (1, "denied") if args[:2]==["systemctl","enable"] else self.sys(args, **kw)
+        with self.assertRaisesRegex(RuntimeError, "systemctl enable"):
+            self.inst.install()
+        self.assertEqual(self.inst.installed_version(), "kedavra-4.1.0-Pro")
+        self.assertEqual(self.inst.unit.read_bytes(), original_unit)
+        self.assertEqual(self.inst.previous_limits.read_text(), kedavra_install.LEGACY_LIMITS)
+        self.assertEqual(self.inst.previous_limits.stat().st_mode & 0o777, 0o640)
+
+    def test_custom_memlock_not_deleted(self):
+        self._previous_pro()
+        self.inst.previous_limits.write_text("custom configuration")
+        with self.assertRaisesRegex(RuntimeError, "custom contents"):
+            self.inst.install()
+        self.assertEqual(self.inst.previous_limits.read_text(), "custom configuration")
+        self.assertEqual(self.inst.installed_version(), "kedavra-4.1.0-Pro")
+
+    def test_uninstall(self):
+        self.inst.install()
+        self.sys.mounted = True
+        r = self.inst.uninstall()
+        self.assertTrue(r["needs_reboot"])
+        self.assertFalse(self.sys.enabled)
+        self.assertTrue((self.root / "var/lib/kedavra/state/disabled").exists())
+
+    def test_healthy_only_with_fresh_status(self):
+        self.inst.install()
+        state = self.root / "var/lib/kedavra/state"
+        (state / "trial").touch()
+        self.assertFalse(self.inst.mark_healthy())
+        st = self.root / "run/user/1000/kedavra-status.json"
+        st.parent.mkdir(parents=True)
+        st.write_text('{"lite_capable": true}')
+        self.assertFalse(self.inst.mark_healthy())  # status alone is not proof of the mount
+        self.inst.target.unlink()
+        os.link(self.inst.runtime / "bin/gamescope", self.inst.target)
+        st.write_text("{}")
+        self.assertFalse(self.inst.mark_healthy())  # a previous/non-Lite status is not proof
+        st.write_text('{"lite_capable": true}')
+        self.assertTrue(self.inst.mark_healthy())
+        self.assertTrue((state / "healthy").exists())
+        os.utime(st, (time.time() - 60, time.time() - 60))
+        (state / "healthy").unlink()
+        self.assertFalse(self.inst.mark_healthy())
+
+    def test_runtime_identity_after_atomic_switch(self):
+        self._previous_pro()
+        self.inst.target.unlink()
+        os.link(self.inst.runtime / "bin/gamescope", self.inst.target)
+        self.assertTrue(self.inst._mounted_ours())
+        self.inst.install()
+        self.assertFalse(self.inst._mounted_ours())  # old inode remains mounted
+        self.inst.target.unlink()
+        os.link(self.inst.runtime / "bin/gamescope", self.inst.target)
+        self.assertTrue(self.inst._mounted_ours())
+
+    def test_boot_script_rolls_back_unhealthy_boot(self):
+        self.inst.install()
+        script = (self.root / "var/lib/kedavra/boot.sh").read_text()
+        state = self.root / "var/lib/kedavra/state"
+        # Run the real boot script with stub ldd/findmnt/mount on PATH.
+        stub = self.tmp / "stub"
+        stub.mkdir()
+        log = self.tmp / "mounts"
+        for name, body in (("findmnt", "exit 1"), ("mount", f'echo "$@" >> {log}')):
+            p = stub / name
+            p.write_text(f"#!/bin/sh\n{body}\n")
+            p.chmod(0o755)
+        binary = self.root / "var/lib/kedavra/runtime/bin/gamescope"
+        binary.write_text("#!/bin/sh\necho version\n")
+        binary.chmod(0o755)
+        loader = self.root / "var/lib/kedavra/runtime/lib" / kedavra_install.LOADER
+        loader.write_text("#!/bin/sh\necho ok\n")
+        loader.chmod(0o755)
+        env = dict(os.environ, PATH=f"{stub}:{os.environ['PATH']}")
+        script = script.replace("/usr/bin/gamescope", str(self.root / "usr/bin/gamescope"))
+        boot = self.tmp / "boot.sh"
+        boot.write_text(script)
+
+        subprocess.run(["sh", str(boot)], env=env, check=True)  # boot 1: mounts, trial
+        self.assertTrue((state / "trial").exists())
+        self.assertEqual(len(log.read_text().splitlines()), 1)
+        subprocess.run(["sh", str(boot)], env=env, check=True)  # boot 2: never healthy -> rollback
+        self.assertTrue((state / "disabled").exists())
+        self.assertTrue((state / "auto_rollback").exists())
+        self.assertEqual(len(log.read_text().splitlines()), 1)
+
+
+if __name__ == "__main__":
+    unittest.main()
+
+
+==== FILE: tests/test_lifecycle_serialization.py | BLOB: a5b116754a7104c19cc0ec3c91c7e84db76b6beb ====
+import threading
+import unittest
+import helpers
+from gfg_plugin.service import Service
+
+
+class LifecycleSerializationTest(unittest.TestCase):
+    def test_stop_drains_tick_and_blocks_later_writes(self):
+        service = Service.__new__(Service)
+        service._lifecycle_lock = threading.RLock()
+        service._stopped = False
+        service.snapshot = {'stopped': True}
+        entered, release, stop_requested = (threading.Event() for _ in range(3))
+        writes = []
+        def tick():
+            entered.set()
+            self.assertTrue(release.wait(2))
+            writes.append('tick')
+            return {}
+        service._tick = tick
+        service._stop = lambda: writes.append('restore')
+        worker = threading.Thread(target=service.tick)
+        worker.start()
+        self.assertTrue(entered.wait(2))
+        def stop():
+            stop_requested.set()
+            service.stop()
+        stopper = threading.Thread(target=stop)
+        stopper.start()
+        self.assertTrue(stop_requested.wait(2))
+        release.set()
+        worker.join(2)
+        stopper.join(2)
+        self.assertFalse(worker.is_alive() or stopper.is_alive())
+        self.assertEqual(writes, ['tick', 'restore'])
+        self.assertEqual(service.tick(), service.snapshot)
+        service.stop()
+        self.assertEqual(writes, ['tick', 'restore'])
+
