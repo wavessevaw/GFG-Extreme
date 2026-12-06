@@ -161,7 +161,8 @@ function useLayout() {
   });
   return [v, next];
 }
-function Ring({ size, stroke, frac: frac2, label, sub }) {
+var Style = R.memo(() => h("style", null, css));
+var Ring = R.memo(function Ring2({ size, stroke, frac: frac2, label, sub }) {
   const r = (size - stroke) / 2 - 1, c = 2 * Math.PI * r, off2 = c * (1 - Math.max(0, Math.min(1, frac2)));
   const big = size >= 170 ? 34 : size >= 120 ? 24 : size >= 100 ? 22 : 15;
   return h(
@@ -182,8 +183,8 @@ function Ring({ size, stroke, frac: frac2, label, sub }) {
       sub && size >= 100 ? h("div", { className: "sm", style: { fontSize: size >= 170 ? 9.5 : 8 } }, sub) : null
     )
   );
-}
-function Arc({ frac: frac2, label, sub }) {
+});
+var Arc = R.memo(function Arc2({ frac: frac2, label, sub }) {
   const len = Math.PI * 83, off2 = len * (1 - Math.max(0, Math.min(1, frac2)));
   return h(
     "div",
@@ -202,12 +203,12 @@ function Arc({ frac: frac2, label, sub }) {
       sub ? h("div", { className: "sm", style: { fontSize: 9 } }, sub) : null
     )
   );
-}
+});
 var FAN_MAX = 7e3;
 var frac = (v, max) => num(v) === null || !max ? 0 : v / max;
 var off = (v, ideal, offAt) => num(v) === null ? null : Math.max(0, Math.min(1, (v - ideal) / (offAt - ideal)));
 var tone = (t) => t === null || t === void 0 ? null : `hsl(${Math.round(130 - 126 * t)},85%,${Math.round(50 + 4 * Math.sin(Math.PI * t))}%)`;
-function Mini({ frac: f, v, u, k, t }) {
+var Mini = R.memo(function Mini2({ frac: f, v, u, k, t }) {
   const size = 62, stroke = 5, r = (size - stroke) / 2 - 1, c = 2 * Math.PI * r, dash = c * (1 - Math.max(0, Math.min(1, f || 0)));
   const col = tone(t);
   return h(
@@ -226,7 +227,7 @@ function Mini({ frac: f, v, u, k, t }) {
     ),
     h("span", null, k)
   );
-}
+});
 var PHASES = ["MEASURE", "LOCK", "GUARD", "ADAPT"];
 var phaseOf = (p) => ({ measure: "MEASURE", trial: "ADAPT", demote: "ADAPT", locked: "GUARD", fixed: "LOCK" })[p] || null;
 var multText = (refresh, point, eng) => {
@@ -377,7 +378,7 @@ function Content() {
   return h(
     Focusable,
     { className: "gfg" },
-    h("style", null, css),
+    h(Style),
     h("div", { className: "top" }, h("div", { className: "brand" }, h("img", { src: LOGO }), "GFG \xB7", h("b", null, "EXTREME")), h("div", { className: "chip" }, h("i"), s?.live?.dock ? "Dock" : s?.device || "Steam Deck")),
     error ? h("div", { className: "err", role: "alert" }, error) : null,
     !s ? error ? h(Focusable, { className: "btn", label: "Retry", onClick: read }, "Retry") : h("div", { className: "sub" }, "Loading\u2026") : s.gate?.state !== "ready" ? h(Gate, { g: s.gate || {}, act, busy }) : h(Dash, { s, act, busy })
