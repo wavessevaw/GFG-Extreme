@@ -1,0 +1,510 @@
+GFG Extreme 4.1.1 Lite RC1 Build 6 | 5705640c08cffe5a5eae1b16bc0eefaf15979d50
+
+==== FILE: tests/test_lite.py | BLOB: 5519a82f32070797417d6d2b7d0475ab7d810010 ====
+import unittest
+from helpers import Clock
+from gfg_plugin.settings import normalize, MODES
+from gfg_plugin.kedavra.ctl import Control
+from sandbox.run import make_rig, play
+from sandbox.vdeck import VGame
+
+class LiteTests(unittest.TestCase):
+    def test_removed_settings_and_convars(self):
+        self.assertEqual(normalize({"power":{"enabled":True,"split":True},"engine":{"boost":True,"super_resolution":True},"profiles":{"default":{"filters":{"focus":True}}}}),{"mode":"autopilot","hud":True})
+        self.assertEqual(set(MODES),{"quality","balanced","battery","autopilot"})
+        self.assertEqual(set(Control.VARS),{"kfg_multiplier","kfg_base_fps","kfg_auto_floor","kfg_policy"})
+
+    def test_modes_and_generation_at_90_and_60(self):
+        for hz in (60,90):
+            for mode in MODES:
+                with self.subTest(hz=hz,mode=mode):
+                    r=make_rig(VGame("lite",80,noise=0),refresh=hz,objective=mode)
+                    play(r,300)
+                    self.assertEqual(r.service.snapshot["policy"]["state"],"confirmed")
+                    self.assertGreaterEqual(r.engine.cap,hz/3)
+                    self.assertLessEqual(r.power.tdp,15)
+                    r.settings.set_mode("off")
+                    play(r,20)
+                    self.assertEqual(r.engine._int("kfg_multiplier"),0)
+                    self.assertFalse(r.service.governor.owned)
+                    self.assertEqual(r.power.tdp,15)
+                    r.settings.set_mode(mode)
+                    play(r,60)
+                    self.assertGreater(r.engine.cap,0)
+                    r.service.stop()
+                    self.assertEqual(r.power.tdp,15)
+                    self.assertEqual(r.engine._int("kfg_multiplier"),0)
+
+    def test_stale_and_pro_engine_cannot_receive_commands(self):
+        r=make_rig(VGame("lite",80,noise=0))
+        play(r,100)
+        r.engine.old_engine=True
+        before=r.engine.sends
+        r.engine.step()
+        r.service.tick()
+        self.assertEqual(r.engine.sends,before)
+        self.assertFalse(r.service.snapshot["game"])
+        self.assertFalse(r.service.governor.owned)
+        self.assertEqual(r.power.tdp,15)
+        r.engine.old_engine=False
+        play(r,10)
+        self.assertTrue(r.service.snapshot["game"])
+
+    def test_idle_and_off_do_not_claim_power(self):
+        r=make_rig(VGame("lite",80,noise=0),fg="off")
+        play(r,100)
+        self.assertFalse(r.service.governor.owned)
+        self.assertEqual(r.power.tdp,15)
+        self.assertEqual(r.engine._int("kfg_multiplier"),0)
+        r.settings.set_mode("battery")
+        r.engine.app_id=769
+        play(r,20)
+        self.assertFalse(r.service.governor.owned)
+        self.assertEqual(r.engine._int("kfg_multiplier"),0)
+
+    def test_mode_switches_and_restore(self):
+        r=make_rig(VGame("lite",65,noise=0),objective="battery")
+        play(r,300)
+        for mode in ("balanced","quality","autopilot","battery","off"):
+            r.settings.set_mode(mode)
+            play(r,50)
+            self.assertEqual(r.service.snapshot["mode"],mode)
+            self.assertEqual(r.service.snapshot["policy"]["state"],"confirmed")
+        self.assertEqual(r.power.tdp,15)
+        self.assertEqual(r.engine._int("kfg_multiplier"),0)
+
+    def test_unavailable_ticks_do_not_recreate_policy_or_rates(self):
+        r=make_rig(VGame("lite",80,noise=0))
+        play(r,100)
+        r.engine.old_engine=True
+        r.service.tick()
+        coord,rates=r.service.coord,r.service.rates
+        for _ in range(10):
+            r.service.tick()
+        self.assertIs(r.service.coord,coord)
+        self.assertIs(r.service.rates,rates)
+        self.assertFalse(r.service.governor.owned)
+        r.engine.old_engine=False
+        play(r,10)
+        self.assertTrue(r.service.snapshot["game"])
+
+
+==== FILE: tests/test_lite_hud.py | BLOB: f58d3a05bdf8fb7f83935c6fec0a8b31f1c95c59 ====
+import tempfile
+import unittest
+from pathlib import Path
+from gfg_plugin.lite_hud import Hud, HEADER, items_for
+from gfg_plugin.kedavra.hud_render import render, scale_for, _logo, _atlas
+
+def snapshot():
+    return {"game":True,"refresh":90,"engine":{"fresh":True,"lite_capable":True,"state":"active","output_height":800},"live":{"fps":90,"real":30},"governor":{"tdp_w":8.5}}
+
+class LiteHudTest(unittest.TestCase):
+    def test_original_assets_and_two_rings(self):
+        items=items_for(snapshot())
+        self.assertEqual([x["label"] for x in items],["FPS · 30 REAL","TDP W"])
+        self.assertEqual([x["size"] for x in items],[54,48])
+        self.assertEqual([x["text"] for x in items],["90","8.5"])
+        for height in (800,1200,1600):
+            s=scale_for(height)
+            self.assertIsNotNone(_logo(s))
+            self.assertIn(f"fps@{s}",_atlas())
+            w,h,b=render(items,s)
+            self.assertEqual(len(b),w*h*4)
+            self.assertEqual(b[3],0)
+            self.assertIn(255,b[3::4])
+            self.assertEqual((w,h,b),render(items,s))
+        snap=snapshot()
+        snap["governor"]={}
+        self.assertEqual(items_for(snap)[1]["text"],"—")
+
+    def test_publish_rate_and_hide(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            now=[0.0]
+            path=Path(tmp)/"hud.raw"
+            h=Hud(path,lambda:now[0])
+            snap=snapshot()
+            h.tick(True,snap)
+            b=path.read_bytes()
+            magic,version,w,ht,corner,margin,seq,_=HEADER.unpack(b[:32])
+            self.assertEqual((magic,version,corner,margin),(0x4847464b,1,1,11))
+            self.assertEqual(len(b),32+w*ht*4)
+            snap["live"]["fps"]=60
+            now[0]=0.5
+            h.tick(True,snap)
+            self.assertEqual(path.read_bytes(),b)
+            now[0]=1.1
+            h.tick(True,snap)
+            self.assertNotEqual(path.read_bytes(),b)
+            updated=path.read_bytes()
+            now[0]=2.2
+            h.tick(True,snap)
+            self.assertEqual(path.read_bytes(),updated)
+            h.tick(False,snap)
+            self.assertFalse(path.exists())
+
+    def test_tile_cache_eviction_preserves_pixels_and_hot_ring(self):
+        from gfg_plugin.kedavra import hud_render as r
+        r._TILES.clear()
+        items=items_for(snapshot())
+        expected=r.render(items)
+        for i in range(140):
+            other=[dict(items[0], text=str(i), frac=i/140),items[1]]
+            r.render(other)
+        self.assertLessEqual(len(r._TILES),128)
+        self.assertEqual(expected,r.render(items))
+        self.assertTrue(any(k[5]=="8.5" for k in r._TILES))
+        r._TILES.clear()
+        self.assertEqual(expected,r.render(items))
+
+
+==== FILE: tests/test_lite_startup.py | BLOB: 0fe3bda04aa04682657a8313178f29a959db8697 ====
+"""Exercise the actual Decky entry point, with host-side paths redirected into a temp dir."""
+import asyncio
+import importlib
+import json
+import logging
+import sys
+import tempfile
+import types
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+import helpers
+
+class LiteStartupTest(unittest.IsolatedAsyncioTestCase):
+    async def test_cold_start_and_legacy_settings(self):
+        for raw, mode, hud in ((None,"autopilot",True),({"mode":"battery"},"battery",True),
+                               ({"profiles":{"default":{"objective":"quality","fg":"auto"}},"hud":{"enabled":False}},"quality",False)):
+            with self.subTest(raw=raw), tempfile.TemporaryDirectory() as td:
+                root=Path(td)
+                home=root/"home"
+                home.mkdir()
+                if raw is not None:
+                    settings=home/".config/gfg-extreme-lite/settings.json"
+                    settings.parent.mkdir(parents=True)
+                    settings.write_text(json.dumps(raw))
+                decky=types.SimpleNamespace(DECKY_USER_HOME=str(home),logger=logging.getLogger("lite-startup-test"))
+                with patch.dict(sys.modules,{"decky":decky}):
+                    backend=importlib.import_module("gfg_plugin.plugin")
+                    entry=importlib.import_module("main")
+                    self.assertIs(entry.Plugin,backend.Plugin)
+                    installer,lease,hud_cls,coexist=backend.Installer,backend.ControllerLease,backend.Hud,backend.Coexistence
+                    with patch.object(backend,"decky",decky), \
+                         patch.object(backend,"Installer",side_effect=lambda *a,**k:installer(*a,**k,root=root,run=lambda *args,**kw:(1,""))), \
+                         patch.object(backend,"ControllerLease",side_effect=lambda name:lease(name,root=root/"controller")), \
+                         patch.object(backend,"Hud",side_effect=lambda:hud_cls(root/"hud.raw")), \
+                         patch.object(backend,"Coexistence",side_effect=lambda *a,**k:coexist(*a,**k,var_root=root/"var")):
+                        plugin=entry.Plugin()
+                        await plugin._main()
+                        try:
+                            state=await plugin.get_state()
+                            self.assertEqual(state["mode"],mode)
+                            self.assertEqual(state["hud"],hud)
+                            self.assertEqual(state["gate"]["state"],"install")
+                            self.assertTrue((await plugin.set_hud(not hud))["ok"])
+                            self.assertEqual((await plugin.get_state())["hud"],not hud)
+                            self.assertTrue((await plugin.set_mode("balanced"))["ok"])
+                            self.assertEqual((await plugin.get_state())["mode"],"balanced")
+                        finally:
+                            await plugin._unload()
+
+    async def test_cached_gate_poll_does_not_dispatch_worker(self):
+        from unittest.mock import AsyncMock
+        import time
+        with patch.dict(sys.modules, {"decky": types.SimpleNamespace(logger=logging.getLogger("lite-cache-test"))}):
+            Plugin=importlib.import_module("gfg_plugin.plugin").Plugin
+        p=Plugin()
+        p._gate_cache={"state":"ready"}
+        p._gate_at=time.monotonic()
+        p.settings=type("Settings",(),{"data":{"mode":"quality","hud":True}})()
+        p.device="Steam Deck"
+        p.state={}
+        p._worker=AsyncMock(side_effect=AssertionError("cached gate used executor"))
+        self.assertEqual((await p.get_state())["gate"],{"state":"ready"})
+        p._worker.assert_not_called()
+
+    async def test_health_worker_checks_later_trials(self):
+        from unittest.mock import AsyncMock
+        with patch.dict(sys.modules, {"decky": types.SimpleNamespace(logger=logging.getLogger("lite-health-test"))}):
+            Plugin=importlib.import_module("gfg_plugin.plugin").Plugin
+        p=Plugin()
+        p.stopping=False
+        p.inst=types.SimpleNamespace(mark_healthy=lambda: True)
+        p._installer_worker=AsyncMock(side_effect=[True, False, True])
+        async def pause(_seconds):
+            if p._installer_worker.await_count == 3:
+                p.stopping=True
+        with patch("gfg_plugin.plugin.asyncio.sleep", side_effect=pause):
+            await p._health()
+        self.assertEqual(p._installer_worker.await_count, 3)
+
+
+==== FILE: tests/test_power_restore.py | BLOB: 7e453060f822be17a6ffbf075e6ac28b0f16eb6b ====
+import tempfile
+import unittest
+from pathlib import Path
+
+import helpers  # noqa: F401
+
+from gfg_plugin.governor_power import SteamDeckPowerActuator
+
+
+class RestoreFailureTest(unittest.TestCase):
+    def test_failed_restore_keeps_the_users_caps_for_the_next_claim(self):
+        with tempfile.TemporaryDirectory() as d:
+            fast, slow = Path(d, "power1_cap"), Path(d, "power2_cap")
+            fast.write_text("15000000\n")
+            slow.write_text("15000000\n")
+            a = SteamDeckPowerActuator(helper=lambda: None)
+            a._fast_path, a._slow_path = fast, slow
+            a.state.available = True
+            self.assertTrue(a._claim()["owned"])
+            fast.write_text("10000000\n")   # GFG lowered the TDP
+            slow.write_text("10000000\n")
+            a.state.expected_fast_uw = a.state.expected_slow_uw = 10_000_000
+            a._apply = lambda *_, **__: ("write-failed", "injected")
+            self.assertFalse(a.restore_if_owned()["restored"])
+            a._claim()                         # the next game
+            self.assertEqual(a.state.initial_slow_uw, 15_000_000)
+            self.assertEqual(a.state.initial_fast_uw, 15_000_000)
+
+
+class IntentJournalTest(unittest.TestCase):
+    """Governor 2.0 journal: a plugin that dies with the TDP lowered gives it back next time."""
+
+    def rig(self, d, marker=True):
+        fast, slow = Path(d, "power1_cap"), Path(d, "power2_cap")
+        fast.write_text("15000000\n")
+        slow.write_text("15000000\n")
+        a = SteamDeckPowerActuator(helper=lambda: None, marker=Path(d, "tdp-cap.json") if marker else None)
+        a._fast_path, a._slow_path = fast, slow
+        a._direct_possible = lambda: True
+        a.state.available = True
+        return a, fast, slow
+
+    def test_crash_with_lowered_tdp_is_recovered_on_next_claim(self):
+        with tempfile.TemporaryDirectory() as d:
+            a, fast, slow = self.rig(d)
+            a._claim()
+            self.assertTrue(a.set_tdp_w(10)["success"])
+            self.assertTrue(Path(d, "tdp-cap.json").exists())
+            b = SteamDeckPowerActuator(helper=lambda: None, marker=Path(d, "tdp-cap.json"))  # plugin restarted
+            b._fast_path, b._slow_path, b.state.available = fast, slow, True
+            b._direct_possible = lambda: True
+            b._claim()
+            self.assertEqual(slow.read_text().strip(), "15000000")
+            self.assertEqual(b.state.initial_slow_uw, 15_000_000)
+            self.assertFalse(Path(d, "tdp-cap.json").exists())
+
+    def test_caps_changed_by_someone_else_stay(self):
+        with tempfile.TemporaryDirectory() as d:
+            a, fast, slow = self.rig(d)
+            a._claim()
+            a.set_tdp_w(10)
+            fast.write_text("8000000\n")   # Steam's slider after the crash
+            slow.write_text("8000000\n")
+            b = SteamDeckPowerActuator(helper=lambda: None, marker=Path(d, "tdp-cap.json"))
+            b._fast_path, b._slow_path, b.state.available = fast, slow, True
+            b._claim()
+            self.assertEqual(slow.read_text().strip(), "8000000")
+            self.assertEqual(b.state.initial_slow_uw, 8_000_000)
+
+    def test_clean_restore_clears_the_marker(self):
+        with tempfile.TemporaryDirectory() as d:
+            a, _, slow = self.rig(d)
+            a._claim()
+            a.set_tdp_w(9)
+            self.assertTrue(a.restore_if_owned()["restored"])
+            self.assertEqual(slow.read_text().strip(), "15000000")
+            self.assertFalse(Path(d, "tdp-cap.json").exists())
+
+    def test_no_marker_no_write(self):
+        with tempfile.TemporaryDirectory() as d:
+            a, _, slow = self.rig(d)
+            a.marker = Path(d, "missing-dir-file", "x", "tdp-cap.json")
+            Path(d, "missing-dir-file").write_text("not a dir")
+            a._claim()
+            self.assertFalse(a.set_tdp_w(10)["success"])
+            self.assertEqual(slow.read_text().strip(), "15000000")
+
+
+if __name__ == "__main__":
+    unittest.main()
+
+
+==== FILE: tests/test_predictive_governor.py | BLOB: 2bc0a740d9387c920e1a5b7d53ed8b60527d0232 ====
+import unittest
+from helpers import Clock
+from sandbox.vdeck import VPower
+from gfg_plugin.governor import PowerGovernor
+from gfg_plugin.governor_predictive import choose_descent
+
+def samples(draw=8.0, **extra):
+    return [dict(real=30, pace=1.0, pace_required=True, temp_c=65, draw_w=draw,
+                 over_budget=0, ring_miss=0, **extra) for _ in range(6)]
+
+class PredictiveGovernorTest(unittest.TestCase):
+    def test_strict_window_and_bounds(self):
+        kw=dict(cap=30, objective="battery", current=15, floor=4, duration=6)
+        self.assertEqual(choose_descent(samples(), **kw), 12)
+        self.assertIsNone(choose_descent(samples(predictive_fresh=False), **kw))
+        self.assertIsNone(choose_descent(samples(draw=float("nan")), **kw))
+        self.assertIsNone(choose_descent(samples()[:3], **kw))
+        w=samples(); w[0]["real"]=24
+        self.assertIsNone(choose_descent(w, **kw))
+        self.assertIsNone(choose_descent(samples(), **{**kw,"objective":"quality"}))
+        self.assertEqual(choose_descent(samples(draw=14.8), **kw), 14)
+
+    def test_low_level_constructor_preserves_legacy_api(self):
+        self.assertFalse(PowerGovernor(None,None).experimental_hpcg)
+
+    def test_active_probe_rolls_back_on_severe_and_epoch(self):
+        for fault in ("severe", "epoch"):
+            with self.subTest(fault=fault):
+                clock=Clock(); p=VPower(user_tdp=15.0)
+                g=PowerGovernor(p,None,clock=clock,experimental_hpcg=True)
+                def tick(**kw):
+                    clock.t+=1
+                    p.draw=min(p.tdp,8)
+                    return g.tick(dict(game=True,key="test",objective="autopilot",cap=30,epoch=1,
+                        real=30,pace=1,pace_required=True,temp_c=65,draw_w=p.draw, **{}) | kw)
+                for _ in range(20):
+                    tick()
+                    if g.probe_from is not None: break
+                self.assertIsNotNone(g.probe_from)
+                base=g.probe_from
+                self.assertTrue(g.is_settling())
+                self.assertLess(p.tdp,base)
+                tick(**({"real":20,"pace":.7} if fault=="severe" else {"epoch":2}))
+                self.assertEqual(p.tdp,base)
+                self.assertIsNone(g.probe_from)
+                g.stop()
+                self.assertEqual(p.tdp,15)
+
+    def test_incomplete_window_cannot_commit_active_probe(self):
+        from unittest.mock import Mock
+        g=PowerGovernor(None,None,experimental_hpcg=True)
+        g.cap=30; g.tdp=9; g.ceiling=15; g.probe_from=10
+        g._restore_acquisition=Mock()
+        g._decide(20,{"ok":True,"real":30,"p5":30,"pace":1,"predictive_evidence":False},65)
+        g._restore_acquisition.assert_called_once_with(10,"predictive-insufficient-evidence")
+
+    def test_failed_rollback_retains_original_acquisition_journal(self):
+        from unittest.mock import Mock
+        clock=Clock(); p=VPower(user_tdp=15.0)
+        g=PowerGovernor(p,None,clock=clock,experimental_hpcg=True)
+        g._start("game","autopilot"); g.cap=30; g.epoch=1
+        self.assertTrue(g._write(12,"test"))
+        g.probe_from=15
+        original=p.set_tdp_w
+        p.set_tdp_w=Mock(return_value={"success":False,"state":p.status()})
+        g._restore_acquisition(15,"predictive-fault")
+        self.assertIsNotNone(g.acquisition_restore)
+        self.assertEqual(p.tdp,12)
+        p.set_tdp_w=original
+        g._retry_acquisition_restore()
+        self.assertIsNone(g.acquisition_restore)
+        self.assertEqual(p.tdp,15)
+
+    def test_sustained_binding_deficit_recovers_without_waiting_two_windows(self):
+        clock=Clock(); p=VPower(user_tdp=15)
+        g=PowerGovernor(p,None,clock=clock,experimental_hpcg=True)
+        g._start("game","autopilot"); g.cap=30; g.epoch=1
+        g._write(9,"test")
+        clock.t+=5
+        g.recent.extend([25,25,25])
+        self.assertFalse(g._predictive_recover(clock(),{"draw_w":6},65))
+        self.assertTrue(g._predictive_recover(clock(),{"draw_w":8.9},65))
+        self.assertEqual(p.tdp,11)
+
+    def test_service_default_legacy_and_explicit_predictive_opt_in(self):
+        import os
+        from unittest.mock import patch
+        from sandbox.run import make_rig
+        from sandbox.vdeck import VGame
+        for env, expected in (({}, False), ({"GFG_EXPERIMENTAL_HPCG": "0"}, False),
+                              ({"GFG_EXPERIMENTAL_HPCG": "1"}, True)):
+            with self.subTest(env=env), patch.dict(os.environ, env, clear=True):
+                rig=make_rig(VGame("default-check",60),objective="autopilot")
+                self.assertIs(rig.service.governor.experimental_hpcg, expected)
+                rig.service.stop()
+
+
+==== FILE: tests/test_response60.py | BLOB: 8c6e1186dc48c3d4632d24274ed5e3744b4d5e85 ====
+import unittest
+
+from sandbox.run import make_rig, play
+from sandbox.vdeck import VGame
+
+
+class Response60Test(unittest.TestCase):
+    def test_auto_follows_active_output_without_editing_settings(self):
+        for dock in (True, False):
+            with self.subTest(dock=dock):
+                rig = make_rig(VGame("g", 40.0), refresh=59.94, dock=dock)
+                play(rig, 15)
+                self.assertEqual(rig.service.last_policy.multiplier, 2)
+                self.assertFalse(hasattr(rig.service, 'boost'))
+                self.assertEqual(rig.settings.data["mode"], "balanced")
+                rig.engine.refresh = 90
+                play(rig, 15)
+                self.assertNotEqual(rig.service.pilot.phase, "fixed")
+                rig.engine.refresh = 60
+                play(rig, 15)
+                self.assertEqual(rig.service.last_policy.multiplier, 2)
+
+    def test_off_at_60(self):
+        rig = make_rig(VGame("g", 40.0), fg="off", refresh=60)
+        play(rig, 10)
+        self.assertEqual(rig.service.last_policy.multiplier, 0)
+
+
+==== FILE: tests/test_stable_point.py | BLOB: a2869ed887d5a9384b5ff273a621fee9363b0059 ====
+import sys
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+
+from sandbox.run import make_rig, play  # noqa: E402
+from sandbox.vdeck import VGame, VModel  # noqa: E402
+
+
+class StablePointTest(unittest.TestCase):
+    def test_locks_then_starts_there_next_time(self):
+        rig = make_rig(VGame("g", 45.0), objective="autopilot")
+        play(rig, 900)
+        g = rig.service.governor
+        self.assertTrue(g.stable, [e for e in rig.log if e["src"] == "governor"][-5:])
+        gov = [e for e in rig.log if e["src"] == "governor"]
+        kinds = [e["kind"] for e in gov]
+        locked_at = len(kinds) - kinds[::-1].index("governor-stable")
+        writes_after = [e for e in gov[locked_at:] if e["kind"] == "governor-tdp" and e["why"] == "window-held"]
+        self.assertEqual(writes_after, [])   # locked: no probing down
+        model = rig.service.governor.model
+        stable = model.get("app:1245620|90|stable")
+        self.assertIsNotNone(stable)
+        # Next launch: no full-power measurement, the stable point at once.
+        nxt = make_rig(VGame("g", 45.0), objective="autopilot")
+        nxt.service.governor.model = model
+        play(nxt, 30)
+        phases = {r["phase"] for r in nxt.timeline}
+        self.assertNotIn("measure", phases)
+        self.assertEqual(nxt.timeline[-1]["point"], int(stable["point"]))
+
+    def test_lighter_scene_unlocks(self):
+        load = {"v": 1.0}
+        rig = make_rig(VGame("g", 45.0, lambda t: load["v"]), objective="autopilot")
+        play(rig, 900)
+        self.assertTrue(rig.service.governor.stable)
+        tdp = rig.power.tdp
+        load["v"] = 1.6
+        play(rig, 300)
+        self.assertLess(rig.power.tdp, tdp)
+
+
+if __name__ == "__main__":
+    unittest.main()
+
