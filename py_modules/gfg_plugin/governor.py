@@ -156,8 +156,9 @@ def healthy(window: List[Dict[str, Any]], cap: int, temp_ok: bool, hold: float =
 
 class PowerGovernor:
     def __init__(self, actuator: Any, model: Any, clock: Callable[[], float] = time.monotonic,
-                 journal: Optional[Callable[..., None]] = None, experimental_hpcg: bool = False) -> None:
+                 journal: Optional[Callable[..., None]] = None, experimental_hpcg: bool = False, transient_guard: bool = False) -> None:
         self.experimental_hpcg = bool(experimental_hpcg)
+        self.transient_guard = bool(transient_guard and not self.experimental_hpcg)
         self.actuator = actuator
         self.model = model
         self.clock = clock
@@ -218,6 +219,8 @@ class PowerGovernor:
         self.stable_tdp: Optional[float] = None
         self.same_windows = 0                   # held windows in a row at this TDP
         self.lighter_windows = 0                # held windows in a row with the draw far under the limit
+        self._raise_evidence = deque(maxlen=6)
+        self._raise_context = None
         self._predictive_invalid = 0
         self._predictive_last_tick = None
         self._predictive_context = None
@@ -516,6 +519,9 @@ class PowerGovernor:
                         self._restore_acquisition(self.probe_from, "predictive-context-rollback")
                     return self.status()
         if sample.get("hold_ceiling"):
+            if self.transient_guard:
+                self._raise_evidence.clear()
+                self._raise_context = None
             if self.search_probe and not self._finish_search(now, False):
                 return self.status()
             self.hold = True
@@ -545,6 +551,9 @@ class PowerGovernor:
                 self.learned = False
                 self._first_level(cap)
         if self.cap <= 0:
+            if self.transient_guard:
+                self._raise_evidence.clear()
+                self._raise_context = None
             self.window = []
             self.window_start = now
             self.last = {"ok": None, "reason": "no-cap"}
@@ -563,6 +572,8 @@ class PowerGovernor:
                 return self.status()
         real = sample.get("real")
         self.recent.append(None if real is None else float(real))
+        if self.transient_guard:
+            self._observe_raise(now, sample)
         if self.search_probe:
             if self._search_guard(now, sample):
                 return self.status()
@@ -883,9 +894,67 @@ class PowerGovernor:
             self._restore_acquisition(previous, "predictive-recovery-write-failed")
         return True
 
+    def _observe_raise(self, now: float, sample: Dict[str, Any]) -> None:
+        """Evidence for a NEW raise at an established limit, never for a probe rollback."""
+        q = self._raise_evidence
+        context = (self.epoch, self.cap, self.objective, self.tdp, self.changed_at,
+                   sample.get("ac"), self.dock)
+        if (context != self._raise_context or self.probe_from is not None
+                or self.objective == "quality" or (q and not 0.5 <= now - q[-1][0] <= 2.5)):
+            q.clear()
+        self._raise_context = context
+        if self.probe_from is not None or self.objective == "quality" or self.tdp is None:
+            return
+
+        def finite(v):
+            return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+        real, pace, draw = sample.get("real"), sample.get("pace"), sample.get("draw_w")
+        # No native FPS sample means no evidence of a current gameplay deficit.
+        if not finite(real) or real < 0:
+            q.clear()
+            return
+        mask = 0
+        if real < SHORT_RATIO.get(self.objective, FAST_SHORT_RATIO) * self.cap:
+            mask |= 1
+        if finite(pace) and pace < PACE_RATIO.get(self.objective, PACE_MIN):
+            mask |= 2
+        if (sample.get("over_budget") or 0) >= 1:
+            mask |= 4
+        if (sample.get("ring_miss") or 0) > 0:
+            mask |= 8
+        if real < SEVERE_RATIO * self.cap:
+            mask |= 16
+        binding = (1 if self._binding(draw) else -1) if finite(draw) and draw > 0 else 0
+        q.append((now, mask, binding))
+
+    def _raise_fast_ready(self) -> bool:
+        # A momentary loading/streaming spike is not proof of insufficient watts.
+        # At 1 Hz this is four samples (~3 s from first to last) in Battery/Balance,
+        # six (~5 s) in Autopilot. Unknown power readings get the longer fallback.
+        q = list(self._raise_evidence)
+        n = 6 if self.objective == "autopilot" else 4
+        def ready(k, measured):
+            rows = q[-k:]
+            return (len(rows) == k and rows[-1][0] - rows[0][0] >= .8 * (k - 1)
+                    and all(mask & 16 and bound >= 0 for _, mask, bound in rows)
+                    and (not measured or sum(bound == 1 for _, _, bound in rows) >= k - 1))
+        return ready(n, True) or ready(6, False)
+
+    def _raise_window_ready(self, reason: str) -> bool:
+        # The existing two-window confirmation stays in place. Do not spend
+        # power on an old failure when the current FPS/pace has already recovered.
+        bit = {"below-cap": 1, "pace": 2, "gpu-budget": 4, "ring-miss": 8}.get(reason, 0)
+        rows = list(self._raise_evidence)[-4:]
+        return bool(bit and len(rows) == 4 and rows[-1][0] - rows[0][0] >= 2.4
+                    and rows[-1][1] & bit and sum(bool(mask & bit) for _, mask, _ in rows) >= 3)
+
     def _fast_guard(self, now: float, sample: Dict[str, Any]) -> bool:
         """Up fast: the last 3 s short of the cap at a binding limit get watts back at once."""
         probing = self.probe_from is not None and now - self.changed_at < 30.0
+        if (self.transient_guard and self.probe_from is None and self.objective != "quality"
+                and not self._raise_fast_ready()):
+            return False
         # Our own step down that did not hold is taken back after 3 s: that is not a raise, the
         # level was checked already. Anything else in Autopilot needs 5 of 6 s short.
         n = SUSTAIN_S if self.objective == "autopilot" and not probing else 3
@@ -942,6 +1011,10 @@ class PowerGovernor:
             self.healthy_since = None
             self.fast = False
             if verdict["reason"] in ("below-cap", "pace", "gpu-budget", "ring-miss"):
+                if (self.transient_guard and self.probe_from is None and self.objective != "quality"
+                        and not self._raise_window_ready(verdict["reason"])):
+                    self.fail_streak = 0
+                    return
                 severe = verdict.get("real", 0.0) < SEVERE_RATIO * self.cap
                 self.fail_streak += 1
                 self._unlock(f"window-failed:{verdict['reason']}")
