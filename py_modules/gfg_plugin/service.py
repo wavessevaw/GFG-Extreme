@@ -54,10 +54,12 @@ class Service:
         self.pilot = PointPilot(clock=clock, journal=self._j("pilot"))
         self.autopilot = Autopilot(clock=clock)
         self.governor = PowerGovernor(actuator, model, clock=clock, journal=self._j("governor"),
-            experimental_hpcg=os.environ.get("GFG_EXPERIMENTAL_HPCG", "0").strip() == "1")
+            experimental_hpcg=os.environ.get("GFG_EXPERIMENTAL_HPCG", "0").strip() == "1",
+            startup_guard=os.environ.get("GFG_STARTUP_GUARD", "1").strip() == "1")
         self.rates = cadence.Rates()
         self.stats = SessionStats()
         self.last_game_at = -1e9
+        self.launch_at = None
         self.app = 0
         self.last_policy: Optional[Policy] = None
         self.snapshot: Dict[str, Any] = {}
@@ -141,6 +143,7 @@ class Service:
             if app != self.app:
                 self._end_session("game-change")
                 self.app = app
+                self.launch_at = now
                 self.stats.start(app, now)
             self.last_game_at = now
         game = bool(self.app) and now - self.last_game_at <= GAME_GRACE_S
@@ -231,6 +234,9 @@ class Service:
         # accumulated faults from a previous game or a stale status interval.
         if rates is not None:
             sample["ring_miss"] = rates.get("ring_miss", 0.0)
+        if gov.startup_guard:
+            sample.update(launch_at=self.launch_at, launch_app=self.app,
+                          startup_fresh=bool(rates is not None and confirmed and st.get("state") == "active" and not st.get("steam_ui")))
         if gov.experimental_hpcg:
             sample["predictive_fresh"] = bool(rates is not None and confirmed and st.get("state") == "active" and not st.get("steam_ui"))
             sample["predictive_context"] = (req.get("multiplier"), st.get("analysis_width"), st.get("analysis_height"), st.get("hdr_enabled"))

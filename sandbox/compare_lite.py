@@ -74,6 +74,9 @@ def main():
             external_legacy = a.experimental == "0" and a.repo.resolve() != Path(__file__).resolve().parents[1]
             actual_mode = getattr(governor, "experimental_hpcg", False) if external_legacy else governor.experimental_hpcg
             assert actual_mode == (a.experimental == "1"), "Unexpected governor mode"
+            if not external_legacy:
+                expected_startup = not actual_mode and os.environ.get("GFG_STARTUP_GUARD", "1").strip() == "1"
+                assert governor.startup_guard == expected_startup, "Unexpected startup mode"
             trace=[]; bad=0; streak=0; worst=0; slider=None
             for t in range(240):
                 if event=="refresh" and t==120: rig.engine.refresh=60

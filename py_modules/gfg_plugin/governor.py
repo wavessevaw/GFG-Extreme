@@ -156,8 +156,11 @@ def healthy(window: List[Dict[str, Any]], cap: int, temp_ok: bool, hold: float =
 
 class PowerGovernor:
     def __init__(self, actuator: Any, model: Any, clock: Callable[[], float] = time.monotonic,
-                 journal: Optional[Callable[..., None]] = None, experimental_hpcg: bool = False) -> None:
+                 journal: Optional[Callable[..., None]] = None, experimental_hpcg: bool = False, startup_guard: bool = False) -> None:
         self.experimental_hpcg = bool(experimental_hpcg)
+        self.startup_guard = bool(startup_guard and not self.experimental_hpcg)
+        self._launch_id = None
+        self._launch_ready = False
         self.actuator = actuator
         self.model = model
         self.clock = clock
@@ -218,6 +221,11 @@ class PowerGovernor:
         self.stable_tdp: Optional[float] = None
         self.same_windows = 0                   # held windows in a row at this TDP
         self.lighter_windows = 0                # held windows in a row with the draw far under the limit
+        self._startup_active = False
+        self._startup_samples = deque(maxlen=6)
+        self._startup_clean_at = None
+        self._startup_clean_count = 0
+        self._startup_context = None
         self._predictive_invalid = 0
         self._predictive_last_tick = None
         self._predictive_context = None
@@ -516,6 +524,8 @@ class PowerGovernor:
                         self._restore_acquisition(self.probe_from, "predictive-context-rollback")
                     return self.status()
         if sample.get("hold_ceiling"):
+            if self.startup_guard:
+                self._startup_clear()
             if self.search_probe and not self._finish_search(now, False):
                 return self.status()
             self.hold = True
@@ -545,6 +555,8 @@ class PowerGovernor:
                 self.learned = False
                 self._first_level(cap)
         if self.cap <= 0:
+            if self.startup_guard:
+                self._startup_clear()
             self.window = []
             self.window_start = now
             self.last = {"ok": None, "reason": "no-cap"}
@@ -563,6 +575,8 @@ class PowerGovernor:
                 return self.status()
         real = sample.get("real")
         self.recent.append(None if real is None else float(real))
+        if self.startup_guard:
+            self._startup_observe(now, sample)
         if self.search_probe:
             if self._search_guard(now, sample):
                 return self.status()
@@ -883,9 +897,82 @@ class PowerGovernor:
             self._restore_acquisition(previous, "predictive-recovery-write-failed")
         return True
 
+    def _startup_clear(self) -> None:
+        self._startup_active = False
+        self._startup_samples.clear()
+        self._startup_clean_at = None
+        self._startup_clean_count = 0
+        self._startup_context = None
+
+    def _startup_observe(self, now: float, sample: Dict[str, Any]) -> None:
+        """Bounded launch phase, keyed to the detected app, not to the policy epoch."""
+        def finite(v):
+            return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+        launch_at = sample.get("launch_at")
+        app = sample.get("launch_app")
+        if not app or not finite(launch_at) or not 0 <= now - launch_at < 180.0:
+            self._startup_clear()
+            return
+        launch_id = (app, launch_at)
+        if launch_id != self._launch_id:
+            self._launch_id, self._launch_ready = launch_id, False
+            self._startup_clear()
+        if self._launch_ready or self.objective == "quality":
+            self._startup_clear()
+            return
+        self._startup_active = True
+        q = self._startup_samples
+        context = (self.epoch, self.cap, self.objective, self.tdp, self.changed_at,
+                   sample.get("ac"), self.dock)
+        if context != self._startup_context or (q and not .5 <= now - q[-1][0] <= 2.5):
+            q.clear()
+            self._startup_clean_at = None
+            self._startup_clean_count = 0
+        self._startup_context = context
+        real, pace = sample.get("real"), sample.get("pace")
+        valid = finite(real) and real >= 0 and sample.get("startup_fresh", True)
+        if not valid:
+            q.clear()
+            self._startup_clean_at = None
+            self._startup_clean_count = 0
+            return
+        pace_ok = (finite(pace) and pace >= PACE_RATIO.get(self.objective, PACE_MIN)
+                   or pace is None and not sample.get("pace_required"))
+        clean = (real >= max(DOWN_RATIO, HOLD_RATIO.get(self.objective, .97)) * self.cap
+                 and pace_ok and not (sample.get("over_budget") or 0)
+                 and not (sample.get("ring_miss") or 0))
+        severe = real < SEVERE_RATIO * self.cap
+        q.append((now, clean, severe))
+        if clean:
+            if self._startup_clean_at is None:
+                self._startup_clean_at = now
+            self._startup_clean_count += 1
+            if (self._startup_clean_count >= 12 and now - self._startup_clean_at >= 11.0
+                    and self.probe_from is None):
+                self._launch_ready = True
+                self._startup_clear()
+                self._note("governor-startup-ready", age_s=round(now-launch_at, 1))
+        else:
+            self._startup_clean_at = None
+            self._startup_clean_count = 0
+
+    def _startup_fast_ready(self) -> bool:
+        # Only unsolicited raises are debounced. Six fresh severe samples
+        # are a bounded escape for sustained demand, including unknown draw.
+        q = self._startup_samples
+        return (len(q) == 6 and q[-1][0] - q[0][0] >= 4.0
+                and q[-1][2] and sum(row[2] for row in q) >= 5)
+
+    def _startup_recovered(self) -> bool:
+        q = list(self._startup_samples)[-2:]
+        return len(q) == 2 and all(row[1] for row in q)
+
     def _fast_guard(self, now: float, sample: Dict[str, Any]) -> bool:
         """Up fast: the last 3 s short of the cap at a binding limit get watts back at once."""
         probing = self.probe_from is not None and now - self.changed_at < 30.0
+        if (self.startup_guard and self._startup_active and self.probe_from is None
+                and not self._startup_fast_ready()):
+            return False
         # Our own step down that did not hold is taken back after 3 s: that is not a raise, the
         # level was checked already. Anything else in Autopilot needs 5 of 6 s short.
         n = SUSTAIN_S if self.objective == "autopilot" and not probing else 3
@@ -942,6 +1029,10 @@ class PowerGovernor:
             self.healthy_since = None
             self.fast = False
             if verdict["reason"] in ("below-cap", "pace", "gpu-budget", "ring-miss"):
+                if (self.startup_guard and self._startup_active and self.probe_from is None
+                        and self._startup_recovered()):
+                    self.fail_streak = 0
+                    return
                 severe = verdict.get("real", 0.0) < SEVERE_RATIO * self.cap
                 self.fail_streak += 1
                 self._unlock(f"window-failed:{verdict['reason']}")
