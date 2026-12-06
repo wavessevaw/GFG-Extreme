@@ -1,0 +1,2624 @@
+GSF Kedavra native sources for GFG Extreme 4.1.1 Lite RC1 Build 6 | c15a15e422a6738f43a36275c7e5952e71fb0120
+
+==== FILE: kedavra/gamescope/src/kfg/kfg_resource_policy.hpp | BLOB: 07f2b9d5a568b8a05e718cd182f1a198558d176d ====
+// SPDX-License-Identifier: GPL-3.0-or-later
+#pragma once
+
+// Keep an upload that has not yet been recorded. Geometry-only changes are free.
+constexpr bool KfgHudNeedsUpload(bool pending, bool newTexture, bool changed) {
+    return pending || newTexture || changed;
+}
+
+
+==== FILE: kedavra/sched/kfg_auto.h | BLOB: 1e23d9cde51b26d7c6aaed6908f77ab116cab85a ====
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// KEDAVRA automatic source cap.
+//
+// Generation needs a source that arrives on a fixed vblank cadence. Instead of a manual
+// FPS limit, the engine caps the game itself (Gamescope's frame limiter, with the
+// fractional hook for caps that do not divide the refresh) and picks the cap from what the
+// game actually delivers. The caps are steps of 5 fps from refresh / 3 (at least 30) up to
+// refresh / 2 (90 Hz: 30, 35, 40, 45, so x3, x2.6, x2.25, x2; 120 Hz: 40 to 60; 60 Hz, a TV:
+// 30, x2). By default generation never goes above x3: a game that cannot hold the lowest cap
+// stays capped there and the scheduler repeats frames. A controller may lower the floor
+// (kfg_auto_floor) to 24 fps or refresh / 4, whichever is higher (90 Hz: 24, x3.75, frames
+// held 3 or 4 refreshes, never 5; 60 Hz: 24, x2.5; 120 Hz: 30, x4); the floor is then the
+// lowest cap, below the usual steps.
+//
+//   * it starts at the lowest cap, the cadence most games can hold;
+//   * after a 1 s window with no late source frame it tries the next cap up;
+//   * as soon as more than late_limit of a window's expected source frames came late it
+//     drops (without waiting for the window to end) to the highest cap at or below the
+//     median of the game's frame rate over the last few windows, at least one step; a
+//     failed trial doubles the wait before the next one (up to backoff_max), a passed
+//     one resets it.
+//
+// A late source frame is a latch interval longer than the cap allows: under the cap a game
+// that keeps up is latched every floor or ceil(refresh / cap) vblanks. Jitter around the
+// cap is not late: an interval that, with its neighbour before or after it, still fits two
+// cap periods (2 then 4, or 4 then 2, at 30 fps on 90 Hz) is what a game locked in its own
+// settings looks like when its presents sit near a vblank boundary, and the scheduler keeps
+// such frames on the grid. (The scheduler's own repeats are not the signal: it absorbs an
+// irregular source by filling longer intervals with more intermediates, which keeps flips
+// regular but makes motion uneven.)
+// Self-contained C99/C++ like kfg_sched.h, so the compositor and the tests share it.
+#ifndef KFG_AUTO_H
+#define KFG_AUTO_H
+
+#include <stdbool.h>
+#include <stdint.h>
+
+#define KFG_AUTO_MAX_LEVELS 16
+#define KFG_AUTO_HISTORY 5   // windows in the median
+
+typedef struct kfg_auto {
+	uint32_t refresh;        // Hz
+	uint32_t levels[KFG_AUTO_MAX_LEVELS];  // caps in fps, ascending
+	uint32_t nlevels;
+	uint32_t level;          // index of the current cap
+	uint32_t cap;            // levels[level]
+	uint32_t mult;           // longest source interval in vblanks at this cap (scheduler multiplier)
+	int64_t window_start;    // vblank of the current evaluation window; -1 = not started
+	uint64_t late_base;
+	uint64_t lates;          // latch intervals longer than the cap allows
+	uint64_t latches;        // all latches
+	uint64_t latch_base;
+	double history[KFG_AUTO_HISTORY];  // the game's fps in the last windows
+	uint32_t nhistory;
+	int64_t last_latch;      // -1 = none yet
+	int64_t prev_latch;      // the latch before last_latch; -1 = none
+	bool pending;            // the last interval was long; the next one decides if it was late
+	uint32_t window_vbl;     // vblanks per evaluation window
+	uint32_t probe_vbl;      // base wait before trying a higher cap again
+	uint32_t backoff;        // multiplies probe_vbl after failed trials
+	uint32_t backoff_max;
+	int64_t probe_at;        // first vblank at which a higher cap may be tried
+	bool trial;              // the current cap is being tried
+	double late_limit;       // tolerated fraction of late source frames per window
+	uint64_t n_switch;       // cap changes, for status
+} kfg_auto;
+
+static inline uint32_t kfg_auto_div_up(uint32_t a, uint32_t b) { return (a + b - 1u) / b; }
+
+static inline void kfg_auto_set_level(kfg_auto *a, uint32_t level)
+{
+	a->level = level;
+	a->cap = a->levels[level];
+	a->mult = kfg_auto_div_up(a->refresh, a->cap);
+}
+
+// Lowest floor a controller may set: a real frame is held at most 4 refreshes (refresh / 4
+// rounded up) and the game never runs below 24 fps. 90 Hz: 24 (x3.75), 60 Hz: 24 (x2.5),
+// 120 Hz: 30 (x4). Without a floor Auto stays at x3 at most; the plugin offers the 120 Hz x4
+// floor only as a hidden, not recommended option.
+static inline uint32_t kfg_auto_min_floor(uint32_t refresh_hz)
+{
+	const uint32_t f = kfg_auto_div_up(refresh_hz, 4u);
+	return f < 24u ? 24u : f;
+}
+
+// floor_fps: lowest cap; 0 = refresh / 3 (x3). Clamped to [kfg_auto_min_floor, refresh / 3].
+static inline void kfg_auto_init_floor(kfg_auto *a, uint32_t refresh_hz, uint32_t floor_fps)
+{
+	if (refresh_hz < 30)
+		refresh_hz = 30;
+	a->refresh = refresh_hz;
+	// refresh / 3 (rounded up, so never above x3) but at least 30 fps, then steps of 5 up to
+	// refresh / 2. 60 Hz (a TV): 30 only, x2; base 20 at x3 would feel slow.
+	const uint32_t hi = refresh_hz / 2, lo3 = kfg_auto_div_up(refresh_hz, 3);
+	const uint32_t lo = lo3 >= 30u ? lo3 : hi < 30u ? hi : 30u;
+	a->nlevels = 0;
+	if (floor_fps && refresh_hz != 60) {
+		const uint32_t mf = kfg_auto_min_floor(refresh_hz);
+		if (floor_fps < mf)
+			floor_fps = mf;
+		if (floor_fps < lo)
+			a->levels[a->nlevels++] = floor_fps;
+	}
+	a->levels[a->nlevels++] = lo;
+	for (uint32_t c = (lo / 5 + 1) * 5; c < hi && a->nlevels < KFG_AUTO_MAX_LEVELS - 1; c += 5)
+		a->levels[a->nlevels++] = c;
+	if (hi > lo)
+		a->levels[a->nlevels++] = hi;
+	kfg_auto_set_level(a, 0);
+	a->window_start = -1;
+	a->late_base = 0;
+	a->lates = 0;
+	a->latches = 0;
+	a->latch_base = 0;
+	a->nhistory = 0;
+	a->last_latch = -1;
+	a->prev_latch = -1;
+	a->pending = false;
+	// Short memory: decisions rest on the last seconds only, and a failed trial is retried
+	// after 8 s, at most 32 s after repeated failures, so a scene that gets lighter is used
+	// within seconds instead of minutes.
+	a->window_vbl = refresh_hz;        // 1 s
+	a->probe_vbl = 8u * refresh_hz;    // 8 s
+	a->backoff = 1;
+	a->backoff_max = 4;
+	a->probe_at = 0;                   // the first clean window may step up
+	a->trial = false;
+	a->late_limit = 0.03;
+	a->n_switch = 0;
+}
+
+static inline void kfg_auto_init(kfg_auto *a, uint32_t refresh_hz)
+{
+	kfg_auto_init_floor(a, refresh_hz, 0);
+}
+
+// A source frame was latched at vblank vbl.
+static inline void kfg_auto_on_latch(kfg_auto *a, int64_t vbl)
+{
+	a->latches++;
+	// Longest regular interval at this cap, and the longest pair of intervals.
+	const int64_t m = (int64_t)a->mult;
+	const int64_t m2 = (int64_t)kfg_auto_div_up(2u * a->refresh, a->cap);
+	if (a->last_latch >= 0) {
+		const int64_t iv = vbl - a->last_latch;
+		const bool pair_long = a->prev_latch < 0 || vbl - a->prev_latch > m2;
+		if (a->pending) {
+			// The long interval before this one: late unless this one gave the time back.
+			if (pair_long)
+				a->lates++;
+			a->pending = false;
+		}
+		// Long, and not compensating an early frame before it: the next interval decides.
+		if (iv > m && pair_long)
+			a->pending = true;
+	}
+	a->prev_latch = a->last_latch;
+	a->last_latch = vbl;
+}
+
+// The source stopped (pause, menu, focus change): its gap is not a late frame.
+static inline void kfg_auto_reset_source(kfg_auto *a)
+{
+	a->last_latch = -1;
+	a->prev_latch = -1;
+	a->pending = false;
+}
+
+static inline double kfg_auto_median(const kfg_auto *a)
+{
+	double v[KFG_AUTO_HISTORY];
+	const uint32_t n = a->nhistory < KFG_AUTO_HISTORY ? a->nhistory : KFG_AUTO_HISTORY;
+	for (uint32_t i = 0; i < n; i++) {
+		double x = a->history[i];
+		uint32_t j = i;
+		for (; j > 0 && v[j - 1] > x; j--)
+			v[j] = v[j - 1];
+		v[j] = x;
+	}
+	return n ? v[n / 2] : 0.0;
+}
+
+// Called once per vblank. Returns the scheduler multiplier for the following vblanks; the
+// source cap is a->cap.
+static inline uint32_t kfg_auto_step(kfg_auto *a, int64_t vbl)
+{
+	const uint64_t lates = a->lates;
+	if (a->window_start < 0 || vbl < a->window_start) {
+		a->window_start = vbl;
+		a->late_base = lates;
+		a->latch_base = a->latches;
+		return a->mult;
+	}
+	const int64_t elapsed = vbl - a->window_start;
+	const uint64_t late = lates - a->late_base;
+	const double expected = (double)a->window_vbl * (double)a->cap / (double)a->refresh;
+	const bool bad = (double)late > a->late_limit * expected;
+	// A window already over the limit cannot recover: lates only grow. Drop at once instead
+	// of at the end of the window, so a failed trial (a game locked at 30 in its own
+	// settings, say) costs a few frames instead of a second.
+	if (elapsed < (int64_t)a->window_vbl && !(a->level > 0 && bad))
+		return a->mult;
+	const uint32_t before = a->level;
+
+	// The game's own rate over this window (a whole window, or the part before an early drop).
+	// A game that stays below the cap without single long intervals (one locked at 30 in
+	// its own settings, under a cap of 35: every interval is 3 vblanks, which 35 allows)
+	// fails on its rate instead.
+	bool slow = false;
+	if (elapsed > 0) {
+		const double fps = (double)(a->latches - a->latch_base) * (double)a->refresh / (double)elapsed;
+		a->history[a->nhistory % KFG_AUTO_HISTORY] = fps;
+		a->nhistory++;
+		slow = elapsed >= (int64_t)a->window_vbl && fps < 0.95 * (double)a->cap;
+	}
+	if ((bad || slow) && a->level > 0) {
+		// Highest cap the game's median rate holds, at least one step down. 3% headroom:
+		// a game measured at exactly the cap would be late on every slow frame.
+		const double med = kfg_auto_median(a);
+		uint32_t l = a->level - 1;
+		while (l > 0 && 0.97 * (double)a->levels[l] > med)
+			l--;
+		kfg_auto_set_level(a, l);
+		if (a->trial && a->backoff < a->backoff_max)
+			a->backoff *= 2;
+		a->trial = false;
+		a->probe_at = vbl + (int64_t)a->probe_vbl * a->backoff;
+	} else if (!bad && !slow && a->trial) {
+		a->trial = false;  // the cap held for a whole window
+		a->backoff = 1;
+		// Keep climbing while it holds: the next step needs only one more clean window.
+		a->probe_at = vbl;
+	} else if (late == 0 && vbl >= a->probe_at && a->level + 1 < a->nlevels) {
+		kfg_auto_set_level(a, a->level + 1);
+		a->trial = true;
+	}
+	if (a->level != before) {
+		a->n_switch++;
+		kfg_auto_reset_source(a);  // the first interval after a switch follows the old cap
+	}
+	a->window_start = vbl;
+	a->late_base = lates;
+	a->latch_base = a->latches;
+	return a->mult;
+}
+
+#endif
+
+
+==== FILE: kedavra/sched/kfg_sched.h | BLOB: c96bcb1208b32b92dd1a18fcc73b84528b170378 ====
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// KEDAVRA frame-generation presentation scheduler.
+//
+// The scheduler runs inside the compositor once per display refresh. All
+// times are integer vblank indices of one fixed-refresh output, because the
+// compositor latches application commits only on its own vblank wakeups.
+//
+//   latch L_i      : vblank index at which source frame i was latched.
+//   time T_i       : vblank index that frame i stands for on the content timeline. Normally
+//                    T_i = L_i. A source that holds the cap on average (a game locked in its
+//                    own settings) but whose presents sit close to a vblank boundary latches
+//                    one vblank early or late now and then (3, 4, 2 at x3). Its frames are
+//                    still evenly spaced in game time, so they keep their place on the cap
+//                    grid: T_i = T_(i-1) + multiplier. Timing intermediates by the jittered
+//                    latches would move the picture at uneven speed although every flip is
+//                    on time; the grid costs at most one vblank of delay instead.
+//   content c      : vblank index (in source time) that the next output shows.
+//   delay d        : T_latest - c, how far the display runs behind the newest source.
+//
+// For each output vblank k the scheduler advances c by one when that content
+// can be shown in time, and otherwise repeats the previous output (a missed
+// cadence slot) without advancing c. The delay therefore settles at the
+// smallest value at which every intermediate is ready, and grows by one
+// vblank when the source arrives late. After a long stable streak in which
+// the next content position would also have been ready, one intermediate is
+// skipped to give that latency back. c never decreases, so displayed content
+// is always temporally ordered.
+//
+// Silk catch-up (GSF 1.4): content positions have KFG_SCHED_SUB steps per vblank. Latency the
+// display owes (after a stall, or the give-back above) is not taken back in one jump of whole
+// vblanks: the content advances 1.25x (1.5x when far behind) for a few vblanks instead, so the
+// motion speeds up briefly rather than skipping. Every output still costs one warp or one copy
+// (no extra GPU work), and the steady delay is the same as before. Looking a few vblanks
+// ahead, a display about to run out of ready content (a late game frame) slows down evenly
+// instead of freezing, and the catch-up pays that back.
+//
+// The header is self-contained C99/C++ so the same code runs in the
+// compositor, in the simulator and in the unit tests.
+#ifndef KFG_SCHED_H
+#define KFG_SCHED_H
+
+#include <stdbool.h>
+#include <stdint.h>
+#include <string.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+#define KFG_SCHED_RING 16u
+#define KFG_MAX_MULTIPLIER 4u
+#define KFG_SCHED_SUB 8      // content sub-steps per vblank (catch-up granularity)
+#define KFG_CATCH_STEP 2     // catch-up: +2/8 vblank of content per output (1.25x) ...
+#define KFG_CATCH_FAST 4     // ... +4/8 (1.5x) while more than KFG_CATCH_FAR vblanks behind
+#define KFG_CATCH_FAR 4
+
+enum kfg_show {
+	KFG_SHOW_NONE = 0,  // nothing latched yet
+	KFG_SHOW_REAL,      // an unmodified source frame
+	KFG_SHOW_GEN,       // generated intermediate between src_a and src_b
+	KFG_SHOW_REPEAT,    // previous output repeated: a missed cadence slot
+};
+
+enum kfg_repeat_reason {
+	KFG_REPEAT_NONE = 0,
+	KFG_REPEAT_SOURCE_LATE,   // the source frame that bounds this content is not latched
+	KFG_REPEAT_ME_LATE,       // motion analysis for the pair is not complete
+	KFG_REPEAT_CADENCE,       // source interval longer than the multiplier can fill
+	KFG_REPEAT_WARMUP,        // building the delay after enabling generation
+};
+
+enum kfg_state {
+	KFG_STATE_OFF = 0,        // passthrough: newest frame, no added latency
+	KFG_STATE_ACTIVE,         // generating
+	KFG_STATE_DEGRADED,       // generation suspended because analysis cannot keep up
+};
+
+typedef struct kfg_sched_config {
+	uint32_t multiplier;        // 1 = off, 2 = x2, 3 = x3
+	bool prefer_real_90;        // fixed 90 Hz, 30 FPS cap, third consecutive phase only
+	bool prefer_real_60;        // enable only at fixed 60 Hz with a 30 FPS base
+	uint32_t catchup_streak;    // stable vblanks required before giving latency back
+	uint32_t max_delay;         // vblanks; larger delay resynchronises to the newest source
+	uint32_t me_lag_budget;     // vblanks from latch to usable analysis that are tolerated
+	uint32_t degrade_misses;    // sources over budget within the last degrade_window sources
+	uint32_t degrade_window;    // that suspend generation (<= 64)
+	uint32_t recover_vblanks;   // suspension length before generation is retried
+	uint32_t max_fill_span;     // late source: fill intervals up to this many vblanks with
+	                            // one intermediate per vblank; longer ones quantise to 1/multiplier
+} kfg_sched_config;
+
+typedef struct kfg_source_slot {
+	uint64_t id;
+	int64_t latch;       // vblank index of the latch
+	int64_t t;           // position on the content timeline (see the header comment)
+	int64_t me_ready;    // first vblank whose decision may use the pair (prev, this); INT64_MAX = pending
+	bool me_ok;          // analysis succeeded (false: failure, show reals only for this pair)
+	bool cut;            // scene cut between prev and this
+	bool valid;
+} kfg_source_slot;
+
+typedef struct kfg_decision {
+	enum kfg_show show;
+	enum kfg_repeat_reason reason;
+	enum kfg_state state;
+	uint64_t src_a;      // REAL: the frame. GEN: earlier endpoint.
+	uint64_t src_b;      // GEN: later endpoint.
+	uint32_t phase_num;  // GEN: phase = num / den in (0, 1)
+	uint32_t phase_den;
+	int64_t content;     // content vblank index shown (unchanged for REPEAT)
+	int64_t delay;       // L_latest - content after this decision
+	bool skipped;        // this decision jumped content forward by whole vblanks (resync)
+	bool catchup;        // this decision advanced content faster than one vblank (silk catch-up)
+	int64_t pos;         // content position in 1/KFG_SCHED_SUB vblank (content * SUB + sub-step)
+} kfg_decision;
+
+typedef struct kfg_sched {
+	kfg_sched_config cfg;
+	kfg_source_slot ring[KFG_SCHED_RING];
+	uint32_t head;          // next write position
+	uint32_t count;
+	int64_t content;        // last shown content index; INT64_MIN before any output
+	uint32_t frac;          // sub-vblank part of the last shown content position (0..SUB-1)
+	int64_t catchup;        // content the display still owes, in 1/SUB vblank
+	uint32_t last_gen_phase_den;
+	int64_t last_vblank;
+	uint64_t last_gen_pair; // src_b of the last generated pair (cadence de-duplication)
+	uint32_t last_gen_phase_num;
+	uint32_t ahead_streak;
+	int64_t wall_ref;       // established k - content of the steady cadence; -1 unknown
+	int64_t response90_resume; // allow two seconds for pacing to settle after irregular input
+	unsigned consecutive_gen; // consecutive generated outputs from the same source pair
+	int64_t realign_k;      // vblank of the last realignment
+	enum kfg_state state;
+	bool want_on;
+	bool warming;           // generation enabled, first intermediate not shown yet
+	int64_t degraded_until;
+	uint8_t me_late_hist[64];  // per-source ring: analysis over budget
+	uint32_t me_late_pos;
+	uint32_t me_late_count;
+	bool degrade_pending;
+	int32_t interval_avg16;    // running mean of latch intervals, 1/16 vblank; 0 = none
+	// Counters for telemetry.
+	uint64_t n_real, n_gen, n_repeat, n_skip, n_resync, n_degrade, n_catchup;
+	uint64_t n_repeat_reason[5];
+} kfg_sched;
+
+static inline kfg_sched_config kfg_sched_default_config(uint32_t multiplier)
+{
+	kfg_sched_config c;
+	c.multiplier = multiplier;
+	c.prefer_real_60 = false;
+	c.prefer_real_90 = false;
+	c.catchup_streak = 90;   // 1 s at 90 Hz
+	c.max_delay = 12;
+	c.me_lag_budget = 2;  // analysis is split over two vblanks after the latch
+	c.degrade_misses = 8;
+	c.degrade_window = 32;
+	c.recover_vblanks = 180;
+	c.max_fill_span = 2u * multiplier + 2u;
+	return c;
+}
+
+static inline void kfg_sched_init(kfg_sched *s, const kfg_sched_config *cfg)
+{
+	memset(s, 0, sizeof(*s));
+	s->cfg = *cfg;
+	if (s->cfg.multiplier > KFG_MAX_MULTIPLIER)
+		s->cfg.multiplier = KFG_MAX_MULTIPLIER;
+	if (s->cfg.degrade_window > 64)
+		s->cfg.degrade_window = 64;
+	s->content = INT64_MIN;
+	s->last_vblank = INT64_MIN;
+	s->wall_ref = -1;
+	s->realign_k = INT64_MIN / 2;
+	s->want_on = s->cfg.multiplier > 1;
+	s->state = KFG_STATE_OFF;
+}
+
+static inline const kfg_source_slot *kfg_sched_slot(const kfg_sched *s, uint32_t back)
+{
+	// back = 0 is the newest latched source.
+	if (back >= s->count)
+		return NULL;
+	return &s->ring[(s->head + KFG_SCHED_RING - 1u - back) % KFG_SCHED_RING];
+}
+
+static inline kfg_source_slot *kfg_sched_find(kfg_sched *s, uint64_t id)
+{
+	for (uint32_t i = 0; i < s->count; i++) {
+		kfg_source_slot *slot = &s->ring[(s->head + KFG_SCHED_RING - 1u - i) % KFG_SCHED_RING];
+		if (slot->id == id)
+			return slot;
+	}
+	return NULL;
+}
+
+// Forget history: called on enable/disable, refresh change, resize, suspend.
+static inline void kfg_sched_reset_history(kfg_sched *s)
+{
+	s->count = 0;
+	s->head = 0;
+	s->ahead_streak = 0;
+	s->response90_resume = 0;
+	s->last_gen_pair = 0;
+	s->consecutive_gen = 0;
+	s->last_gen_phase_num = 0;
+	s->last_gen_phase_den = 0;
+	s->wall_ref = -1;
+	s->warming = true;
+	s->interval_avg16 = 0;
+	s->catchup = 0;
+}
+
+// Source frame `id` was latched at vblank `vbl`. Latches must be strictly increasing.
+// Returns false (and ignores the frame) when the latch is not newer than the last one.
+static inline bool kfg_sched_on_latch(kfg_sched *s, uint64_t id, int64_t vbl)
+{
+	const kfg_source_slot *newest = kfg_sched_slot(s, 0);
+	if (newest && vbl <= newest->latch)
+		return false;
+	kfg_source_slot *slot = &s->ring[s->head];
+	slot->id = id;
+	slot->latch = vbl;
+	slot->t = vbl;
+	const uint32_t n = s->cfg.multiplier;
+	if (newest && n > 1) {
+		const int64_t iv = vbl - newest->latch;
+		if (iv < 3 || iv > 4)
+			s->response90_resume = vbl + 180;
+		if (iv <= 4 * (int64_t)n) {
+			// Mean over about 8 frames; long gaps (pause, loading) are not cadence.
+			if (s->interval_avg16 == 0)
+				s->interval_avg16 = (int32_t)(16 * iv);
+			else
+				s->interval_avg16 += (int32_t)((16 * iv - s->interval_avg16) / 8);
+		}
+		const int64_t grid = newest->t + (int64_t)n;
+		const int32_t dev = s->interval_avg16 - (int32_t)(16 * n);
+		// On the grid only while the mean interval is the cap (within 3/16 vblank) and this
+		// latch is at most one vblank off it; a slower or faster source keeps its latches.
+		if (dev >= -3 && dev <= 3 && vbl - grid >= -1 && vbl - grid <= 1)
+			slot->t = grid;
+	}
+	if (newest && slot->t <= newest->t)
+		slot->t = newest->t + 1;
+	slot->me_ready = INT64_MAX;
+	slot->me_ok = false;
+	slot->cut = false;
+	slot->valid = true;
+	s->head = (s->head + 1u) % KFG_SCHED_RING;
+	if (s->count < KFG_SCHED_RING)
+		s->count++;
+	return true;
+}
+
+// Motion analysis for the pair ending at `id` completes in time for decisions at
+// vblank >= ready_vbl. ok=false marks analysis failure; cut=true marks a scene cut.
+static inline void kfg_sched_on_me(kfg_sched *s, uint64_t id, int64_t ready_vbl, bool ok, bool cut)
+{
+	kfg_source_slot *slot = kfg_sched_find(s, id);
+	if (!slot)
+		return;
+	slot->me_ready = ready_vbl;
+	slot->me_ok = ok;
+	slot->cut = cut;
+	if (s->state != KFG_STATE_ACTIVE)
+		return;
+	const uint32_t w = s->cfg.degrade_window ? s->cfg.degrade_window : 1u;
+	const bool late = !ok || ready_vbl - slot->latch > (int64_t)s->cfg.me_lag_budget;
+	const uint32_t idx = s->me_late_pos++ % w;
+	if (s->me_late_hist[idx])
+		s->me_late_count--;
+	s->me_late_hist[idx] = late ? 1u : 0u;
+	if (late)
+		s->me_late_count++;
+	if (s->me_late_count >= s->cfg.degrade_misses)
+		s->degrade_pending = true;
+}
+
+// Change the multiplier at runtime. 1 disables generation.
+static inline void kfg_sched_set_multiplier(kfg_sched *s, uint32_t multiplier)
+{
+	if (multiplier > KFG_MAX_MULTIPLIER)
+		multiplier = KFG_MAX_MULTIPLIER;
+	s->cfg.multiplier = multiplier;
+	s->cfg.max_fill_span = 2u * multiplier + 2u;
+	s->cfg.me_lag_budget = 2;
+	s->want_on = multiplier > 1;
+	s->interval_avg16 = 0;  // the cap changed: the old cadence says nothing
+	// The steady delay depends on the multiplier; rebuild it.
+	s->wall_ref = -1;
+	s->warming = true;
+	s->catchup = 0;
+}
+
+// Locate the source interval containing content position c.
+// Returns the index (back) of the earlier endpoint, or -1 when c is newer than the newest latch
+// or older than retained history.
+static inline int kfg_sched_locate(const kfg_sched *s, int64_t c, const kfg_source_slot **a, const kfg_source_slot **b)
+{
+	*a = *b = NULL;
+	for (uint32_t back = 0; back < s->count; back++) {
+		const kfg_source_slot *slot = kfg_sched_slot(s, back);
+		if (slot->t <= c) {
+			*a = slot;
+			*b = back ? kfg_sched_slot(s, back - 1u) : NULL;
+			return (int)back;
+		}
+	}
+	return -1;
+}
+
+typedef struct kfg_candidate {
+	bool ok;
+	enum kfg_show show;
+	enum kfg_repeat_reason reason;
+	uint64_t src_a, src_b;
+	uint32_t num, den;
+} kfg_candidate;
+
+static inline uint32_t kfg_sched_gcd(uint32_t a, uint32_t b)
+{
+	while (b) {
+		const uint32_t t = a % b;
+		a = b;
+		b = t;
+	}
+	return a ? a : 1u;
+}
+
+// Floor division of a content position (1/SUB vblank) into its vblank.
+static inline int64_t kfg_sched_vbl(int64_t p)
+{
+	return p >= 0 ? p / KFG_SCHED_SUB : -((-p + KFG_SCHED_SUB - 1) / KFG_SCHED_SUB);
+}
+
+// Can content position p (in 1/SUB vblank) be shown at the decision for vblank k?
+static inline kfg_candidate kfg_sched_eval_pos(const kfg_sched *s, int64_t p, int64_t k)
+{
+	kfg_candidate r;
+	memset(&r, 0, sizeof(r));
+	const int64_t c = kfg_sched_vbl(p);
+	const int64_t f = p - c * KFG_SCHED_SUB;
+	const kfg_source_slot *a, *b;
+	if (kfg_sched_locate(s, c, &a, &b) < 0) {
+		r.reason = KFG_REPEAT_SOURCE_LATE;
+		return r;
+	}
+	if (a->t == c && f == 0) {
+		r.ok = true;
+		r.show = KFG_SHOW_REAL;
+		r.src_a = a->id;
+		return r;
+	}
+	if (!b) {
+		// c lies after the newest latch: the bounding frame has not arrived.
+		r.reason = KFG_REPEAT_SOURCE_LATE;
+		return r;
+	}
+	const int64_t span = b->t - a->t;
+	const int64_t off = (c - a->t) * KFG_SCHED_SUB + f;  // both in 1/SUB vblank
+	const int64_t span_q = span * KFG_SCHED_SUB;
+	if (b->me_ready > k) {
+		r.reason = KFG_REPEAT_ME_LATE;
+		return r;
+	}
+	if (b->cut || !b->me_ok) {
+		// No valid motion: hold the nearer real frame instead of blending across a cut.
+		r.ok = true;
+		r.show = KFG_SHOW_REAL;
+		r.src_a = (2 * off < span_q) ? a->id : b->id;
+		return r;
+	}
+	const uint32_t n = s->cfg.multiplier;
+	uint32_t num = (uint32_t)off, den = (uint32_t)span_q;
+	if (span > (int64_t)n && span > (int64_t)s->cfg.max_fill_span) {
+		// Interval longer than the multiplier can fill: quantise to multiples of 1/n.
+		const uint32_t j = (uint32_t)((off * (int64_t)n + span_q / 2) / span_q);
+		if (j == 0 || j >= n) {
+			r.reason = KFG_REPEAT_CADENCE;
+			return r;
+		}
+		num = j;
+		den = n;
+	}
+	const uint32_t g = kfg_sched_gcd(num, den);
+	r.ok = true;
+	r.show = KFG_SHOW_GEN;
+	r.src_a = a->id;
+	r.src_b = b->id;
+	r.num = num / g;
+	r.den = den / g;
+	return r;
+}
+
+// Can whole content position c be shown at the decision for vblank k?
+static inline kfg_candidate kfg_sched_eval(const kfg_sched *s, int64_t c, int64_t k)
+{
+	return kfg_sched_eval_pos(s, c * KFG_SCHED_SUB, k);
+}
+
+// Silk look-ahead: the largest content step (1/SUB vblank) for this output after which normal
+// steps stay within what will be ready on each of the next vblanks, assuming no new source
+// before the game's cadence brings one (the next vblank when it is already overdue); *spread is
+// the even step that reaches the same point. INT64_MAX: no limit known (no cadence yet).
+static inline int64_t kfg_sched_lookahead(const kfg_sched *s, int64_t k, int64_t base, int64_t *spread)
+{
+	const kfg_source_slot *newest = kfg_sched_slot(s, 0);
+	*spread = INT64_MAX;
+	if (!newest || s->interval_avg16 <= 0 || s->count < 2)
+		return INT64_MAX;
+	const int64_t Q = KFG_SCHED_SUB;
+	// The analysis lag the last pairs actually had (the budget while none is known yet).
+	int64_t lag = (int64_t)s->cfg.me_lag_budget;
+	for (uint32_t back = 0; back < s->count && back < 4; back++) {
+		const kfg_source_slot *slot = kfg_sched_slot(s, back);
+		if (slot->me_ready != INT64_MAX) {
+			lag = slot->me_ready - slot->latch;
+			break;
+		}
+	}
+	if (lag < 0)
+		lag = 0;
+	int64_t next_latch = newest->latch + (s->interval_avg16 + 8) / 16;
+	if (next_latch <= k)
+		next_latch = k + 1;  // overdue: the earliest it can still come
+	const int64_t next_t = newest->t + (int64_t)s->cfg.multiplier;
+	const int64_t next_ready = next_latch + lag;
+	int64_t best = INT64_MAX;
+	for (int64_t i = 1; i <= lag + 3; i++) {
+		const int64_t j = k + i - 1;  // the vblank of the i-th output from now
+		// Content showable at vblank j: up to the newest source whose pair is analysed by then.
+		int64_t r = INT64_MIN;
+		for (int back = (int)s->count - 1; back >= 0; back--) {
+			const kfg_source_slot *slot = kfg_sched_slot(s, (uint32_t)back);
+			// A pair still being analysed is expected after the observed lag.
+			const int64_t ready = slot->me_ready != INT64_MAX ? slot->me_ready : slot->latch + lag;
+			if (r != INT64_MIN && ready > j)
+				break;
+			r = slot->t;
+		}
+		if (r == newest->t && next_ready <= j)
+			r = next_t;
+		// This step followed by normal ones stays within what is ready ...
+		const int64_t now = r * Q - base - (i - 1) * Q;
+		if (now < best)
+			best = now;
+		// ... and the deficit spread evenly over the vblanks until then.
+		const int64_t even = (r * Q - base) / i;
+		if (even < *spread)
+			*spread = even;
+	}
+	return best;
+}
+
+// Only shorten a 90 Hz pair while recent 30 FPS input has a regular 3/4-refresh
+// cadence. A burst or hitch needs the existing Silk pacing margin.
+static inline bool kfg_sched_regular_90(const kfg_sched *s)
+{
+	if (s->count < 8 || kfg_sched_slot(s, 0)->latch < s->response90_resume)
+		return false;
+	for (uint32_t i = 1; i < 8; ++i) {
+		int64_t gap = kfg_sched_slot(s, i - 1)->latch - kfg_sched_slot(s, i)->latch;
+		if (gap < 3 || gap > 4)
+			return false;
+	}
+	return true;
+}
+
+// Decide the output for vblank k (strictly increasing between calls).
+static inline kfg_decision kfg_sched_decide(kfg_sched *s, int64_t k)
+{
+	const unsigned prior_gen = s->consecutive_gen;
+	s->consecutive_gen = 0;
+	kfg_decision d;
+	memset(&d, 0, sizeof(d));
+	const kfg_source_slot *newest = kfg_sched_slot(s, 0);
+	s->last_vblank = k;
+
+	if (!newest) {
+		d.show = KFG_SHOW_NONE;
+		d.state = s->state;
+		d.content = s->content;
+		return d;
+	}
+
+	// State transitions.
+	if (!s->want_on) {
+		s->state = KFG_STATE_OFF;
+	} else if (s->state == KFG_STATE_ACTIVE && s->degrade_pending) {
+		// Analysis cannot keep up: stop generating rather than keep producing late frames.
+		s->state = KFG_STATE_DEGRADED;
+		s->degraded_until = k + (int64_t)s->cfg.recover_vblanks;
+		s->degrade_pending = false;
+		s->n_degrade++;
+	} else if (s->state == KFG_STATE_DEGRADED) {
+		if (k >= s->degraded_until) {
+			s->state = KFG_STATE_ACTIVE;
+			s->warming = true;
+			s->wall_ref = -1;
+			memset(s->me_late_hist, 0, sizeof(s->me_late_hist));
+			s->me_late_count = 0;
+			s->me_late_pos = 0;
+		}
+	} else if (s->state == KFG_STATE_OFF) {
+		s->state = KFG_STATE_ACTIVE;
+		s->ahead_streak = 0;
+		s->warming = true;
+		s->wall_ref = -1;
+	}
+
+	if (s->state != KFG_STATE_ACTIVE) {
+		// Passthrough: newest frame. Content only moves forward.
+		d.state = s->state;
+		if (s->content != INT64_MIN && newest->t <= s->content) {
+			d.show = KFG_SHOW_REPEAT;
+			d.reason = KFG_REPEAT_SOURCE_LATE;
+			s->n_repeat++;
+		} else {
+			d.show = KFG_SHOW_REAL;
+			d.src_a = newest->id;
+			s->content = newest->t;
+			s->frac = 0;
+			s->n_real++;
+		}
+		s->catchup = 0;
+		d.content = s->content;
+		d.pos = s->content * KFG_SCHED_SUB + (int64_t)s->frac;
+		d.delay = newest->t - s->content;
+		return d;
+	}
+
+	d.state = KFG_STATE_ACTIVE;
+	const int64_t Q = KFG_SCHED_SUB;
+	if (s->content == INT64_MIN) {
+		s->content = newest->t - 1; // first output shows the newest frame
+		s->frac = 0;
+	}
+
+	// Too far behind (long stall, suspend): resynchronise forward.
+	if (newest->t - s->content > (int64_t)s->cfg.max_delay) {
+		s->content = newest->t - 1;
+		s->frac = 0;
+		s->catchup = 0;
+		s->ahead_streak = 0;
+		s->wall_ref = -1;
+		s->warming = true;
+		s->n_resync++;
+		d.skipped = true;
+	}
+
+	const int64_t base = s->content * Q + (int64_t)s->frac;
+	// What the display owes the wall clock. When it fell further behind than its established
+	// cadence (it waited for a late source or analysis, or a late flip displaced one decision),
+	// it catches up by running the content slightly faster for a few vblanks (silk catch-up)
+	// instead of jumping to where the steady cadence is now: a brief speed-up, not a skip.
+	if (s->wall_ref >= 0 && !s->warming) {
+		const int64_t behind = (k - s->wall_ref) * Q - (base + Q);
+		if (behind > s->catchup)
+			s->catchup = behind;
+	}
+	int64_t extra = 0;
+	if (s->catchup > 0) {
+		extra = s->catchup > (int64_t)KFG_CATCH_FAR * Q ? KFG_CATCH_FAST : KFG_CATCH_STEP;
+		if (extra > s->catchup)
+			extra = s->catchup;
+	}
+	int64_t step = Q + extra;
+	// Silk slow-down: look a few vblanks ahead at the content that will be ready to show (the
+	// pairs analysed by then, at the lag the last pairs had, and the next source where the
+	// game's own cadence puts it, or on the next vblank when it is already overdue). A catch-up
+	// takes only the room this leaves; when the display would run into a freeze on the way, it
+	// spreads the shortfall evenly (half speed at the most) and the catch-up pays the slower
+	// vblanks back once the source is there.
+	int64_t spread;
+	const int64_t limit = kfg_sched_lookahead(s, k, base, &spread);
+	if (!s->warming && limit < step) {
+		const int64_t want = limit >= Q ? limit : spread;
+		step = want < Q / 2 ? Q / 2 : want;
+		if (step > Q + extra)
+			step = Q + extra;
+		extra = step > Q ? step - Q : 0;
+		if (step < Q) {
+			d.catchup = true;
+			s->n_catchup++;
+			if (s->wall_ref >= 0 && k - s->realign_k <= 2 * (int64_t)s->cfg.multiplier + 2) {
+				// A slow-down right after a catch-up (GSF 1.5): the catch-up aimed at a delay
+				// the source cannot keep (an uneven cadence of 3 and 4 vblanks, often after a
+				// hitch). Back off one vblank, as for a repeat below; otherwise the two took
+				// turns every few vblanks (1.25x, 0.88x, 0.88x) for as long as the cadence
+				// lasted, the slow-down never being a repeat that would have backed off.
+				if (s->wall_ref < (int64_t)s->cfg.max_delay)
+					s->wall_ref++;
+				s->catchup = 0;
+				s->realign_k = INT64_MIN / 2;
+			}
+		}
+	}
+	int64_t p = base + step;
+	kfg_candidate cand = kfg_sched_eval_pos(s, p, k);
+	if (!cand.ok && step != Q) {
+		// The chosen position is not ready: the normal step, the catch-up waits.
+		extra = 0;
+		p = base + Q;
+		cand = kfg_sched_eval_pos(s, p, k);
+	}
+
+	// When a pair has supplied its normal intermediates, take its ready real endpoint
+	// up to one refresh early. Require the following output to be available too, so
+	// the shorter path cannot simply borrow a refresh from an immediate repeat.
+	const bool prefer_endpoint = (s->cfg.prefer_real_60 && s->cfg.multiplier == 2 && prior_gen >= 1) ||
+	                             (s->cfg.prefer_real_90 && s->cfg.multiplier == 3 && prior_gen >= 2 && kfg_sched_regular_90(s));
+	if (prefer_endpoint && cand.ok &&
+	    cand.show == KFG_SHOW_GEN && cand.src_b == s->last_gen_pair) {
+		const kfg_source_slot *end = kfg_sched_find(s, cand.src_b);
+		if (end && end->t * Q > p && end->t * Q - p <= Q &&
+		    kfg_sched_eval_pos(s, (end->t + 1) * Q, k + 1).ok) {
+			p = end->t * Q;
+			cand = kfg_sched_eval_pos(s, p, k);
+			extra = 0;
+			s->catchup = 0;
+			s->ahead_streak = 0;
+			s->realign_k = k;
+			d.skipped = true;
+			s->n_skip++;
+		}
+	}
+
+	// Latency give-back: after a long streak in which one more vblank of content was also
+	// ready, the display owes one vblank less; it is taken back by the catch-up above.
+	if (cand.ok) {
+		kfg_candidate next = kfg_sched_eval_pos(s, p + Q, k);
+		if (next.ok && s->catchup <= 0)
+			s->ahead_streak++;
+		else
+			s->ahead_streak = 0;
+		if (s->ahead_streak >= s->cfg.catchup_streak) {
+			s->catchup += Q;
+			s->ahead_streak = 0;
+			s->n_skip++;
+		}
+	} else {
+		s->ahead_streak = 0;
+	}
+
+	if (!cand.ok && s->warming && cand.reason == KFG_REPEAT_SOURCE_LATE)
+		cand.reason = KFG_REPEAT_WARMUP;
+
+	if (!cand.ok && s->wall_ref >= 0 && (cand.reason == KFG_REPEAT_SOURCE_LATE || cand.reason == KFG_REPEAT_ME_LATE) &&
+	    k - s->realign_k <= 2 * (int64_t)s->cfg.multiplier + 2) {
+		// The last catch-up was too aggressive for current conditions: back off one vblank.
+		if (s->wall_ref < (int64_t)s->cfg.max_delay)
+			s->wall_ref++;
+		s->catchup = 0;
+		s->realign_k = INT64_MIN / 2;
+	}
+
+	const int64_t pc = kfg_sched_vbl(p);
+	if (!cand.ok) {
+		d.show = KFG_SHOW_REPEAT;
+		d.reason = cand.reason;
+		s->n_repeat++;
+		s->n_repeat_reason[cand.reason]++;
+	} else {
+		if (extra > 0) {
+			s->catchup -= extra;
+			s->realign_k = k;
+			d.catchup = true;
+			s->n_catchup++;
+		}
+		s->content = pc;
+		s->frac = (uint32_t)(p - pc * Q);
+		if (cand.show == KFG_SHOW_GEN && cand.src_b == s->last_gen_pair && cand.num == s->last_gen_phase_num &&
+		    cand.den == s->last_gen_phase_den) {
+			// Same quantised phase as the previous output (cadence mismatch): count as a repeat
+			// but let content advance so the display does not fall behind.
+			d.show = KFG_SHOW_REPEAT;
+			d.reason = KFG_REPEAT_CADENCE;
+			s->n_repeat++;
+			s->n_repeat_reason[KFG_REPEAT_CADENCE]++;
+		} else {
+			d.show = cand.show;
+			d.src_a = cand.src_a;
+			d.src_b = cand.src_b;
+			d.phase_num = cand.num;
+			d.phase_den = cand.den;
+			if (cand.show == KFG_SHOW_GEN) {
+				s->consecutive_gen = cand.src_b == s->last_gen_pair ? prior_gen + 1 : 1;
+				s->last_gen_pair = cand.src_b;
+				s->last_gen_phase_num = cand.num;
+				s->last_gen_phase_den = cand.den;
+				s->warming = false;
+				s->n_gen++;
+			} else {
+				s->n_real++;
+			}
+		}
+	}
+	if (cand.reason == KFG_REPEAT_CADENCE && !cand.ok) {
+		s->content = pc; // content advances on a cadence hole
+		s->frac = (uint32_t)(p - pc * Q);
+	}
+	if (s->catchup < 0)
+		s->catchup = 0;
+	if (cand.ok && !s->warming && (s->wall_ref < 0 || k - s->content < s->wall_ref))
+		s->wall_ref = k - s->content;
+	d.state = s->state;
+	d.content = s->content;
+	d.pos = s->content * Q + (int64_t)s->frac;
+	d.delay = newest->t - s->content;
+	return d;
+}
+
+static inline const char *kfg_show_name(enum kfg_show s)
+{
+	switch (s) {
+	case KFG_SHOW_REAL: return "real";
+	case KFG_SHOW_GEN: return "gen";
+	case KFG_SHOW_REPEAT: return "repeat";
+	default: return "none";
+	}
+}
+
+static inline const char *kfg_reason_name(enum kfg_repeat_reason r)
+{
+	switch (r) {
+	case KFG_REPEAT_SOURCE_LATE: return "source_late";
+	case KFG_REPEAT_ME_LATE: return "me_late";
+	case KFG_REPEAT_CADENCE: return "cadence";
+	case KFG_REPEAT_WARMUP: return "warmup";
+	default: return "";
+	}
+}
+
+static inline const char *kfg_state_name(enum kfg_state s)
+{
+	switch (s) {
+	case KFG_STATE_ACTIVE: return "active";
+	case KFG_STATE_DEGRADED: return "degraded";
+	default: return "off";
+	}
+}
+
+#ifdef __cplusplus
+}
+#endif
+#endif
+
+
+==== FILE: kedavra/sched/kfg_sim.c | BLOB: b92798edcc53a54f09f4bf4289a058e3975310da ====
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// Discrete-event model of the compositor loop that drives kfg_sched.h.
+//
+// It models what the scheduler cannot control: a fixed-refresh vblank grid,
+// compositor wakeups a redzone before each vblank, a game rendered under the
+// compositor's FIFO FPS limiter with random frame times and spikes, motion
+// analysis started when a source is latched, and per-output composition time.
+// The output is one CSV row per display refresh, in the same format the
+// patched compositor writes from real KMS page-flip events, so the same
+// analyzer (kfg_pacing.py) evaluates both.
+//
+// This is a model, not a measurement: it validates the scheduling policy under
+// stated assumptions. Hardware acceptance needs traces from the Steam Deck.
+#define _GNU_SOURCE
+#include <errno.h>
+#include <inttypes.h>
+#include <math.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "kfg_sched.h"
+
+typedef struct rng { uint64_t s; } rng;
+static uint64_t rng_u64(rng *r)
+{
+	// splitmix64
+	uint64_t z = (r->s += 0x9e3779b97f4a7c15ull);
+	z = (z ^ (z >> 30)) * 0xbf58476d1ce4e5b9ull;
+	z = (z ^ (z >> 27)) * 0x94d049bb133111ebull;
+	return z ^ (z >> 31);
+}
+static double rng_unit(rng *r) { return (double)(rng_u64(r) >> 11) * (1.0 / 9007199254740992.0); }
+static double rng_normal(rng *r)
+{
+	double u1 = rng_unit(r), u2 = rng_unit(r);
+	if (u1 < 1e-300)
+		u1 = 1e-300;
+	return sqrt(-2.0 * log(u1)) * cos(6.283185307179586 * u2);
+}
+// Log-normal with given median and 99th percentile.
+static double rng_lognormal(rng *r, double median, double p99)
+{
+	if (median <= 0)
+		return 0;
+	double sigma = p99 > median ? log(p99 / median) / 2.326347874 : 0.0;
+	return median * exp(sigma * rng_normal(r));
+}
+
+#define MAX_EVENTS 64
+typedef struct event {
+	double t_s;
+	char what[16];
+	double v;
+} event;
+
+typedef struct params {
+	double refresh_hz;
+	uint32_t mult;
+	double cap_fps;          // compositor FPS limiter (0 = none)
+	double game_ms;          // median render time
+	double game_p99_ms;
+	double spike_prob;       // per-frame probability of a long frame
+	double spike_ms;
+	double me_ms, me_p99_ms; // motion analysis per pair
+	double warp_ms;          // per generated output, added to composition
+	double compose_ms, compose_p99_ms;
+	double redzone_ms;       // compositor wakes this long before vblank
+	double fg_slowdown;      // fractional slowdown of the game while generation runs
+	double vblank_jitter_us;
+	double cut_prob;         // per-source probability of a scene cut
+	double duration_s;
+	uint64_t seed;
+	event ev[MAX_EVENTS];
+	int nev;
+	const char *trace_path;
+	const char *source_path;
+} params;
+
+static void usage(void)
+{
+	fprintf(stderr,
+		"kfg_sim [--refresh HZ] [--mult N] [--cap FPS] [--game-ms MS] [--game-p99-ms MS]\n"
+		"        [--spike-prob P] [--spike-ms MS] [--me-ms MS] [--me-p99-ms MS] [--warp-ms MS]\n"
+		"        [--compose-ms MS] [--compose-p99-ms MS] [--redzone-ms MS] [--fg-slowdown F]\n"
+		"        [--cut-prob P] [--duration S] [--seed N] [--event T:what:value]... --trace out.csv [--sources out.csv]\n"
+		"events: cap, mult, off, on, refresh, gap (ms of no game output), me_scale, game_ms\n");
+}
+
+static int parse(int argc, char **argv, params *p)
+{
+	*p = (params){
+		.refresh_hz = 90, .mult = 3, .cap_fps = 30, .game_ms = 20, .game_p99_ms = 26,
+		.spike_prob = 0.002, .spike_ms = 45, .me_ms = 2.0, .me_p99_ms = 3.5, .warp_ms = 0.45,
+		.compose_ms = 0.55, .compose_p99_ms = 0.9, .redzone_ms = 1.65, .fg_slowdown = 0.08,
+		.vblank_jitter_us = 5, .duration_s = 60, .seed = 1,
+	};
+	for (int i = 1; i < argc; i++) {
+		const char *a = argv[i];
+		const char *v = i + 1 < argc ? argv[i + 1] : NULL;
+#define NUM(flag, field) if (!strcmp(a, flag) && v) { p->field = strtod(v, NULL); i++; continue; }
+		NUM("--refresh", refresh_hz) NUM("--cap", cap_fps) NUM("--game-ms", game_ms)
+		NUM("--game-p99-ms", game_p99_ms) NUM("--spike-prob", spike_prob) NUM("--spike-ms", spike_ms)
+		NUM("--me-ms", me_ms) NUM("--me-p99-ms", me_p99_ms) NUM("--warp-ms", warp_ms)
+		NUM("--compose-ms", compose_ms) NUM("--compose-p99-ms", compose_p99_ms)
+		NUM("--redzone-ms", redzone_ms) NUM("--fg-slowdown", fg_slowdown)
+		NUM("--vblank-jitter-us", vblank_jitter_us) NUM("--duration", duration_s) NUM("--cut-prob", cut_prob)
+#undef NUM
+		if (!strcmp(a, "--mult") && v) { p->mult = (uint32_t)atoi(v); i++; continue; }
+		if (!strcmp(a, "--seed") && v) { p->seed = strtoull(v, NULL, 10); i++; continue; }
+		if (!strcmp(a, "--trace") && v) { p->trace_path = v; i++; continue; }
+		if (!strcmp(a, "--sources") && v) { p->source_path = v; i++; continue; }
+		if (!strcmp(a, "--event") && v && p->nev < MAX_EVENTS) {
+			event *e = &p->ev[p->nev];
+			char what[16] = {0};
+			double t = 0, val = 0;
+			if (sscanf(v, "%lf:%15[a-z_]:%lf", &t, what, &val) < 2) {
+				fprintf(stderr, "bad event %s\n", v);
+				return -1;
+			}
+			e->t_s = t;
+			snprintf(e->what, sizeof(e->what), "%s", what);
+			e->v = val;
+			p->nev++;
+			i++;
+			continue;
+		}
+		usage();
+		return -1;
+	}
+	if (!p->trace_path) {
+		usage();
+		return -1;
+	}
+	return 0;
+}
+
+typedef struct game {
+	uint64_t next_id;
+	double start_ns;      // render start of the frame in flight
+	double done_ns;       // GPU completion of the frame in flight
+	bool in_flight;
+	bool queued_done;     // frame done but not latched yet
+	uint64_t queued_id;
+	double queued_done_ns;
+	double resume_ns;     // no output before this (suspend / gap)
+} game;
+
+int main(int argc, char **argv)
+{
+	params p;
+	if (parse(argc, argv, &p))
+		return 2;
+	FILE *trace = fopen(p.trace_path, "w");
+	if (!trace) {
+		perror(p.trace_path);
+		return 1;
+	}
+	FILE *src = p.source_path ? fopen(p.source_path, "w") : NULL;
+	fprintf(trace, "vblank,flip_ns,kind,src_a,src_b,phase_num,phase_den,content,delay,reason,state,refresh_ns,mult,compose_late,skipped,pos\n");
+	if (src)
+		fprintf(src, "id,done_ns,latch_vblank,latch_ns\n");
+
+	rng r = { p.seed * 0x2545F4914F6CDD1Dull + 7 };
+	double refresh_ns = 1e9 / p.refresh_hz;
+	double me_scale = 1.0;
+	kfg_sched_config cfg = kfg_sched_default_config(p.mult);
+	kfg_sched s;
+	kfg_sched_init(&s, &cfg);
+
+	game g = { .next_id = 1 };
+	double grid_origin = 0;     // vblank index 0 of the current refresh grid
+	int64_t grid_base = 0;      // vblank index offset for the current grid
+	int64_t k = 0;
+	int64_t last_latch = INT64_MIN / 2;
+	double t_end = p.duration_s * 1e9;
+	bool fg_on = p.mult > 1;
+	uint32_t mult = p.mult;
+	bool pending_late = false;  // composition of previous decision overran its vblank
+	kfg_decision late_dec;
+	memset(&late_dec, 0, sizeof(late_dec));
+	int next_event = 0;
+
+	for (;;) {
+		double vbl_ns = grid_origin + (double)(k - grid_base) * refresh_ns + p.vblank_jitter_us * 1e3 * rng_normal(&r) * 0.2;
+		if (vbl_ns > t_end)
+			break;
+		double wake_ns = vbl_ns - p.redzone_ms * 1e6;
+
+		// Apply scenario events whose time has come.
+		while (next_event < p.nev && p.ev[next_event].t_s * 1e9 <= wake_ns) {
+			event *e = &p.ev[next_event++];
+			if (!strcmp(e->what, "cap")) p.cap_fps = e->v;
+			else if (!strcmp(e->what, "mult")) { mult = (uint32_t)e->v; kfg_sched_set_multiplier(&s, mult); fg_on = mult > 1; }
+			else if (!strcmp(e->what, "off")) { kfg_sched_set_multiplier(&s, 1); fg_on = false; }
+			else if (!strcmp(e->what, "on")) { kfg_sched_set_multiplier(&s, mult > 1 ? mult : 2); fg_on = true; }
+			else if (!strcmp(e->what, "refresh")) {
+				// New grid: vblank indices continue, history is discarded.
+				grid_origin = vbl_ns;
+				grid_base = k;
+				p.refresh_hz = e->v;
+				refresh_ns = 1e9 / p.refresh_hz;
+				kfg_sched_reset_history(&s);
+				last_latch = INT64_MIN / 2;
+			}
+			else if (!strcmp(e->what, "gap")) g.resume_ns = wake_ns + e->v * 1e6;
+			else if (!strcmp(e->what, "me_scale")) me_scale = e->v;
+			else if (!strcmp(e->what, "game_ms")) { p.game_p99_ms = p.game_ms > 0 ? e->v * p.game_p99_ms / p.game_ms : e->v; p.game_ms = e->v; }
+		}
+
+		// Game: the first frame starts at the first wakeup; later frames start when the
+		// previous one is latched (the FIFO limiter blocks the game's present).
+		if (!g.in_flight && !g.queued_done) {
+			double x = rng_lognormal(&r, p.game_ms, p.game_p99_ms);
+			g.start_ns = wake_ns > g.resume_ns ? wake_ns : g.resume_ns;
+			g.done_ns = g.start_ns + x * 1e6;
+			g.in_flight = true;
+		}
+		if (g.in_flight && g.done_ns <= wake_ns) {
+			g.in_flight = false;
+			g.queued_done = true;
+			g.queued_id = g.next_id++;
+			g.queued_done_ns = g.done_ns;
+		}
+
+		// Compositor wake for vblank k: latch (FIFO limiter), analysis, decision.
+		int64_t cap_interval = p.cap_fps > 0 ? (int64_t)llround(p.refresh_hz / p.cap_fps) : 1;
+		if (cap_interval < 1)
+			cap_interval = 1;
+		if (g.queued_done && k >= last_latch + cap_interval) {
+			kfg_sched_on_latch(&s, g.queued_id, k);
+			last_latch = k;
+			if (src)
+				fprintf(src, "%" PRIu64 ",%.0f,%" PRId64 ",%.0f\n", g.queued_id, g.queued_done_ns, k, wake_ns);
+			// Motion analysis starts now on the compositor's realtime compute queue.
+			double me = rng_lognormal(&r, p.me_ms * me_scale, p.me_p99_ms * me_scale) * 1e6;
+			double ready_ns = wake_ns + me;
+			// First decision (wake) at or after ready_ns.
+			int64_t ready_k = k + 1;
+			while (grid_origin + (double)(ready_k - grid_base) * refresh_ns - p.redzone_ms * 1e6 < ready_ns)
+				ready_k++;
+			kfg_sched_on_me(&s, g.queued_id, ready_k, true, rng_unit(&r) < p.cut_prob);
+			g.queued_done = false;
+			// The game may start its next frame right away (one frame queued).
+			double x = rng_lognormal(&r, p.game_ms, p.game_p99_ms);
+			if (rng_unit(&r) < p.spike_prob)
+				x += p.spike_ms;
+			if (fg_on)
+				x *= 1.0 + p.fg_slowdown;
+			double start = wake_ns > g.resume_ns ? wake_ns : g.resume_ns;
+			g.start_ns = start;
+			g.done_ns = start + x * 1e6;
+			g.in_flight = true;
+		}
+
+		kfg_decision d;
+		bool late_now = false;
+		if (pending_late) {
+			// The previous composition missed vblank k-1 and lands on this vblank instead;
+			// the compositor does not paint a new frame for this wakeup.
+			d = late_dec;
+			pending_late = false;
+		} else {
+			s.cfg.prefer_real_60 = p.refresh_hz == 60 && mult == 2 && p.cap_fps == 30;
+			d = kfg_sched_decide(&s, k);
+			double c = rng_lognormal(&r, p.compose_ms, p.compose_p99_ms) * 1e6;
+			if (d.show == KFG_SHOW_GEN)
+				c += p.warp_ms * 1e6;
+			if (d.show != KFG_SHOW_REPEAT && wake_ns + c > vbl_ns) {
+				late_now = true;
+				pending_late = true;
+				late_dec = d;
+			}
+		}
+		if (late_now) {
+			fprintf(trace, "%" PRId64 ",%.0f,repeat,0,0,0,0,%" PRId64 ",%" PRId64 ",compose_late,%s,%.0f,%u,1,0,%.3f\n",
+				k, vbl_ns, d.content, d.delay, kfg_state_name(d.state), refresh_ns, mult, (double)d.pos / KFG_SCHED_SUB);
+		} else if (d.show != KFG_SHOW_NONE) {
+			fprintf(trace, "%" PRId64 ",%.0f,%s,%" PRIu64 ",%" PRIu64 ",%u,%u,%" PRId64 ",%" PRId64 ",%s,%s,%.0f,%u,0,%d,%.3f\n",
+				k, vbl_ns, kfg_show_name(d.show), d.src_a, d.src_b, d.phase_num, d.phase_den, d.content, d.delay,
+				kfg_reason_name(d.reason), kfg_state_name(d.state), refresh_ns, mult, d.skipped ? 1 : 0, (double)d.pos / KFG_SCHED_SUB);
+		}
+		k++;
+	}
+	fclose(trace);
+	if (src)
+		fclose(src);
+	fprintf(stderr, "real=%" PRIu64 " gen=%" PRIu64 " repeat=%" PRIu64 " skip=%" PRIu64 " resync=%" PRIu64 " degrade=%" PRIu64 " catchup=%" PRIu64 "\n",
+		s.n_real, s.n_gen, s.n_repeat, s.n_skip, s.n_resync, s.n_degrade, s.n_catchup);
+	return 0;
+}
+
+
+==== FILE: kedavra/sched/run_scenarios.py | BLOB: 8f80a87d541db5034321c4847fb4f2805c8314e9 ====
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Run the KEDAVRA scheduling model over the directive's stress matrix.
+
+Each scenario runs the compositor model (kfg_sim, which links the production
+scheduler header) for the stated duration and several seeds, then evaluates
+the trace with the same analyzer used for Steam Deck KMS traces.
+
+What this proves: the scheduling policy meets the pacing targets *under the
+modelled timing assumptions* (listed per scenario). What it does not prove:
+anything about real Steam Deck timing. The output is labelled origin=model.
+"""
+import argparse
+import json
+import os
+import subprocess
+import sys
+import tempfile
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.join(HERE, "..", "tools"))
+import kfg_pacing  # noqa: E402
+
+# Common modelled Deck timing assumptions (see docs/kedavra/PHASE_C_PIPELINE.md):
+# analysis median 2.0 ms / p99 3.5 ms, warp 0.45 ms, composition median 0.55 ms / p99 0.9 ms,
+# compositor redzone 1.65 ms, 8 % game slowdown while generating.
+SCENARIOS = [
+    # --- Phase D / E target modes, stable input, 10 minutes each --------------------------------
+    dict(name="x3_30to90_stable", args="--refresh 90 --mult 3 --cap 30 --game-ms 20 --game-p99-ms 25 --spike-prob 0",
+         duration=600, mult=3, require="pass"),
+    dict(name="x2_45to90_stable", args="--refresh 90 --mult 2 --cap 45 --game-ms 14 --game-p99-ms 18 --spike-prob 0",
+         duration=600, mult=2, require="pass"),
+    dict(name="x2_30to60_stable", args="--refresh 60 --mult 2 --cap 30 --game-ms 20 --game-p99-ms 25 --spike-prob 0",
+         duration=600, mult=2, require="pass"),
+    dict(name="x2_40to80_stable", args="--refresh 80 --mult 2 --cap 40 --game-ms 16 --game-p99-ms 20 --spike-prob 0",
+         duration=600, mult=2, require="pass"),
+    # --- 30-minute extended stability runs for the critical modes --------------------------------
+    dict(name="x3_30to90_30min", args="--refresh 90 --mult 3 --cap 30 --game-ms 20 --game-p99-ms 25 --spike-prob 0",
+         duration=1800, mult=3, require="pass", seeds=1),
+    dict(name="x2_45to90_30min", args="--refresh 90 --mult 2 --cap 45 --game-ms 14 --game-p99-ms 18 --spike-prob 0",
+         duration=1800, mult=2, require="pass", seeds=1),
+    # --- Stress matrix (directive 8.2) ----------------------------------------------------------
+    # Occasional long game frames: misses are caused by the source; ordering and latency must hold.
+    dict(name="x3_game_spikes", args="--refresh 90 --mult 3 --cap 30 --game-ms 20 --game-p99-ms 25 --spike-prob 0.003 --spike-ms 40",
+         duration=600, mult=3, require=["no_reorder", "no_latency_accumulation", "no_oscillation"]),
+    # Heavy motion scenes cost more analysis; analysis p99 rises to 6 ms.
+    dict(name="x3_heavy_analysis", args="--refresh 90 --mult 3 --cap 30 --game-ms 22 --game-p99-ms 27 --me-ms 3.5 --me-p99-ms 6 --spike-prob 0",
+         duration=600, mult=3, require="pass"),
+    # Scene transitions: 1 % of pairs are cuts, never blended.
+    dict(name="x3_scene_cuts", args="--refresh 90 --mult 3 --cap 30 --game-ms 20 --game-p99-ms 25 --spike-prob 0 --cut-prob 0.01",
+         duration=600, mult=3, require=["no_reorder", "missed_below_0.5pct", "p95_interval_error", "p99_interval_error"]),
+    # Sudden source FPS drop: the game cannot hold 30 for 10 s, then recovers.
+    dict(name="x3_fps_drop", args="--refresh 90 --mult 3 --cap 30 --game-ms 20 --game-p99-ms 25 --spike-prob 0 --event 60:game_ms:38 --event 70:game_ms:20",
+         duration=180, mult=3, exclude=[(58, 80)], require="pass"),
+    # Toggle generation off and on during play.
+    dict(name="toggle_off_on", args="--refresh 90 --mult 3 --cap 30 --game-ms 20 --game-p99-ms 25 --spike-prob 0 --event 60:off:0 --event 90:on:0",
+         duration=180, mult=3, exclude=[(58, 95)], require="pass"),
+    # Switch x3 (30 fps cap) to x2 (45 fps cap) and back.
+    dict(name="switch_x3_x2", args="--refresh 90 --mult 3 --cap 30 --game-ms 13 --game-p99-ms 17 --spike-prob 0 --event 60:mult:2 --event 60:cap:45 --event 120:mult:3 --event 120:cap:30",
+         duration=180, mult=None, exclude=[(58, 65), (118, 125)], require=["no_reorder", "missed_below_0.5pct", "p95_interval_error", "p99_interval_error"]),
+    # Display refresh change 90 -> 60 Hz (x3 30 fps -> x2 30 fps).
+    dict(name="refresh_90_to_60", args="--refresh 90 --mult 3 --cap 30 --game-ms 20 --game-p99-ms 25 --spike-prob 0 --event 60:refresh:60 --event 60:mult:2",
+         duration=180, mult=None, exclude=[(58, 65)], require=["no_reorder", "missed_below_0.5pct", "p95_interval_error", "p99_interval_error"]),
+    # Insufficient compute: analysis becomes 6x slower for 30 s. Must degrade to passthrough,
+    # not present late frames, and recover afterwards.
+    dict(name="insufficient_compute", args="--refresh 90 --mult 3 --cap 30 --game-ms 20 --game-p99-ms 25 --spike-prob 0 --event 60:me_scale:20 --event 90:me_scale:1",
+         duration=180, mult=3, exclude=[(58, 100)], require="pass", expect_degrade=True),
+    # Suspend / resume: 5 s without game frames.
+    dict(name="suspend_resume", args="--refresh 90 --mult 3 --cap 30 --game-ms 20 --game-p99-ms 25 --spike-prob 0 --event 60:gap:5000",
+         duration=180, mult=3, exclude=[(58, 70)], require="pass"),
+    # Uncapped game at ~40 fps on 90 Hz with x3: not cadence-locked. Expected to FAIL the
+    # locked-cadence check; it documents why the source cap must be refresh / multiplier.
+    dict(name="uncapped_40fps_x3_informative", args="--refresh 90 --mult 3 --cap 0 --game-ms 25 --game-p99-ms 30 --spike-prob 0",
+         duration=120, mult=3, require=["no_reorder"], informative=True),
+]
+
+
+def run(sim, sc, seed, outdir):
+    trace = os.path.join(outdir, f"{sc['name']}_s{seed}.csv")
+    srcs = os.path.join(outdir, f"{sc['name']}_s{seed}_src.csv")
+    cmd = [sim] + sc["args"].split() + ["--duration", str(sc["duration"]), "--seed", str(seed), "--trace", trace, "--sources", srcs]
+    p = subprocess.run(cmd, capture_output=True, text=True)
+    if p.returncode:
+        raise RuntimeError(f"{cmd}: {p.stderr}")
+    rows = kfg_pacing.load_trace(trace)
+    sources = kfg_pacing.load_sources(srcs)
+    rep = kfg_pacing.analyze(rows, sources, skip_s=2.0, exclude=sc.get("exclude", ()), expect_mult=sc.get("mult"))
+    # Global invariant over every state (passthrough, degraded, transitions): no reordering.
+    full = kfg_pacing.analyze(rows, None, skip_s=0.0, exclude=(), expect_mult=None, only_active=False)
+    rep["all_states_reorders"] = full.get("reorders")
+    rep["degraded_rows"] = sum(1 for r in rows if r["state"] == "degraded")
+    rep["sim_counts"] = p.stderr.strip()
+    return rep, trace
+
+
+def verdict(sc, rep):
+    req = sc["require"]
+    checks = rep.get("checks", {})
+    if req == "pass":
+        ok = bool(rep.get("pass"))
+    else:
+        ok = all(checks.get(c, False) for c in req)
+    ok = ok and rep.get("all_states_reorders") == 0
+    if sc.get("expect_degrade"):
+        ok = ok and rep["degraded_rows"] > 0
+    return ok
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--sim", required=True)
+    ap.add_argument("--seeds", type=int, default=3)
+    ap.add_argument("--out", required=True, help="summary JSON")
+    ap.add_argument("--keep-traces", help="directory for raw traces")
+    ap.add_argument("--only")
+    a = ap.parse_args()
+    outdir = a.keep_traces or tempfile.mkdtemp(prefix="kfg_scen_")
+    os.makedirs(outdir, exist_ok=True)
+    summary = {"origin": "model", "note": "kfg_sim compositor model; not a hardware measurement", "scenarios": []}
+    all_ok = True
+    for sc in SCENARIOS:
+        if a.only and a.only not in sc["name"]:
+            continue
+        for seed in range(1, sc.get("seeds", a.seeds) + 1):
+            rep, trace = run(a.sim, sc, seed, outdir)
+            ok = verdict(sc, rep)
+            if not sc.get("informative"):
+                all_ok &= ok
+            ie = rep.get("interval_error_ms", {})
+            lat = rep.get("latency_ms") or {}
+            line = (f"{'PASS' if ok else 'FAIL'} {sc['name']:30s} seed={seed} missed={rep.get('missed_fraction', 0):.4%} "
+                    f"p95={ie.get('p95', float('nan')):.3f}ms p99={ie.get('p99', float('nan')):.3f}ms "
+                    f"lat50={lat.get('p50') or 0:.1f}ms drift={rep.get('latency_drift_ms') or 0:.2f}ms "
+                    f"reorder={rep.get('all_states_reorders')} degraded_rows={rep['degraded_rows']}")
+            print(line, flush=True)
+            summary["scenarios"].append({"name": sc["name"], "seed": seed, "args": sc["args"], "duration_s": sc["duration"],
+                                         "required": sc["require"], "informative": bool(sc.get("informative")),
+                                         "verdict": ok, "report": rep})
+    summary["all_required_pass"] = all_ok
+    with open(a.out, "w") as f:
+        json.dump(summary, f, indent=1, sort_keys=True)
+    sys.exit(0 if all_ok else 1)
+
+
+if __name__ == "__main__":
+    main()
+
+
+==== FILE: kedavra/sched/test_analysis_timing.cpp | BLOB: 29c3d5687d3ea63b90cd47fd931c7f56917b60af ====
+#include "kfg_analysis_timing.hpp"
+#include <cassert>
+int main() {
+    KfgAnalysisTiming t;
+    assert(!t.sample(1,true,true,false,120)); // first luma only
+    assert(!t.sample(2,true,false,true,1000));
+    assert(t.sample(2,false,true,true,2000)==3000);
+    assert(!t.sample(2,false,true,true,2000)); // duplicate
+    assert(!t.sample(3,true,false,true,3000)); // interrupted
+    assert(!t.sample(4,false,true,true,2000)); // missing first
+    assert(t.sample(5,true,true,true,1500)==1500); // whole pair
+    assert(!t.sample(6,true,false,true,500));
+    assert(!t.sample(7,true,false,true,600));
+    assert(t.sample(7,false,true,true,700)==1300);
+    assert(!t.sample(8,false,true,true,200));
+}
+
+
+==== FILE: kedavra/sched/test_auto.c | BLOB: a52d9fd31a0ca16632968b73f233c3f5bde09660 ====
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Closed-loop tests of kfg_auto.h with kfg_sched.h and a model of a game behind
+// Gamescope's frame limiter (frame callback released on the cap's vblank grid).
+#include <math.h>
+#include <stdio.h>
+#include <stdlib.h>
+
+#include "kfg_auto.h"
+#include "kfg_sched.h"
+
+static int failures;
+#define CHECK(cond, ...) do { if (!(cond)) { failures++; fprintf(stderr, "FAIL %s:%d: ", __FILE__, __LINE__); fprintf(stderr, __VA_ARGS__); fputc('\n', stderr); } } while (0)
+
+static uint64_t rs = 0x9E3779B97F4A7C15ull;
+static double urand(void) { rs ^= rs << 13; rs ^= rs >> 7; rs ^= rs << 17; return (double)(rs >> 11) / 9007199254740992.0; }
+
+typedef struct {
+	double x2_fraction;    // share of vblanks at the top cap (refresh / 2, x2) in the second half
+	double cap_avg;        // mean cap in the second half, fps
+	uint64_t switches;
+	double late_fraction;  // source-late repeats per source frame, second half
+	double x2_all;         // share of vblanks at x2 over the whole run
+	double uneven;         // second half: outputs whose motion step is off by > 25%
+} result;
+
+// In-game frame limiter (the recommended setup): 0 = none. The game works for a part of
+// the frame, then its limiter sleeps until the next deadline (period 1 / lock_fps on the
+// game's own clock, which runs slightly off the display clock, so its phase against the
+// vblanks drifts through every position) and presents. A deadline it misses resets it.
+static double g_lock_fps;
+static double g_lock_skew = 2e-4;   // game clock vs display clock
+static double g_lock_sleep = 0.4e-3; // limiter wake-up jitter, +-s
+static uint32_t g_floor;             // kfg_auto_floor (0 = x3)
+
+// native_fps(t_s) gives the game's own frame rate at time t; jitter is relative.
+static result run(double (*native_fps)(double), double seconds, double jitter)
+{
+	const uint32_t hz = 90;
+	const double period = 1.0 / hz;
+	kfg_auto a;
+	kfg_auto_init_floor(&a, hz, g_floor);
+	kfg_sched_config cfg = kfg_sched_default_config(a.mult);
+	kfg_sched s;
+	kfg_sched_init(&s, &cfg);
+	uint32_t mult = a.mult, cap = a.cap;
+	double cap_sum = 0;
+	const int64_t n = (int64_t)(seconds * hz);
+	double busy_until = 0;      // game render end time
+	double done_prev = -1;      // when the previous frame was done
+	bool rendering = false, callback = true;
+	uint64_t id = 0;
+	double deadline = 0;        // in-game limiter
+	double *gt = calloc((size_t)n + 2, sizeof(double)); // game time of each source frame
+	double shown_prev = -1, shown = -1;
+	int64_t steps = 0, uneven = 0;
+	int64_t x2 = 0, half = 0, x2_all = 0;
+	uint64_t late_base = 0, src_half = 0, ulate_base = 0;
+	for (int64_t k = 0; k < n; k++) {
+		const double t = k * period;
+		if (k == n / 2) {
+			late_base = s.n_repeat_reason[KFG_REPEAT_SOURCE_LATE];
+			ulate_base = a.lates;
+			src_half = id;
+		}
+		// Latch a frame that finished before this vblank.
+		if (rendering && busy_until <= t) {
+			rendering = false;
+			done_prev = busy_until;
+			kfg_sched_on_latch(&s, ++id, k);
+			gt[id] = busy_until;
+			kfg_auto_on_latch(&a, k);
+			kfg_sched_on_me(&s, id, k + 2, true, false);
+		}
+		// Limiter: one frame callback each time the cap's grid passes a vblank.
+		if (k == 0 || (k * cap) / hz != ((k - 1) * cap) / hz)
+			callback = true;
+		if (!rendering && callback) {
+			callback = false;
+			rendering = true;
+			const double f = native_fps(t);
+			// The game starts the frame at its callback or, if that came while it was still
+			// busy, as soon as the previous one was done (not at the vblank that latched it).
+			const double start = t - period < done_prev && done_prev < t ? done_prev : t;
+			busy_until = start + (1.0 / f) * (1.0 + jitter * (2.0 * urand() - 1.0));
+			if (g_lock_fps > 0) {
+				const double p = (1.0 + g_lock_skew) / g_lock_fps;
+				const double work = t + 0.6 * p * (1.0 + jitter * (2.0 * urand() - 1.0));
+				deadline = deadline + p < work ? work : deadline + p;
+				busy_until = deadline + g_lock_sleep * (2.0 * urand() - 1.0);
+			}
+		}
+		const kfg_decision d = kfg_sched_decide(&s, k);
+		if (d.show == KFG_SHOW_REAL)
+			shown = gt[d.src_a];
+		else if (d.show == KFG_SHOW_GEN)
+			shown = gt[d.src_a] + (gt[d.src_b] - gt[d.src_a]) * d.phase_num / d.phase_den;
+		if (k >= n / 2 && shown_prev >= 0 && d.state == KFG_STATE_ACTIVE) {
+			steps++;
+			if (fabs(shown - shown_prev - period) > 0.25 * period)
+				uneven++;
+		}
+		shown_prev = shown;
+		const uint32_t m = kfg_auto_step(&a, k);
+		if (m != mult) {
+			mult = m;
+			kfg_sched_set_multiplier(&s, m);
+		}
+		cap = a.cap;
+		const bool top = a.level + 1 == a.nlevels;
+		x2_all += top;
+		if (k >= n / 2) {
+			half++;
+			x2 += top;
+			cap_sum += cap;
+		}
+	}
+	result r;
+	r.x2_fraction = (double)x2 / (double)half;
+	r.cap_avg = cap_sum / (double)half;
+	r.x2_all = (double)x2_all / (double)n;
+	r.uneven = steps ? (double)uneven / (double)steps : 1.0;
+	free(gt);
+	r.switches = a.n_switch;
+	const uint64_t src = id - src_half;
+	(void)late_base;
+	r.late_fraction = src ? (double)(a.lates - ulate_base) / (double)src : 1.0;
+	return r;
+}
+
+static double fps60(double t) { (void)t; return 60.0; }
+static double fps50(double t) { (void)t; return 50.0; }
+static double fps44(double t) { (void)t; return 44.0; }
+static double fps38(double t) { (void)t; return 38.0; }
+static double fps33(double t) { (void)t; return 33.0; }
+static double fps22(double t) { (void)t; return 22.0; }
+static double fps27(double t) { (void)t; return 27.0; }
+static double heavy_scene(double t) { return t < 120 ? 60.0 : (t < 240 ? 36.0 : 60.0); }
+
+int main(void)
+{
+	result r;
+	kfg_auto lv;
+	kfg_auto_init(&lv, 90);
+	CHECK(lv.nlevels == 4 && lv.levels[0] == 30 && lv.levels[1] == 35 && lv.levels[2] == 40 && lv.levels[3] == 45, "caps at 90 Hz: 30 35 40 45");
+	kfg_auto_init(&lv, 60);
+	CHECK(lv.nlevels == 1 && lv.levels[0] == 30 && lv.mult == 2, "caps at 60 Hz (a TV): 30 only, x2");
+	kfg_auto_init(&lv, 120);
+	CHECK(lv.nlevels == 5 && lv.levels[0] == 40 && lv.levels[4] == 60, "caps at 120 Hz: 40 45 50 55 60");
+	kfg_auto_init_floor(&lv, 120, 24);
+	CHECK(lv.levels[0] == 30 && lv.mult == 4, "floor at 120 Hz: 30 (x4, only when asked for)");
+	kfg_auto_init_floor(&lv, 90, 24);
+	CHECK(lv.nlevels == 5 && lv.levels[0] == 24 && lv.levels[1] == 30 && lv.mult == 4, "floor 24 at 90 Hz: 24 30 35 40 45, x3.75");
+	kfg_auto_init_floor(&lv, 90, 10);
+	CHECK(lv.levels[0] == 24, "the floor never goes below 24 or refresh / 4 (%u)", lv.levels[0]);
+	kfg_auto_init_floor(&lv, 90, 40);
+	CHECK(lv.nlevels == 4 && lv.levels[0] == 30, "a floor above refresh / 3 changes nothing");
+	kfg_auto_init_floor(&lv, 60, 16);
+	CHECK(lv.nlevels == 1 && lv.cap == 30 && lv.mult == 2, "60 Hz stays at x2 even with a saved lower floor");
+
+	r = run(fps60, 300, 0.10);
+	printf("native 60:  cap 45 %.1f%%, mean cap %.1f, switches %llu, late %.3f%%\n", 100 * r.x2_fraction, r.cap_avg, (unsigned long long)r.switches, 100 * r.late_fraction);
+	CHECK(r.x2_fraction > 0.99, "a 60 fps game should settle at 45 (x2)");
+	CHECK(r.switches <= 4, "no oscillation at 60 fps");
+
+	r = run(fps50, 300, 0.10);
+	printf("native 50:  cap 45 %.1f%%, mean cap %.1f, switches %llu, late %.3f%%\n", 100 * r.x2_fraction, r.cap_avg, (unsigned long long)r.switches, 100 * r.late_fraction);
+	CHECK(r.x2_fraction > 0.95, "a 50 fps game should hold 45 (x2)");
+
+	// A game between two caps settles below its rate and keeps it clean; trials of the next
+	// cap back off. 44 fps is too close to 40 to hold it without long intervals (its frames
+	// take 2.05 vblanks, so jitter pushes some past a vblank): 35 or 40 are both fine.
+	const struct { double (*f)(double); double lo, hi; const char *name; } mid[] = {
+		{ fps44, 34.0, 41.0, "native 44" }, { fps38, 34.0, 36.0, "native 38" }, { fps33, 29.5, 31.0, "native 33" } };
+	for (int i = 0; i < 3; i++) {
+		r = run(mid[i].f, 600, 0.05);
+		printf("%s:  mean cap %.1f, switches %llu, late %.3f%%\n", mid[i].name, r.cap_avg, (unsigned long long)r.switches, 100 * r.late_fraction);
+		CHECK(r.cap_avg > mid[i].lo && r.cap_avg < mid[i].hi, "%s should hold the cap below it (mean %.1f)", mid[i].name, r.cap_avg);
+		CHECK(r.switches <= 2 * 600 / 32 + 8, "trials must back off (%llu switches)", (unsigned long long)r.switches);
+		CHECK(r.late_fraction < 0.02, "%s is late %.3f%% at its cap", mid[i].name, 100 * r.late_fraction);
+	}
+
+	// Below refresh / 3 the cap stays at 30: never more than x3.
+	r = run(fps22, 300, 0.05);
+	printf("native 22:  mean cap %.1f, switches %llu\n", r.cap_avg, (unsigned long long)r.switches);
+	CHECK(r.cap_avg < 30.5, "a 22 fps game stays at the lowest cap (x3)");
+
+	// Floor 24 (x3.75, Battery): a 27 fps game cannot hold 30 and settles at 24, clean.
+	g_floor = 24;
+	r = run(fps27, 600, 0.05);
+	printf("floor 24, native 27:  mean cap %.1f, switches %llu, late %.3f%%, uneven motion %.2f%%\n", r.cap_avg, (unsigned long long)r.switches, 100 * r.late_fraction, 100 * r.uneven);
+	CHECK(r.cap_avg > 23.5 && r.cap_avg < 25.5, "a 27 fps game should hold 24 with the x3.75 floor (mean %.1f)", r.cap_avg);
+	CHECK(r.late_fraction < 0.02, "a 27 fps game at cap 24 is late %.3f%%", 100 * r.late_fraction);
+	r = run(fps60, 300, 0.10);
+	printf("floor 24, native 60:  cap 45 %.1f%%\n", 100 * r.x2_fraction);
+	CHECK(r.x2_fraction > 0.97, "the floor does not hold back a fast game (45 for %.1f%%)", 100 * r.x2_fraction);
+	g_floor = 0;
+
+	// In-game FPS lock, its phase drifting through the vblanks.
+	g_lock_fps = 30;
+	r = run(fps60, 600, 0.10);
+	printf("lock 30:    above 30 %.2f%% of the run, switches %llu, late %.3f%%, uneven motion %.2f%%\n", 100 * r.x2_all, (unsigned long long)r.switches, 100 * r.late_fraction, 100 * r.uneven);
+	CHECK(r.cap_avg < 30.5, "a game locked at 30 should stay at 30 (mean %.1f)", r.cap_avg);
+	CHECK(r.late_fraction < 0.005, "a game locked at 30 is not late at x3 (%.3f%%)", 100 * r.late_fraction);
+	CHECK(r.uneven < 0.01, "a game locked at 30 must move evenly at x3 (%.2f%% uneven)", 100 * r.uneven);
+
+	g_lock_fps = 45;
+	r = run(fps60, 600, 0.10);
+	printf("lock 45:    cap 45 %.1f%%, switches %llu, late %.3f%%, uneven motion %.2f%%\n", 100 * r.x2_fraction, (unsigned long long)r.switches, 100 * r.late_fraction, 100 * r.uneven);
+	CHECK(r.x2_fraction > 0.99, "a game locked at 45 should hold 45");
+	CHECK(r.late_fraction < 0.005, "a game locked at 45 is not late at x2 (%.3f%%)", 100 * r.late_fraction);
+	CHECK(r.uneven < 0.005, "a game locked at 45 must move evenly at x2 (%.2f%% uneven)", 100 * r.uneven);
+	g_lock_fps = 0;
+
+	r = run(heavy_scene, 360, 0.10);
+	printf("60->36->60: cap 45 %.1f%% (second half), switches %llu\n", 100 * r.x2_fraction, (unsigned long long)r.switches);
+	CHECK(r.x2_fraction > 0.5, "45 should come back after the heavy scene");
+
+	if (failures) {
+		fprintf(stderr, "%d failure(s)\n", failures);
+		return 1;
+	}
+	printf("kfg_auto: all tests passed\n");
+	return 0;
+}
+
+
+==== FILE: kedavra/sched/test_completion_bridge.c | BLOB: 59457439d2ca3d10257118dac6922b1f14c6e7e2 ====
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Integration-contract counterexample using the actual production scheduler.
+// No GPU: completion occurs at latch+5 in this deliberately overloaded model.
+#include "kfg_sched.h"
+#include <assert.h>
+#include <stdio.h>
+
+static int run(int actual_completion) {
+    kfg_sched s;
+    kfg_sched_config cfg=kfg_sched_default_config(3);
+    kfg_sched_init(&s,&cfg);
+    int premature=0, generated=0;
+    for(int k=0;k<360;k++) {
+        if(k%3==0) {
+            uint64_t id=(uint64_t)(k/3+1);
+            kfg_sched_on_latch(&s,id,k);
+            // Production bridge currently declares success at latch+2, before submitting.
+            if(!actual_completion) kfg_sched_on_me(&s,id,k+2,true,false);
+        }
+        // Proposed adapter must call this only from observed completion, with pair identity.
+        if(actual_completion && k>=5 && (k-5)%3==0)
+            kfg_sched_on_me(&s,(uint64_t)((k-5)/3+1),k,true,false);
+        kfg_decision d=kfg_sched_decide(&s,k);
+        if(d.show==KFG_SHOW_GEN) {
+            generated++;
+            int done=(int)(d.src_b-1)*3+5;
+            if(k<done) premature++;
+        }
+    }
+    printf("%s: generated=%d before-modeled-completion=%d degraded=%llu\n",
+           actual_completion?"completion-observed":"fixed-plus-two", generated,premature,
+           (unsigned long long)s.n_degrade);
+    if(actual_completion) assert(s.n_degrade>0);
+    return premature;
+}
+int main(void) {
+    assert(run(0)>0);
+    assert(run(1)==0);
+    puts("PASS: production-scheduler completion contract counterexample");
+    return 0;
+}
+
+
+==== FILE: kedavra/sched/test_lite_hud_file.cpp | BLOB: 1e5538f1d089d72af31352b9100017cf8b35b6fb ====
+// SPDX-License-Identifier: GPL-3.0-or-later
+#include "kfg_hud_file.hpp"
+#include <cassert>
+#include <cstdlib>
+#include <unistd.h>
+#include <fcntl.h>
+int main() {
+    char dir[]="/tmp/lite-hud-XXXXXX";
+    assert(mkdtemp(dir));
+    char path[128], temp[128];
+    snprintf(path,sizeof(path),"%s/hud",dir);
+    snprintf(temp,sizeof(temp),"%s/next",dir);
+    FILE *w=fopen(path,"wb"); assert(w); fputs("first",w); fclose(w);
+    KfgHudFile pinned{fopen(path,"rb"),&std::fclose};
+    struct stat identity{}, st{};
+    assert(pinned && !fstat(fileno(pinned.get()),&identity));
+    assert(!utimensat(AT_FDCWD,path,nullptr,0) && !stat(path,&st));
+    assert(KfgHudSameFile(identity,st));
+    w=fopen(temp,"wb"); assert(w); fputs("other",w); fclose(w);
+    assert(!rename(temp,path) && !stat(path,&st));
+    assert(!KfgHudSameFile(identity,st));
+    assert(!unlink(path)); pinned.reset(); assert(!rmdir(dir));
+}
+
+
+==== FILE: kedavra/sched/test_lite_plan_bindings.cpp | BLOB: 5836b49b2dea5dfe3afe848eb418f2dc907ac828 ====
+// SPDX-License-Identifier: GPL-3.0-or-later
+#include "kfg_plan_bindings.hpp"
+#include <cassert>
+struct Cmd {
+    int *tex[12]{};
+    bool near[12]{}, raw[12]{}, unnorm[12]{};
+    unsigned writes=0, reads=0;
+    void bindTexture(unsigned i,int *t){tex[i]=t;++writes;}
+    void setTextureSrgb(unsigned i,bool b){raw[i]=b;++writes;}
+    void setSamplerNearest(unsigned i,bool b){near[i]=b;++writes;}
+    void setSamplerUnnormalized(unsigned i,bool b){unnorm[i]=b;++writes;}
+    void dispatch(){for(auto t:tex) if(t) ++reads;}
+};
+int main(){
+    Cmd c, ref;
+    int a=1,b=2;
+    KfgPlanBindings<int,12> cache;
+    unsigned baseline=0;
+    for(unsigned pass=0;pass<15;++pass){
+        unsigned mask=pass%3==0?1:0;
+        auto resolve=[&](unsigned i)->int*{return i==0?&a:i==1&&pass%4!=0?&b:nullptr;};
+        cache.bind(&c,mask,resolve);
+        for(unsigned i=0;i<12;++i){
+            ref.bindTexture(i,resolve(i));
+            ref.setTextureSrgb(i,true);
+            ref.setSamplerNearest(i,(mask>>i)&1);
+            ref.setSamplerUnnormalized(i,false);
+            assert(c.tex[i]==ref.tex[i]&&c.raw[i]==ref.raw[i]&&c.near[i]==ref.near[i]&&c.unnorm[i]==ref.unnorm[i]);
+        }
+        c.dispatch();ref.dispatch();
+    }
+    assert(c.reads==ref.reads);
+    assert(c.writes<ref.writes/4);
+    // New plan starts with unknown external command-buffer bindings.
+    c.tex[11]=&b;
+    KfgPlanBindings<int,12> newPlan;
+    newPlan.bind(&c,0,[&](unsigned)->int*{return nullptr;});
+    for(auto t:c.tex)assert(!t);
+}
+
+
+==== FILE: kedavra/sched/test_native_cadence.cpp | BLOB: fd8db766dc64b6d737adf30aa02c484739f805b9 ====
+#include "kfg_native_cadence.hpp"
+#include <cassert>
+int main() {
+    KfgNativeCadence c;
+    std::vector<double> ms;
+    assert(c.observe(42,1,1000000000,false,ms));
+    assert(!c.observe(42,1,1010000000,false,ms));
+    assert(c.observe(42,2,1030000000,false,ms));
+    assert(ms.size()==1 && ms[0]==30);
+    assert(!c.observe(769,3,2000000000,true,ms));
+    assert(ms.empty() && c.lastNs==0);
+    assert(c.observe(42,2,9000000000,false,ms));
+    assert(ms.empty());
+    assert(c.observe(42,4,9030000000,false,ms));
+    assert(ms.size()==1 && ms[0]==30);
+    assert(c.observe(43,4,10000000000,false,ms));
+    assert(ms.empty());
+    assert(!c.observe(0,8,11000000000,false,ms));
+    assert(ms.empty() && c.lastNs==0);
+    // Lite counts exactly the same source commits without storing frame intervals.
+    KfgNativeCadence light, full;
+    std::vector<double> samples;
+    for (uint64_t i=0; i<2000; ++i) {
+        const bool menu = i%101 == 0;
+        const uint32_t app = menu ? 769 : 42 + (i/301)%2;
+        const uint64_t commit = i/2;
+        const uint64_t now = 1000000000 + i*11111111;
+        assert(light.observe(app,commit,now,menu)==full.observe(app,commit,now,menu,samples));
+        assert(light.app==full.app && light.commit==full.commit && light.lastNs==full.lastNs);
+    }
+}
+
+
+==== FILE: kedavra/sched/test_present_match.cpp | BLOB: 806600cc6b89c8b6a8ff01373bd49b8e8830e0a2 ====
+#include "kfg_present_match.hpp"
+#include <cassert>
+int main() {
+    KfgPresentMatch<int,2> m;
+    int a=0,b=0,c=0;
+    m.put(&a,1,100); // before commit, callback before Present returns
+    assert(m.take(&a,1)==100);
+    assert(!m.take(&a,1)); // duplicate
+    m.put(&a,2,200);
+    m.put(&b,2,300);
+    assert(!m.take(&c,2)); // unrelated context
+    assert(m.take(&b,2)==300);
+    assert(m.take(&a,2)==200); // out of order
+    m.put(&a,3,400);
+    m.take(&a,3); // failed ioctl cancellation
+    assert(!m.take(&a,3));
+    m.put(&a,4,500);
+    m.put(&a,5,600); // context reused
+    assert(!m.take(&a,4));
+    assert(m.take(&a,5)==600);
+    m.put(&a,6,700); m.put(&b,7,800); m.put(&c,8,900);
+    assert(!m.take(&c,8));
+    assert(m.take(&a,6)==700 && m.take(&b,7)==800);
+}
+
+
+==== FILE: kedavra/sched/test_resource_policy.cpp | BLOB: d17f97efe136342b98a17e9238739ac74d6b12c8 ====
+#include "kfg_resource_policy.hpp"
+#include <cassert>
+int main() {
+    assert(!KfgHudNeedsUpload(false,false,false));
+    assert(KfgHudNeedsUpload(true,false,false));
+    assert(KfgHudNeedsUpload(false,true,false));
+    assert(KfgHudNeedsUpload(false,false,true));
+    assert(!KfgPrefilterHistoryChanged(false,false,true,true)); // Focus on
+    assert(!KfgPrefilterHistoryChanged(true,true,false,false)); // Focus off
+    assert(!KfgPrefilterHistoryChanged(true,true,true,true));   // Focus level
+    assert(KfgPrefilterHistoryChanged(true,false,true,false)); // prefilter changed
+    assert(KfgPrefilterHistoryChanged(true,false,false,false));
+    assert(KfgPrefilterHistoryChanged(false,false,true,false));
+    assert(KfgPrefilterHistoryChanged(true,false,true,true));
+    assert(KfgPrefilterHistoryChanged(true,true,true,false));
+}
+
+
+==== FILE: kedavra/sched/test_response90.c | BLOB: 823e93d12e5ae2c62bb2e2b175a4f9c261899f8c ====
+// SPDX-License-Identifier: GPL-3.0-or-later
+#include <assert.h>
+#include "kfg_sched.h"
+
+static void compare(int fps, bool stalls)
+{
+	kfg_sched_config cfg = kfg_sched_default_config(3);
+	kfg_sched baseline, candidate;
+	kfg_sched_init(&baseline, &cfg);
+	cfg.prefer_real_90 = true;
+	kfg_sched_init(&candidate, &cfg);
+	int last = -1, repeats[2] = {0}, advanced = 0;
+	for (int k = 0; k < 65 * 90; ++k) {
+		int time = k;
+		if (stalls && k % 180 >= 80 && k % 180 < 88)
+			time -= k % 180 - 79;
+		int id = time * fps / 90 + 1;
+		if (id != last) {
+			kfg_sched_on_latch(&baseline, id, k);
+			kfg_sched_on_latch(&candidate, id, k);
+			kfg_sched_on_me(&baseline, id, k + 2, true, false);
+			kfg_sched_on_me(&candidate, id, k + 2, true, false);
+			last = id;
+		}
+		kfg_decision a = kfg_sched_decide(&baseline, k);
+		kfg_decision b = kfg_sched_decide(&candidate, k);
+		if (k < 450)
+			continue;
+		if (fps == 30 || stalls)
+			assert(a.show == b.show && a.pos == b.pos && a.src_a == b.src_a);
+		repeats[0] += a.show == KFG_SHOW_REPEAT;
+		repeats[1] += b.show == KFG_SHOW_REPEAT;
+		advanced += b.show == KFG_SHOW_REAL && b.pos > a.pos;
+	}
+	assert(repeats[0] == repeats[1]);
+	if (fps < 30 && !stalls)
+		assert(advanced > 0);
+}
+
+int main(void)
+{
+	for (int fps = 27; fps <= 30; ++fps)
+		compare(fps, false);
+	compare(28, true);
+	return 0;
+}
+
+
+==== FILE: kedavra/sched/test_sched.c | BLOB: 4206c669be079733872d0c84dc643511c03ef2c8 ====
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Deterministic and randomized invariant tests for kfg_sched.h.
+#include <assert.h>
+#include <inttypes.h>
+#include <stdio.h>
+#include <stdlib.h>
+
+#include "kfg_sched.h"
+
+static int failures;
+#define CHECK(cond, ...) do { if (!(cond)) { failures++; fprintf(stderr, "FAIL %s:%d: ", __FILE__, __LINE__); fprintf(stderr, __VA_ARGS__); fputc('\n', stderr); } } while (0)
+
+static uint64_t rs = 88172645463325252ull;
+static uint32_t rnd(uint32_t n) { rs ^= rs << 13; rs ^= rs >> 7; rs ^= rs << 17; return (uint32_t)(rs % n); }
+
+// Locked 30 -> 90: after warm-up the output is exactly real, 1/3, 2/3 per source frame.
+static void test_locked_x3(void)
+{
+	kfg_sched_config cfg = kfg_sched_default_config(3);
+	kfg_sched s;
+	kfg_sched_init(&s, &cfg);
+	uint64_t id = 0;
+	int pattern_ok = 0, total = 0;
+	int64_t prev_content = INT64_MIN;
+	for (int64_t k = 0; k < 900; k++) {
+		if (k % 3 == 0) {
+			kfg_sched_on_latch(&s, ++id, k);
+			kfg_sched_on_me(&s, id, k + 1, true, false);
+		}
+		kfg_decision d = kfg_sched_decide(&s, k);
+		if (d.show == KFG_SHOW_REAL || d.show == KFG_SHOW_GEN) {
+			CHECK(d.pos > prev_content, "content not increasing at %" PRId64, k);
+			prev_content = d.pos;
+		}
+		if (k >= 30) {
+			total++;
+			const int64_t ph = (k % 3);
+			// With one vblank of analysis lag the steady delay is 3 vblanks: real at k%3==0.
+			if (ph == 0 && d.show == KFG_SHOW_REAL)
+				pattern_ok++;
+			else if (ph == 1 && d.show == KFG_SHOW_GEN && d.phase_num == 1 && d.phase_den == 3)
+				pattern_ok++;
+			else if (ph == 2 && d.show == KFG_SHOW_GEN && d.phase_num == 2 && d.phase_den == 3)
+				pattern_ok++;
+			CHECK(d.delay <= 3, "delay %" PRId64 " too large at %" PRId64, d.delay, k);
+		}
+	}
+	CHECK(pattern_ok == total, "x3 pattern %d/%d", pattern_ok, total);
+	CHECK(s.n_skip == 0, "unexpected skips %" PRIu64, s.n_skip);
+}
+
+// Locked 45 -> 90 x2.
+static void test_locked_x2(void)
+{
+	kfg_sched_config cfg = kfg_sched_default_config(2);
+	kfg_sched s;
+	kfg_sched_init(&s, &cfg);
+	uint64_t id = 0;
+	int gens = 0, reals = 0, reps = 0;
+	for (int64_t k = 0; k < 900; k++) {
+		if (k % 2 == 0) {
+			kfg_sched_on_latch(&s, ++id, k);
+			kfg_sched_on_me(&s, id, k + 1, true, false);
+		}
+		kfg_decision d = kfg_sched_decide(&s, k);
+		if (k < 20)
+			continue;
+		if (d.show == KFG_SHOW_GEN) {
+			gens++;
+			CHECK(d.phase_num == 1 && d.phase_den == 2, "x2 phase %u/%u", d.phase_num, d.phase_den);
+		} else if (d.show == KFG_SHOW_REAL) {
+			reals++;
+		} else {
+			reps++;
+		}
+	}
+	CHECK(reps == 0 && gens == reals, "x2 gens=%d reals=%d repeats=%d", gens, reals, reps);
+}
+
+// Base cap that does not divide the refresh (40 at 90 Hz): the limiter releases frames on
+// the vblanks where cap/90 steps (intervals 2 and 3). Every vblank must show a new real or
+// generated frame and content must advance by exactly one vblank per output. 24 at 90 Hz is
+// x3.75 (intervals 3 and 4, multiplier 4), the lowest cap Auto may use (kfg_auto_floor).
+static void test_fractional_cap(void)
+{
+	static const struct { int64_t cap; uint32_t mult; } caps[] = { { 40, 3 }, { 35, 3 }, { 24, 4 } };
+	for (size_t c = 0; c < sizeof caps / sizeof caps[0]; c++) {
+		const int64_t cap = caps[c].cap;
+		kfg_sched_config cfg = kfg_sched_default_config(caps[c].mult);
+		kfg_sched s;
+		kfg_sched_init(&s, &cfg);
+		uint64_t id = 0;
+		int bad = 0, total = 0;
+		int64_t prev = INT64_MIN;
+		for (int64_t k = 0; k < 1800; k++) {
+			if (k == 0 || (k * cap) / 90 != ((k - 1) * cap) / 90) {
+				kfg_sched_on_latch(&s, ++id, k);
+				kfg_sched_on_me(&s, id, k + 2, true, false);
+			}
+			kfg_decision d = kfg_sched_decide(&s, k);
+			if (k < 60)
+				continue;
+			total++;
+			if (d.show == KFG_SHOW_REPEAT || (prev != INT64_MIN && d.content != prev + 1))
+				bad++;
+			prev = d.content;
+		}
+		CHECK(bad == 0, "%d fps cap at 90 Hz: %d of %d outputs repeat or skip", (int)cap, bad, total);
+	}
+}
+
+// A late source must never be displayed out of order, and latency returns after the stall.
+static void test_late_source_recovery(void)
+{
+	kfg_sched_config cfg = kfg_sched_default_config(3);
+	kfg_sched s;
+	kfg_sched_init(&s, &cfg);
+	uint64_t id = 0;
+	int64_t next = 0, delay_before = -1, delay_after = -1;
+	for (int64_t k = 0; k < 600; k++) {
+		if (k == next) {
+			kfg_sched_on_latch(&s, ++id, k);
+			kfg_sched_on_me(&s, id, k + 1, true, false);
+			next = k + (id == 50 ? 6 : 3); // one frame twice as long
+		}
+		kfg_decision d = kfg_sched_decide(&s, k);
+		if (k == 141)
+			delay_before = d.delay;
+		if (k == 300)
+			delay_after = d.delay;
+	}
+	CHECK(delay_before == delay_after, "delay before %" PRId64 " after %" PRId64, delay_before, delay_after);
+	CHECK(s.n_repeat_reason[KFG_REPEAT_SOURCE_LATE] <= 4, "source-late repeats %" PRIu64, s.n_repeat_reason[KFG_REPEAT_SOURCE_LATE]);
+}
+
+// Silk pacing (GSF 1.4): a late source and the latency give-back never move the picture by a
+// whole extra vblank at once; the display catches up with brief speed-ups instead, and the
+// steady delay is the same as before the stall.
+static void test_silk_catchup(void)
+{
+	for (uint32_t mult = 2; mult <= 3; mult++) {
+		kfg_sched_config cfg = kfg_sched_default_config(mult);
+		kfg_sched s;
+		kfg_sched_init(&s, &cfg);
+		uint64_t id = 0;
+		int64_t next = 0, shown = INT64_MIN, delay_before = -1, delay_after = -1;
+		int jumps = 0, freezes = 0;
+		for (int64_t k = 0; k < 900; k++) {
+			if (k == next) {
+				kfg_sched_on_latch(&s, ++id, k);
+				kfg_sched_on_me(&s, id, k + 2, true, false);
+				// Every 60th frame is one vblank late, the next one back on time.
+				next = k + mult + (id % 60 == 0 ? 1 : 0) - (id % 60 == 1 ? 1 : 0);
+			}
+			kfg_decision d = kfg_sched_decide(&s, k);
+			int64_t here = (d.show == KFG_SHOW_REAL || d.show == KFG_SHOW_GEN) ? d.pos : shown;
+			if (k > 60 && shown != INT64_MIN) {
+				if (here - shown > 7 * KFG_SCHED_SUB / 4)
+					jumps++;
+				if (here - shown < KFG_SCHED_SUB / 4)
+					freezes++;
+			}
+			shown = here;
+			if (k == 170)
+				delay_before = d.delay;
+			if (k == 800)
+				delay_after = d.delay;
+		}
+		CHECK(jumps == 0, "x%u: %d jumps", mult, jumps);
+		CHECK(freezes <= 2, "x%u: %d freezes", mult, freezes);
+		CHECK(delay_after <= delay_before, "x%u: delay %" PRId64 " -> %" PRId64, mult, delay_before, delay_after);
+		CHECK(s.n_catchup > 0, "x%u: no catch-up", mult);
+	}
+}
+
+// Analysis that never keeps up must suspend generation (passthrough), then retry.
+// A source under the cap with an uneven cadence (3 and 4 vblanks, 26 FPS under cap 30 at x3),
+// around a 155 ms game hitch (GSF 1.5; the latch timing of `kfg_replay.py hitch --hitch-ms
+// 155`): the catch-up must not keep aiming at a delay the cadence cannot hold. 1.4.0 sped up
+// (1.25x) and slowed down (0.88x) again every 7 vblanks for as long as the cadence lasted.
+static const uint8_t k_uneven_iv[] = {
+	4, 4, 3, 3, 3, 3, 3, 4, 3, 4, 3, 4, 3, 3, 4, 3, 4, 4, 3, 4, 3, 4, 3, 4, 3, 4, 3, 4, 3, 4, 3,
+	4, 3, 4, 3, 4, 3, 3, 4, 3, 4, 3, 4, 3, 3, 4, 3, 4, 3, 3, 4, 4, 3, 3, 3, 4, 4, 3, 3, 4, 4, 3,
+	3, 3, 4, 3, 3, 3, 4, 3, 3, 4, 4, 4, 3, 3, 4, 3, 3, 4, 3, 3, 4, 3, 3, 3, 3, 4, 3, 4, 3, 4, 3,
+	4, 3, 3, 3, 4, 3, 4, 3, 4, 3, 3, 4, 3, 3, 3, 4, 3, 3, 4, 3, 4, 4, 3, 3, 4, 3, 3, 4, 4, 3, 3,
+	4, 3, 3, 4, 4, 3, 4, 3, 4, 4, 3, 3, 4, 3, 4, 3, 4, 3, 4, 3, 4, 3, 4, 3, 3, 3, 4, 4, 3, 4, 4,
+	3, 3, 4, 4, 3, 3, 4, 4, 3, 4, 3, 4, 3, 4, 4, 3, 3, 4, 3, 4, 4, 3, 3, 4, 3, 4, 3, 3, 4, 3, 4,
+	3, 3, 3, 3, 4, 4, 3, 4, 3, 4, 4, 3, 4, 3, 4, 3, 4, 3, 4, 4, 3, 3, 4, 3, 3, 4, 3, 4, 3, 3, 3,
+	4, 4, 3, 4, 3, 4, 3, 3, 4, 3, 3, 4, 3, 4, 4, 3, 3, 4, 4, 3, 4, 4, 3, 3, 3, 4, 4, 3, 3, 3, 4,
+	4, 3, 3, 4, 3, 4, 4, 3, 3, 4, 3, 4, 4, 14, 3, 4, 3, 4, 3, 4, 3, 4, 4, 4, 3, 4, 3, 4, 3, 4, 4,
+	3, 4, 3, 4, 3, 3, 4, 3, 4, 4, 3, 3, 4, 3, 4, 4, 3, 3, 3, 4, 3, 4, 3, 4, 4, 3, 4, 3, 3, 4, 3,
+	3, 4, 3, 4, 4, 3, 3, 4, 3, 3, 4, 3, 4, 3, 3, 4, 4, 3, 3, 4, 3, 4, 3, 4, 3, 4, 3, 4, 3, 3, 4,
+	3, 4, 3, 4, 3, 4, 3, 4, 3, 3, 4, 4, 3, 3, 3, 4, 3, 3, 4, 3, 3, 4, 3, 4, 3, 3, 4, 3, 4, 3, 3,
+	4, 3, 3, 4, 3, 3, 4, 3, 4, 3, 4, 3, 3, 4, 3, 4, 3, 3, 3, 4, 3, 3, 3, 4, 3, 4, 3, 3, 4, 3, 4,
+	4, 3, 4, 3, 3, 4, 3, 4, 3, 4, 3, 3, 3, 4, 3, 4, 3, 3, 4, 3, 4, 3, 4, 4, 3, 3, 3, 3,
+};
+
+static void test_uneven_after_hitch(void)
+{
+	kfg_sched_config cfg = kfg_sched_default_config(3);
+	kfg_sched s;
+	kfg_sched_init(&s, &cfg);
+	const size_t n = sizeof(k_uneven_iv);
+	uint64_t id = 0;
+	size_t i = 0;
+	int64_t next = 4, prev_pos = INT64_MIN, last_fast = -100;
+	int alternations = 0;
+	for (int64_t k = 0; i < n; k++) {
+		if (k == next) {
+			kfg_sched_on_latch(&s, ++id, k);
+			kfg_sched_on_me(&s, id, k + 1, true, false);
+			next = k + k_uneven_iv[i++];
+		}
+		kfg_decision d = kfg_sched_decide(&s, k);
+		if (d.show != KFG_SHOW_REAL && d.show != KFG_SHOW_GEN)
+			continue;
+		const int64_t step = prev_pos == INT64_MIN ? KFG_SCHED_SUB : d.pos - prev_pos;
+		prev_pos = d.pos;
+		if (step > KFG_SCHED_SUB)
+			last_fast = k;
+		else if (step < KFG_SCHED_SUB && k - last_fast <= 3)
+			alternations++;
+	}
+	CHECK(alternations <= 6, "catch-up / slow-down alternations: %d", alternations);
+}
+
+static void test_degrade(void)
+{
+	kfg_sched_config cfg = kfg_sched_default_config(3);
+	kfg_sched s;
+	kfg_sched_init(&s, &cfg);
+	uint64_t id = 0;
+	bool degraded = false, passthrough_real = false;
+	for (int64_t k = 0; k < 600; k++) {
+		if (k % 3 == 0) {
+			kfg_sched_on_latch(&s, ++id, k);
+			kfg_sched_on_me(&s, id, k + 7, true, false); // analysis takes > 2 source frames
+		}
+		kfg_decision d = kfg_sched_decide(&s, k);
+		if (d.state == KFG_STATE_DEGRADED) {
+			degraded = true;
+			if (d.show == KFG_SHOW_REAL)
+				passthrough_real = true;
+		}
+	}
+	CHECK(degraded, "never degraded");
+	CHECK(passthrough_real, "degraded state shows no frames");
+	CHECK(s.n_degrade >= 2, "no retry after recovery period (%" PRIu64 ")", s.n_degrade);
+}
+
+// Scene cut: never blend across it.
+static void test_cut(void)
+{
+	kfg_sched_config cfg = kfg_sched_default_config(3);
+	kfg_sched s;
+	kfg_sched_init(&s, &cfg);
+	uint64_t id = 0;
+	for (int64_t k = 0; k < 120; k++) {
+		if (k % 3 == 0) {
+			kfg_sched_on_latch(&s, ++id, k);
+			kfg_sched_on_me(&s, id, k + 1, true, id == 20);
+		}
+		kfg_decision d = kfg_sched_decide(&s, k);
+		CHECK(!(d.show == KFG_SHOW_GEN && d.src_b == 20), "generated across a cut");
+	}
+}
+
+// Randomized: arbitrary latch spacing, analysis delay, failures, cuts, multiplier changes,
+// toggles, resets and missed flips. Invariants:
+//  * content of displayed frames strictly increases (no reordering, no repeats counted as new),
+//  * GEN only between two consecutively latched sources with ready analysis and no cut,
+//  * phases strictly inside (0, 1),
+//  * delay never exceeds max_delay.
+static void test_fuzz(void)
+{
+	for (int run = 0; run < 400; run++) {
+		uint32_t mult = 1 + rnd(4);
+		kfg_sched_config cfg = kfg_sched_default_config(mult);
+		cfg.catchup_streak = 1 + rnd(200);
+		kfg_sched s;
+		kfg_sched_init(&s, &cfg);
+		uint64_t id = 0;
+		int64_t next = rnd(4);
+		int64_t prev_content = INT64_MIN;
+		int64_t me_ready[4096] = {0};
+		bool cut[4096] = {0}, ok[4096] = {0};
+		int64_t latch[4096] = {0};
+		for (int64_t k = 0; k < 3000; k++) {
+			if (k == next && id < 4000) {
+				id++;
+				kfg_sched_on_latch(&s, id, k);
+				latch[id] = kfg_sched_slot(&s, 0)->t; // content-timeline position
+				int64_t lag = 1 + rnd(rnd(10) == 0 ? 12 : 3);
+				me_ready[id] = k + lag;
+				ok[id] = rnd(50) != 0;
+				cut[id] = rnd(80) == 0;
+				kfg_sched_on_me(&s, id, me_ready[id], ok[id], cut[id]);
+				next = k + 1 + rnd(rnd(8) == 0 ? 12 : 4);
+			}
+			switch (rnd(400)) {
+			case 0: kfg_sched_set_multiplier(&s, 1 + rnd(4)); break;
+			case 1: kfg_sched_set_multiplier(&s, 1); break;
+			case 2: k++; break; // a late flip displaced one decision
+			case 3:
+				kfg_sched_reset_history(&s);
+				break;
+			default: break;
+			}
+			kfg_decision d = kfg_sched_decide(&s, k);
+			if (d.show == KFG_SHOW_REAL || d.show == KFG_SHOW_GEN) {
+				CHECK(d.pos > prev_content, "run %d k %" PRId64 ": content %" PRId64 " after %" PRId64, run, k, d.pos, prev_content);
+				prev_content = d.pos;
+			}
+			if (d.show == KFG_SHOW_GEN) {
+				CHECK(d.src_b == d.src_a + 1, "run %d: gen across non-consecutive %" PRIu64 "->%" PRIu64, run, d.src_a, d.src_b);
+				CHECK(me_ready[d.src_b] <= k && ok[d.src_b] && !cut[d.src_b], "run %d: gen without valid analysis", run);
+				CHECK(d.phase_num > 0 && d.phase_num < d.phase_den, "run %d: phase %u/%u", run, d.phase_num, d.phase_den);
+				CHECK(d.pos > latch[d.src_a] * KFG_SCHED_SUB && d.pos < latch[d.src_b] * KFG_SCHED_SUB, "run %d: gen content outside its pair", run);
+				CHECK((int64_t)d.phase_num * (latch[d.src_b] - latch[d.src_a]) * KFG_SCHED_SUB == (d.pos - latch[d.src_a] * KFG_SCHED_SUB) * (int64_t)d.phase_den
+				      || (latch[d.src_b] - latch[d.src_a]) > (int64_t)s.cfg.max_fill_span, "run %d: phase does not match the content position", run);
+			}
+			if (d.show == KFG_SHOW_REAL && d.state == KFG_STATE_ACTIVE && d.content < latch[d.src_a])
+				CHECK(cut[d.src_a] || !ok[d.src_a], "run %d: real shown early without a cut", run);
+			CHECK(d.show == KFG_SHOW_NONE || d.delay <= (int64_t)cfg.max_delay + 16, "run %d: delay %" PRId64, run, d.delay);
+		}
+	}
+}
+
+int main(void)
+{
+	test_locked_x3();
+	test_locked_x2();
+	test_fractional_cap();
+	test_late_source_recovery();
+	test_silk_catchup();
+	test_uneven_after_hitch();
+	test_degrade();
+	test_cut();
+	test_fuzz();
+	if (failures) {
+		fprintf(stderr, "%d failure(s)\n", failures);
+		return 1;
+	}
+	printf("kfg_sched: all tests passed\n");
+	return 0;
+}
+
+
+==== FILE: kedavra/shaders/THIRD_PARTY.md | BLOB: 22a77b8b40e460885029c14cb3389ebb6b06ee04 ====
+# Third-party code in the KEDAVRA filters
+
+`kfg_post.comp` and the SMAA passes contain code ported from or copied out of the projects
+below. Each notice is reproduced as its authors require; the combined work is distributed
+under GPL-3.0-or-later (see the repository's LICENSE.md). Effect defaults are the ones
+GFG Extreme 2.1.6 shipped through vkBasalt, so the looks match what players had.
+
+| Code | Upstream | Revision | Licence |
+| --- | --- | --- | --- |
+| Vibrance, Curves, Technicolor, Technicolor2, DPX, Sepia, Monochrome, Vignette, HDR (FakeHDR), FilmGrain, Cartoon, Nostalgia, ChromaticAberration | CeeJayDK/SweetFX | 407c11562950195c1b45461fbb59f4bd6bbe7ba4 | MIT |
+| Colourfulness | bacondither, via crosire/reshade-shaders | 4fee10cdac28f0a6d4fa5ddd778faf0016ab7b91 | BSD-2-Clause style |
+| CAS (Contrast Adaptive Sharpening) | AMD FidelityFX, as in DadSchoorse/vkBasalt | 4f97f09ffe91900e6ca136cc26cf7966f8f6970d | MIT |
+| DLS (Denoised Luma Sharpening) | NVIDIA, Suketu J. Shah, as in vkBasalt | same | BSD-3-Clause |
+| Deband | Niklas Haas, as in vkBasalt | same | MIT |
+| SMAA 1x (`smaa/SMAA.hlsl`, `../engine/smaa/*.h`) | iryoku/smaa | 71c806a838bdd7d517df19192a20f0c61b3ca29d | MIT |
+| Bleach Bypass, Noir, Clarity, Levels Plus | GFG Extreme's own effects | 2.1.6 | GPL-3.0-or-later |
+| FXAA | written for KEDAVRA after the published FXAA 3.11 algorithm (no NVIDIA code) | — | GPL-3.0-or-later |
+
+Changes: the effects are rewritten from ReShade FX / fragment GLSL into one compute shader
+with the same formulas and defaults; SMAA.hlsl is unchanged except that `discard` (not
+allowed in compute shaders) returns "no edge" instead, which is what the discarded pixels
+held in the reference implementation's cleared edge texture.
+
+## SweetFX
+
+```
+The MIT License (MIT)
+
+Copyright (c) 2014 CeeJayDK
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+## Colourfulness
+
+```
+Copyright (c) 2016-2018, bacondither
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+
+1. Redistributions of source code must retain the above copyright notice,
+   this list of conditions and the following disclaimer in this position and
+   unchanged.
+2. Redistributions in binary form must reproduce the above copyright notice,
+   this list of conditions and the following disclaimer in the documentation
+   and/or other materials provided with the distribution.
+
+THIS SOFTWARE IS PROVIDED BY THE AUTHORS ``AS IS'' AND ANY EXPRESS OR IMPLIED
+WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF
+MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO
+EVENT SHALL THE AUTHOR BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL,
+EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO,
+PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR
+BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER
+IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
+ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
+POSSIBILITY OF SUCH DAMAGE.
+```
+
+## AMD FidelityFX CAS
+
+```
+// LICENSE
+// =======
+// Copyright (c) 2017-2019 Advanced Micro Devices, Inc. All rights reserved.
+// -------
+// Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation
+// files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy,
+// modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the
+// Software is furnished to do so, subject to the following conditions:
+// -------
+// The above copyright notice and this permission notice shall be included in all copies or substantial portions of the
+// Software.
+// -------
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE
+// WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.  IN NO EVENT SHALL THE AUTHORS OR
+// COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE,
+// ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE
+```
+
+## NVIDIA DLS
+
+```
+/*
+  Image sharpening filter from GeForce Experience. Provided by NVIDIA Corporation.
+  
+  Copyright 2019 Suketu J. Shah. All rights reserved.
+  Redistribution and use in source and binary forms, with or without modification, are permitted provided
+  that the following conditions are met:
+    1. Redistributions of source code must retain the above copyright notice, this list of conditions
+       and the following disclaimer.
+    2. Redistributions in binary form must reproduce the above copyright notice, this list of conditions
+       and the following disclaimer in the documentation and/or other materials provided with the distribution.
+    3. Neither the name of the copyright holder nor the names of its contributors may be used to endorse
+       or promote products derived from this software without specific prior written permission.
+  THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRESS OR IMPLIED
+  WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A
+  PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR
+  ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+  LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
+  INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR
+  TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF
+  ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+*/
+```
+
+## Deband
+
+```
+/**
+ * Deband shader by haasn
+ * https://github.com/haasn/gentoo-conf/blob/xor/home/nand/.mpv/shaders/deband-pre.glsl
+ *
+ * Copyright (c) 2015 Niklas Haas
+ *
+ * Permission is hereby granted, free of charge, to any person obtaining a copy
+ * of this software and associated documentation files (the "Software"), to deal
+ * in the Software without restriction, including without limitation the rights
+ * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ * copies of the Software, and to permit persons to whom the Software is
+ * furnished to do so, subject to the following conditions:
+ *
+ * The above copyright notice and this permission notice shall be included in
+ * all copies or substantial portions of the Software.
+ *
+ * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+ * SOFTWARE.
+ */
+```
+
+## SMAA
+
+```
+Copyright (C) 2013 Jorge Jimenez (jorge@iryoku.com)
+Copyright (C) 2013 Jose I. Echevarria (joseignacioechevarria@gmail.com)
+Copyright (C) 2013 Belen Masia (bmasia@unizar.es)
+Copyright (C) 2013 Fernando Navarro (fernandn@microsoft.com)
+Copyright (C) 2013 Diego Gutierrez (diegog@unizar.es)
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+this software and associated documentation files (the "Software"), to deal in
+the Software without restriction, including without limitation the rights to
+use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software is furnished to do so,
+subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software. As clarification, there is no
+requirement that the copyright notice and permission be included in binary
+distributions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS
+FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR
+COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER
+IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
+CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+```
+
+## RCAS research comparator
+
+The `KFG_POST_RESEARCH` branch of `kfg_post.comp` adapts AMD FSR 1 RCAS from
+[`ffx_fsr1.h`](https://github.com/GPUOpen-Effects/FidelityFX-FSR/blob/a21ffb8f6c13233ba336352bdff293894c706575/ffx-fsr/ffx_fsr1.h).
+It uses FP32 division, guarded zero denominators, denoise enabled and a linear lobe
+strength instead of the upstream sharpness-in-stops parameter. RCAS is compiled
+only into the comparison shader, not the Gamescope runtime.
+
+```text
+Copyright (c) 2021 Advanced Micro Devices, Inc. All rights reserved.
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files(the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and / or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions :
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+```
+
+
+==== FILE: kedavra/shaders/kfg_common.glsl | BLOB: 9ee18aa9e6db227e161a99d24b1ef1f4eac9781d ====
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// KEDAVRA frame generation: shared declarations.
+//
+// The descriptor interface is a subset of Gamescope's compute layout
+// (src/shaders/descriptor_set.h): binding 0 = uniform constants (scalar),
+// binding 1 = storage target, binding 3 = sampled textures. The same SPIR-V
+// therefore runs inside Gamescope and in the standalone Vulkan test harness.
+
+#extension GL_GOOGLE_include_directive : require
+#extension GL_EXT_scalar_block_layout : require
+
+#define KFG_SAMPLER_SLOTS 16
+
+layout(binding = 1) writeonly uniform image2D dst;
+layout(binding = 3) uniform sampler2D s_samplers[KFG_SAMPLER_SLOTS];
+
+// One constant block for every pass; unused fields are ignored.
+layout(binding = 0, scalar) uniform kfg_params_t {
+	ivec2 u_dstSize;   // dispatch domain (texels of dst)
+	ivec2 u_srcSize;   // size of slot-0 input in texels
+	ivec2 u_fullSize;  // full-resolution source size in pixels
+	float u_t;         // generated phase in (0, 1)
+	int u_level;       // pyramid level of this pass (texel = 2^level pixels)
+	int u_radius;      // search radius in texels at this level
+	int u_flags;
+	float u_lambda;    // motion smoothness weight
+	float u_cutThreshold;
+	vec2 u_scale;      // warp: source pixels per analysis pixel
+};
+
+#define KFG_FLAG_COARSEST 1
+#define KFG_FLAG_DEBUG_MARKER 2
+#define KFG_FLAG_TEMPORAL 16
+#define KFG_FLAG_GLOBAL 32
+#define KFG_FLAG_REPAIR 64
+#define KFG_FLAG_PQ 128
+#define KFG_FLAG_SCRGB 256
+#define KFG_FLAG_VARIABLE_INTERVAL 2048
+#define KFG_FLAG_PAIR 512
+#define KFG_FLAG_RESAMPLE 1024
+
+// Pair statistics image (5x1): texel 0 = cut and match statistics; texels 1 to 3 = camera
+// motion as affine fields over normalised image coordinates: texel 1 = motion at the image
+// centre (xy forward, zw backward, pixels), texels 2 and 3 = forward and backward gradients
+// (x: xy, y: zw, pixels per half image).
+#define KFG_CURVE_TEXEL ivec2(4, 0)
+#define KFG_GLOBAL_TEXEL ivec2(1, 0)
+
+float kfg_luma(vec3 c)
+{
+	return dot(c, vec3(0.2126, 0.7152, 0.0722));
+}
+
+// SMPTE ST 2084 (PQ) encoding of linear light in units of 10000 nits.
+float kfg_pq_encode(float y)
+{
+	const float m1 = 0.1593017578125, m2 = 78.84375;
+	const float c1 = 0.8359375, c2 = 18.8515625, c3 = 18.6875;
+	float p = pow(clamp(y, 0.0, 1.0), m1);
+	return pow((c1 + c2 * p) / (1.0 + c3 * p), m2);
+}
+
+// Luma of an HDR colour for motion analysis, 0..1 like SDR luma: PQ code value of the
+// luminance, normalised so 1000 nits is 1.0 (brighter highlights clip; they carry little
+// motion detail and would compress everything else). PQ input is already encoded and is
+// weighted with BT.2020 coefficients; scRGB is linear BT.709 with 1.0 = 80 nits.
+#define KFG_PQ_1000_NITS 0.7518
+float kfg_hdr_luma(vec3 c, int flags)
+{
+	float pq;
+	if ((flags & KFG_FLAG_SCRGB) != 0)
+		pq = kfg_pq_encode(max(dot(c, vec3(0.2126, 0.7152, 0.0722)), 0.0) * (80.0 / 10000.0));
+	else
+		pq = dot(c, vec3(0.2627, 0.6780, 0.0593));
+	return clamp(pq * (1.0 / KFG_PQ_1000_NITS), 0.0, 1.0);
+}
+
+// Sample a texture at a texel-space position with the sampler's (linear) filter.
+vec4 kfg_tap(int slot, vec2 texel_pos, ivec2 size)
+{
+	vec2 uv = (texel_pos + 0.5) / vec2(size);
+	return textureLod(s_samplers[slot], uv, 0.0);
+}
+
+// Camera motion at a full-resolution pixel position: xy forward, zw backward, pixels.
+vec4 kfg_global_at(int slot, vec2 pix)
+{
+	vec2 h = 0.5 * vec2(u_fullSize);
+	vec2 u = (pix - h) / h;
+	vec4 c = texelFetch(s_samplers[slot], KFG_GLOBAL_TEXEL, 0);
+	vec4 mf = texelFetch(s_samplers[slot], KFG_GLOBAL_TEXEL + ivec2(1, 0), 0);
+	vec4 mb = texelFetch(s_samplers[slot], KFG_GLOBAL_TEXEL + ivec2(2, 0), 0);
+	return c + vec4(dot(mf.xy, u), dot(mf.zw, u), dot(mb.xy, u), dot(mb.zw, u));
+}
+
+
+==== FILE: kedavra/shaders/kfg_copy.comp | BLOB: 28bf712919c289805e5f37bc5e47038a33bf6c37 ====
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copies a compositor commit (slot 0, sampled through its non-sRGB view) into a
+// KEDAVRA ring texture. A compute copy works for imported dmabufs that lack
+// TRANSFER_SRC usage and converts BGRA/RGBA layouts to the ring format.
+#version 450
+#extension GL_GOOGLE_include_directive : require
+#include "kfg_common.glsl"
+
+layout(local_size_x = 8, local_size_y = 8) in;
+
+void main()
+{
+	ivec2 p = ivec2(gl_GlobalInvocationID.xy);
+	if (any(greaterThanEqual(p, u_dstSize)))
+		return;
+	imageStore(dst, p, texelFetch(s_samplers[0], p, 0));
+}
+
