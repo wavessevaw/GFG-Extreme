@@ -226,7 +226,6 @@ class PowerGovernor:
         self._response_context = None
         self._raise_trial = None
         self._raise_reported = False
-        self._uncertain_floors = {}
         self._acquisition_uncertain = False
         self._startup_active = False
         self._startup_samples = deque(maxlen=6)
@@ -336,19 +335,15 @@ class PowerGovernor:
         f = self.floors.get(cap)
         margin = 1.0 + BALANCED_MARGIN_W if self.objective == "balanced" else 1.0
         hard = f[0] + margin if f and now < f[1] else 0.0
-        if self.response_guard:
-            soft = self._uncertain_floors.get(cap)
-            if soft and now < soft[1]:
-                return max(hard, soft[0] + margin)
         return hard
 
-    def _failed(self, cap: int, tdp: float) -> None:
+    def _failed(self, cap: int, tdp: float, *, persist: bool = True) -> None:
         """A step to ``tdp`` did not hold: a floor that expires, longer when it repeats."""
         prev = self.floors.get(cap)
         n = prev[2] + 1 if prev and abs(prev[0] - tdp) < 0.55 else 1
         backoff = min(FLOOR_BACKOFF_MAX_S, FLOOR_BACKOFF_S * 2 ** min(3, n - 1))
         self.floors[cap] = (tdp, self.clock() + backoff, n)
-        if self.model:
+        if self.model and persist:
             self.model.record_floor_failure(self.key, f"cap{cap}", tdp, count=n)
         self._note("governor-floor", cap=cap, tdp=tdp, repeats=n, backoff_s=backoff)
 
@@ -868,8 +863,11 @@ class PowerGovernor:
         target, reason, cap, failed = pending
         if self._write(target, reason, force=True):
             if self._acquisition_uncertain:
-                self._uncertain_floors[cap] = (failed, self.clock() + 30.0)
-                self._note("governor-probe-inconclusive", cap=cap, tdp_w=failed, retry_s=30.0)
+                # Preserve the exact in-session floor, repeat count, cooldown
+                # and stable-point contract. Only omit durable failure learning.
+                self._failed(cap, failed, persist=False)
+                self._note("governor-probe-inconclusive", cap=cap, tdp_w=failed,
+                           retry_s=max(0.0, self.floors[cap][1]-self.clock()))
             else:
                 self._failed(cap, failed)
             self._acquisition_uncertain = False
@@ -954,9 +952,9 @@ class PowerGovernor:
         q.append((now, real, pace if finite(pace) else None, draw))
 
     def _probe_nonbinding(self) -> bool:
-        # A rollback stays mandatory. Only two independently timed, clearly
-        # nonbinding, post-step samples may replace a learned floor with a
-        # short session-local retry delay. Unknown draw keeps legacy policy.
+        # A rollback and its complete session-local backoff stay mandatory.
+        # Two clearly nonbinding post-step samples are grounds to omit only
+        # the persistent failure record. Unknown draw keeps legacy policy.
         q = list(self._response_samples)[-2:]
         return (self.tdp is not None and len(q) == 2 and q[-1][0] - q[0][0] >= .8
                 and all(t > self.changed_at and draw <= self.tdp - 1.8

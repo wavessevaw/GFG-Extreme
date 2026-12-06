@@ -83,10 +83,12 @@ class ResponseGuardTest(unittest.TestCase):
         self.g._restore_acquisition(11,"window-failed:below-cap")
         self.assertEqual(self.g.tdp,11)
         self.assertIsNone(self.g.probe_from)
-        self.assertNotIn(30,self.g.floors)
+        self.assertIn(30,self.g.floors)
         self.model.record_floor_failure.assert_not_called()
         self.assertEqual(self.g._floor(30),10)
         self.clock.t+=30
+        self.assertEqual(self.g._floor(30),10)
+        self.clock.t+=270
         self.assertEqual(self.g._floor(30),0)
 
     def test_binding_probe_keeps_persistent_floor(self):
@@ -111,3 +113,20 @@ class ResponseGuardTest(unittest.TestCase):
         self.observe(2,draw=5.)
         self.g._restore_acquisition(11,"window-failed:below-cap")
         self.assertIn(30,self.g.floors)
+
+    def test_inconclusive_floor_preserves_stable_point_and_backoff(self):
+        self.make()
+        self.g.probe_from=11
+        self.observe(2,draw=5.)
+        self.g._restore_acquisition(11,"window-failed:below-cap")
+        self.g.same_windows=6
+        self.assertTrue(self.g._stable_check(10.9))
+        self.assertEqual(self.g.stable_tdp,11)
+        self.assertEqual(self.g.floors[30][2],1)
+        self.g._write(9,"second-probe")
+        self.g.probe_from=11
+        self.observe(2,draw=5.)
+        self.g._restore_acquisition(11,"window-failed:below-cap")
+        self.assertEqual(self.g.floors[30][2],2)
+        self.assertAlmostEqual(self.g.floors[30][1]-self.clock(),600)
+        self.model.record_floor_failure.assert_not_called()
