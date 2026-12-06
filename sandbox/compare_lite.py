@@ -18,12 +18,15 @@ import sys
 def main():
     parser=argparse.ArgumentParser()
     parser.add_argument("--repo",type=Path,default=Path(__file__).resolve().parents[1])
-    parser.add_argument("--experimental",type=int,choices=(0,1),default=0)
+    parser.add_argument("--experimental",choices=("0","1","default"),default="default")
     parser.add_argument("--out",type=Path,required=True)
     parser.add_argument("--seeds",type=int,default=20)
     a=parser.parse_args()
     sys.path.insert(0,str(a.repo.resolve()))
-    os.environ["GFG_EXPERIMENTAL_HPCG"]=str(a.experimental)
+    if a.experimental=="default":
+        os.environ.pop("GFG_EXPERIMENTAL_HPCG",None)
+    else:
+        os.environ["GFG_EXPERIMENTAL_HPCG"]=a.experimental
     from sandbox.run import make_rig
     from sandbox.vdeck import VGame, VPower
 
@@ -65,7 +68,7 @@ def main():
             power=QuantizedPower(user_tdp=15,minimum=4)
             rig.power=power; rig.engine.power=power; rig.sensors.power=power
             rig.service.governor.actuator=power
-            if a.experimental:
+            if a.experimental!="0":
                 assert rig.service.governor.experimental_hpcg
             trace=[]; bad=0; streak=0; worst=0; slider=None
             for t in range(240):

@@ -20,7 +20,7 @@ class PredictiveGovernorTest(unittest.TestCase):
         self.assertIsNone(choose_descent(samples(), **{**kw,"objective":"quality"}))
         self.assertEqual(choose_descent(samples(draw=14.8), **kw), 14)
 
-    def test_default_off(self):
+    def test_low_level_constructor_preserves_legacy_api(self):
         self.assertFalse(PowerGovernor(None,None).experimental_hpcg)
 
     def test_active_probe_rolls_back_on_severe_and_epoch(self):
@@ -81,3 +81,15 @@ class PredictiveGovernorTest(unittest.TestCase):
         self.assertFalse(g._predictive_recover(clock(),{"draw_w":6},65))
         self.assertTrue(g._predictive_recover(clock(),{"draw_w":8.9},65))
         self.assertEqual(p.tdp,11)
+
+    def test_service_default_on_and_explicit_legacy_override(self):
+        import os
+        from unittest.mock import patch
+        from sandbox.run import make_rig
+        from sandbox.vdeck import VGame
+        for env, expected in (({}, True), ({"GFG_EXPERIMENTAL_HPCG": "0"}, False),
+                              ({"GFG_EXPERIMENTAL_HPCG": "1"}, True)):
+            with self.subTest(env=env), patch.dict(os.environ, env, clear=True):
+                rig=make_rig(VGame("default-check",60),objective="autopilot")
+                self.assertIs(rig.service.governor.experimental_hpcg, expected)
+                rig.service.stop()
