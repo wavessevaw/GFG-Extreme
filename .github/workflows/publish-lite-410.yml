@@ -1,0 +1,59 @@
+name: Publish GFG Extreme 4.1.0 Lite
+on:
+  push:
+    branches: [release/4.1.0-lite]
+    paths: ['.github/workflows/publish-lite-410.yml']
+permissions:
+  contents: write
+  actions: read
+concurrency:
+  group: publish-410-lite
+  cancel-in-progress: false
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TESTED_SHA: 28a69d3d1218ad2aaba7d5fe866a22bb2bdb4210
+      TAG: v4.1.0-Lite
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/download-artifact@v4
+        with:
+          name: GFG-Extreme-4.1.0-Lite.10
+          run-id: 47584568803
+          github-token: ${{ github.token }}
+          path: verified
+      - name: Verify the exact tested ZIP
+        run: |
+          set -euxo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/47584568803" | jq -e --arg sha "$TESTED_SHA" '.conclusion=="success" and .head_sha==$sha'
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/15960345841" | jq -e '.expired==false and .name=="GFG-Extreme-4.1.0-Lite.10"'
+          (cd verified && sha256sum -c SHA256SUMS.txt)
+          python3 - <<'PY'
+          import zipfile,json,pathlib
+          p=pathlib.Path("verified/GFG-Extreme-v4_1_0-Lite_10.zip")
+          with zipfile.ZipFile(p) as z:
+              assert z.testzip() is None
+              assert json.loads(z.read("GFG-Extreme/package.json"))["version"]=="4.1.0-Lite.10"
+              assert json.loads(z.read("GFG-Extreme/plugin.json"))["name"]=="GFG Extreme Lite"
+              assert z.read("GFG-Extreme/runtime/VERSION").strip()==b"kedavra-4.1.0-Lite.5"
+          PY
+          mkdir out
+          cp verified/GFG-Extreme-v4_1_0-Lite_10.zip out/GFG-Extreme-v4_1_0-Lite.zip
+          cmp verified/GFG-Extreme-v4_1_0-Lite_10.zip out/GFG-Extreme-v4_1_0-Lite.zip
+          (cd out && sha256sum GFG-Extreme-v4_1_0-Lite.zip > SHA256SUMS.txt && sha256sum -c SHA256SUMS.txt)
+      - name: Publish stable Lite release
+        run: |
+          set -euxo pipefail
+          if gh release view "$TAG" >/dev/null 2>&1; then exit 1; fi
+          test -z "$(git ls-remote origin "refs/tags/$TAG")"
+          git tag "$TAG" "$TESTED_SHA"
+          git push origin "refs/tags/$TAG"
+          gh release create "$TAG" --verify-tag --title "GFG Extreme 4.1.0 Lite" --notes-file RELEASE_DESCRIPTION_V4_1_0_LITE.md --draft --latest=false out/GFG-Extreme-v4_1_0-Lite.zip out/SHA256SUMS.txt
+          gh release edit "$TAG" --draft=false --prerelease=false --latest=false
+          gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" | jq -e '.tag_name=="v4.1.0-Lite" and .draft==false and .prerelease==false and ([.assets[].name]|sort)==["GFG-Extreme-v4_1_0-Lite.zip","SHA256SUMS.txt"]'
+          test "$(git ls-remote origin "refs/tags/$TAG" | cut -f1)" = "$TESTED_SHA"
