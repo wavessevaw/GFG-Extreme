@@ -1,0 +1,96 @@
+name: Lite 4.1.1 GPU predictor equivalence
+on:
+  push:
+    branches: [research/lite-4.1.1]
+    paths: ['.github/workflows/lite-411-predictors.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: wavessevaw/GSF_Kedavra
+          ref: d01da9241aded8e826ebe37d9eca74c75511c461
+          path: reference
+      - uses: actions/checkout@v4
+        with:
+          repository: wavessevaw/GSF_Kedavra
+          ref: d67a3f211a29e5bd1bfd37a572aaf1f3f91b331d
+          path: optimized
+      - name: Install Vulkan software ICD and shader compiler
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq mesa-vulkan-drivers libvulkan-dev glslang-tools spirv-tools
+      - name: Build identical test harness with full precision HDR output dumps
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path("reference/kedavra/engine/kfg_vktest.c")
+          s=p.read_text()
+          key="\t\t\thdr_view(Gf, G, npx, transfer);"
+          assert s.count(key)==1
+          s=s.replace(key, """            const char *dump = getenv("KFG_HDR_DUMP");
+                      if (dump) {
+                          char file[1024];
+                          snprintf(file,sizeof(file),"%s/%s_%s_%d.f32",dump,kfg_transfer_names[transfer],s->name,pi);
+                          FILE *f=fopen(file,"wb");
+                          if (!f) abort();
+                          if (fwrite(Gf,sizeof(float),npx*4,f)!=npx*4) abort();
+                          fclose(f);
+                      }
+          """+key)
+          p.write_text(s)
+          PY
+          cc -O2 -std=c11 -Ireference/kedavra/engine reference/kedavra/engine/kfg_vktest.c reference/kedavra/engine/kfg_vk.c -lvulkan -lm -o /tmp/kfg_ab
+          mkdir -p evidence ref-spv opt-spv
+          for name in kfg_copy kfg_reduce kfg_me kfg_stats kfg_select kfg_warp; do
+            glslangValidator -V --target-env vulkan1.1 -Ireference/kedavra/shaders -o ref-spv/$name.spv reference/kedavra/shaders/$name.comp
+            glslangValidator -V --target-env vulkan1.1 -Ioptimized/kedavra/shaders -o opt-spv/$name.spv optimized/kedavra/shaders/$name.comp
+            spirv-val --target-env vulkan1.2 ref-spv/$name.spv
+            spirv-val --target-env vulkan1.2 opt-spv/$name.spv
+            case "$name" in kfg_me) ;; *) cmp ref-spv/$name.spv opt-spv/$name.spv ;; esac
+          done
+      - name: Run reference and candidate through SDR HDR and temporal scenes
+        run: |
+          set -o pipefail
+          for mode in ref opt; do
+            for case in normal lowbase; do
+              d="$PWD/$mode-$case"
+              mkdir -p "$d/frames" "$d/hard" "$d/hdr" "$d/sequence"
+              args=()
+              if [ "$case" = lowbase ]; then args+=(--lowbase); fi
+              KFG_HDR_DUMP="$d/hdr" /tmp/kfg_ab --spv "$mode-spv" --size 1280x800 --out "$d/frames" --json "evidence/$mode-$case.json" "${args[@]}" | tee "evidence/$mode-$case.log"
+              if [ "$case" = normal ]; then
+                for scene in h_lines_slow h_turn64 h_parallax; do
+                  KFG_HARD_FIELD=1 KFG_HARD_OUT="$d/hard" KFG_DETAIL_SEQUENCE_OUT="$d/sequence" /tmp/kfg_ab --spv "$mode-spv" --size 1280x800 --hard --scene "$scene" --json "evidence/$mode-$scene.json" | tee "evidence/$mode-$scene.log"
+                done
+              fi
+            done
+          done
+      - name: Require byte-identical SDR HDR and motion fields
+        run: |
+          python3 - <<'PY'
+          import hashlib
+          from pathlib import Path
+          def files(root):
+              return {str(p.relative_to(root)):hashlib.sha256(p.read_bytes()).hexdigest() for p in root.rglob("*") if p.is_file()}
+          for case in ("normal","lowbase"):
+              a,b=(files(Path(f"{m}-{case}")) for m in ("ref","opt"))
+              assert a and b and a.keys()==b.keys(), (case,len(a),len(b))
+              assert any("/" in k and k.startswith("hdr/") for k in a)
+              if case=="normal":
+                  assert any(k.startswith("hard/") and k.endswith(".f32") for k in a)
+                  assert any(k.startswith("sequence/") for k in a)
+              changes=[k for k in a if a[k]!=b[k]]
+              print(case,len(a),"files,",len(changes),"changed",flush=True)
+              assert not changes, changes[:30]
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: lite-411-predictor-evidence
+          path: evidence/
