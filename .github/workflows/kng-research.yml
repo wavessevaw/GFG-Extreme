@@ -2,7 +2,7 @@ name: KNG offline research
 on:
   push:
     branches: [research/kedavra-neural-governor]
-    paths: ['sandbox/kng_*.py','tests/test_kng_adaptive.py','py_modules/gfg_plugin/neural_governor.py','py_modules/gfg_plugin/neural_mpc.py','.github/workflows/kng-research.yml']
+    paths: ['sandbox/kng_*.py','tests/test_kng_adaptive.py','tests/test_kng_lease.py','py_modules/gfg_plugin/neural_governor.py','py_modules/gfg_plugin/neural_mpc.py','py_modules/gfg_plugin/kng_*.py','.github/workflows/kng-research.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -23,8 +23,9 @@ jobs:
         run: |
           python -m compileall -q py_modules/gfg_plugin/neural_governor.py sandbox/kng_plant.py sandbox/kng_train.py
           PYTHONPATH=py_modules python -m unittest discover -s tests -p test_kng_adaptive.py -v
-          python -m sandbox.kng_train --out evidence/kng
-          python -m sandbox.kng_closed_loop --out evidence/kng
+          PYTHONPATH=py_modules python -m unittest discover -s tests -p test_kng_lease.py -v
+          python -m sandbox.kng_factorized_train --out evidence/kng
+          python -m sandbox.kng_adaptive_loop --out evidence/kng
       - uses: actions/upload-artifact@v4
         if: always()
         with:
