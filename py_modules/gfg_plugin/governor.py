@@ -915,7 +915,7 @@ class PowerGovernor:
             q.clear()
             return
         mask = 0
-        if real < SHORT_RATIO.get(self.objective, FAST_SHORT_RATIO) * self.cap:
+        if real < HOLD_RATIO.get(self.objective, 0.97) * self.cap:
             mask |= 1
         if not finite(pace):
             mask |= 32
@@ -957,7 +957,7 @@ class PowerGovernor:
         # Do not impose another full waiting period. Only veto stale failures
         # when current telemetry explicitly shows the same fault has recovered.
         if not self._raise_evidence:
-            return True
+            return False
         bit = {"below-cap": 1, "pace": 2, "gpu-budget": 4, "ring-miss": 8}.get(reason, 0)
         mask = self._raise_evidence[-1][1]
         return bool(not bit or mask & bit or (bit == 2 and mask & 32))

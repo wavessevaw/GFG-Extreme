@@ -129,3 +129,15 @@ class TransientGuardTest(unittest.TestCase):
         self.assertEqual(self.power.tdp,9)
         self.feed(1, real=20, pace=.8, draw=8.9)
         self.assertEqual(self.power.tdp,11)
+
+    def test_balanced_mild_deficit_uses_window_threshold(self):
+        self.make("balanced")
+        self.feed(18, real=28.5, pace=1., draw=8.9)
+        self.assertGreater(self.power.tdp,9)
+
+    def test_missing_current_fps_cannot_authorize_stale_window_raise(self):
+        self.make()
+        self.feed(1, real=None, pace=None)
+        self.g.fail_streak=1
+        self.g._decide(self.clock(), dict(ok=False, reason="below-cap",real=20),65)
+        self.assertEqual(self.power.tdp,9)
