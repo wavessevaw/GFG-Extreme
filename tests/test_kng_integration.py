@@ -225,11 +225,24 @@ class Integration(unittest.TestCase):
             self.assertLessEqual(self.power.tdp-before,1.001)
         self.assertGreater(self.power.tdp,old)
     def test_output_first_missing_output_cannot_fake_success(self):
-        self.make()
-        for _ in range(5):self.output_tick(90.)
-        self.assertLess(self.power.tdp,15)
-        self.output_tick(None)
-        self.assertEqual(self.power.tdp,15)
+        # Exercise the first and later downward transactions; a missing
+        # measurement must restore the prior verified point, not 15 W.
+        for accepted in (0,1,3):
+            self.make()
+            for _ in range(60):
+                self.output_tick(90.)
+                tx=self.bridge.transaction()
+                if tx and tx[0]=="probe" and self.bridge.controller.counts["accepted"]>=accepted:
+                    break
+            else:self.fail("no active probe")
+            self.assertEqual(self.bridge.controller.counts["accepted"],accepted)
+            previous=tx[2]
+            self.assertEqual(previous,15-accepted)
+            self.assertEqual(self.power.tdp,previous-1)
+            self.output_tick(None)
+            self.assertEqual(self.power.tdp,previous)
+            self.assertIsNone(self.bridge.transaction())
+            self.assertEqual(self.bridge.controller.counts["accepted"],accepted)
     @unittest.skipUnless(MODEL_PATH.exists(),"packaged model not prepared")
     def test_real_service_output_first_no_ceiling_measurement(self):
         with patch.dict(os.environ,{"GFG_EXPERIMENTAL_KNG":"1","GFG_EXPERIMENTAL_HPCG":"0"}):
