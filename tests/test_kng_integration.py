@@ -55,6 +55,44 @@ class Integration(unittest.TestCase):
         self.assertEqual(self.power.tdp,15)
         for _ in range(10):self.tick(real=30.,pace=.96,draw_w=14.)
         self.assertEqual(self.power.tdp,15)
+    def test_battery_continuous_search_27_28fps(self):
+        self.make()
+        for i in range(90):
+            self.tick(real=27.2 if i%3 else 28.1,pace=.90,draw_w=4.8)
+        self.assertLessEqual(self.power.tdp,7,self.g.status())
+        self.assertGreaterEqual(self.bridge.controller.counts["battery-cycle-release"],8)
+    def test_battery_one_watt_up_only_on_confirmed_deficit(self):
+        self.make()
+        for _ in range(60):self.tick(real=28.,pace=.92,draw_w=5.)
+        # Finish any active down probe before testing unsolicited rises.
+        for _ in range(20):self.tick(real=28.,pace=.92,draw_w=self.power.tdp)
+        for _ in range(40):
+            if self.bridge.transaction() is None:break
+            self.tick(real=28.,pace=.92,draw_w=self.power.tdp)
+        old=self.power.tdp
+        self.tick(real=25.9,pace=.86,draw_w=old-.1)
+        self.assertEqual(self.power.tdp,old)
+        self.tick(real=28.,pace=.92,draw_w=old-.1)
+        self.assertEqual(self.power.tdp,old)
+        for _ in range(6):
+            before=self.power.tdp
+            self.tick(real=25.8,pace=.86,draw_w=before-.1)
+            self.assertLessEqual(self.power.tdp-before,1.001)
+        self.assertGreater(self.power.tdp,old)
+    def test_battery_retry_after_genuine_floor_moves(self):
+        self.make()
+        for i in range(200):
+            floor=10 if i<75 else 6
+            w=self.power.tdp
+            real=28. if w>=floor else 24.
+            self.tick(real=real,pace=.93 if real>=27 else .8,draw_w=min(w-.05,floor-.2))
+        self.assertLessEqual(self.power.tdp,7,self.g.status())
+    def test_battery_no_headroom_still_retries(self):
+        self.make()
+        for i in range(110):
+            w=self.power.tdp
+            self.tick(real=28.,pace=.92,draw_w=w-.05)
+        self.assertLessEqual(self.power.tdp,9,self.g.status())
     def test_down_probe_and_rollback(self):
         self.start_probe()
         s=self.tick(real=20.,pace=.7,draw_w=self.power.tdp-.1)

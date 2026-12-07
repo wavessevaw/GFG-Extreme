@@ -14,3 +14,6 @@ To return to the legacy governor, create the empty file `~/.config/gfg-extreme-l
 
 ### RC2 hotfix 1
 Match Battery/Autopilot cadence thresholds, tolerate isolated cadence samples, retry bounded descent after an ambiguous rollback, and fall back when telemetry is repeatedly invalid. No engine changes.
+
+### RC2 hotfix 2
+Battery uses continuous 1 W probes, native floor 26/30 of the locked cap, accepts 27–28 FPS at 30 FPS cap, repeats even without measured headroom, and uses bounded neural timing. Autopilot unchanged.

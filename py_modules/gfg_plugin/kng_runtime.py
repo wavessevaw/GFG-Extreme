@@ -9,6 +9,7 @@ from pathlib import Path
 from .kng_risk import RiskModel, TARGETS
 from .neural_governor import FEATURES, action_features, finite
 from .kng_controller_adaptive_energy import adaptive_arm
+from .kng_battery_cycle import BatteryCycle
 
 MODEL_PATH=Path(__file__).with_name("data")/"kng-single.json"
 OPT_OUT="legacy-governor"
@@ -134,7 +135,7 @@ class KNGBridge:
     def tick(self,g,s,now,temp):
         if not g._kng_candidate:return False
         if not self.active:
-            self.controller=Controller(self.model,g.objective)
+            self.controller=(BatteryCycle if g.objective=="battery" else Controller)(self.model,g.objective)
             self.active=True;self.last_at=None;self.seq=0;self.invalid=0;self.invalid_window=[]
             g._unlock("kng-enter")
             g.window=[];g.recent.clear();g.window_start=now
