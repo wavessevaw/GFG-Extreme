@@ -18,11 +18,14 @@ from sandbox.kng_challenges import surprise
 from sandbox.kng_native_first import ReleaseScheduler
 from sandbox.kng_extra_challenges import extra
 from sandbox.kng_volatility_challenges import volatile
+from sandbox.kng_reserve_challenges import reserve_stress
 from sandbox.run import make_rig
 from sandbox.vdeck import VGame
 
 def replay(seed,mode,kind,advisor=None,policy="strict"):
-    if kind=="volatility":
+    if kind=="reserve":
+        game,loads,family,events,contexts=reserve_stress(seed)
+    elif kind=="volatility":
         game,loads,family,events,contexts=volatile(seed)
     elif kind=="extra":
         game,loads,family,events,contexts=extra(seed)

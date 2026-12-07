@@ -1,0 +1,33 @@
+name: KNG adaptive reserve research
+on:
+  push:
+    branches: [research/kedavra-neural-governor]
+    paths: ['sandbox/kng_phase9.py','sandbox/kng_reserve_challenges.py','py_modules/gfg_plugin/kng_controller_reserve.py','tests/test_kng_reserve.py','.github/workflows/kng-phase9.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  compare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          name: kng-offline-research
+          run-id: 47716395637
+          github-token: ${{ github.token }}
+          path: evidence/kng
+      - name: Validate reserve and bounded loan rollback
+        run: |
+          PYTHONPATH=py_modules python -m unittest discover -s tests -p test_kng_reserve.py -v
+          python -m sandbox.kng_phase9 --out evidence/kng
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: kng-phase9-evidence
+          path: evidence/kng/adaptive-p9-*.json
