@@ -185,7 +185,7 @@ class PointPilot:
         refresh = int(ctx.get("refresh") or 90)
         steps = [c for c in ladder(refresh) if c >= x3_cap(refresh)]
         objective = ctx.get("objective", "balanced")
-        context = (ctx.get("app"), refresh, fg, objective, bool(ctx.get("dock")))
+        context = (ctx.get("app"), refresh, fg, objective, bool(ctx.get("dock")), bool(ctx.get("output_first")))
         if context != self.context:
             keep = (self.context is not None and self.context[:3] == context[:3] and self.point
                     and self.context[3] != "battery")
@@ -202,6 +202,14 @@ class PointPilot:
             req = self._request(int(fg[1]), 0, 0, False)
             self._guard_fixed(ctx)
             return {**req, **self.snapshot(refresh)}
+        if ctx.get("output_first") and objective in ("battery","autopilot") and ctx.get("game"):
+            # New priority: no full-power measurement, no promotion for
+            # its own sake. The least expensive supported source point
+            # is sufficient if actual output stays near the refresh.
+            point=ladder(refresh)[0]
+            if self.phase!="locked" or self.point!=point:
+                self._go("locked","output-first: minimize native work",point)
+            return {**self._request(1,point,0,False), **self.snapshot(refresh)}
         return {**self._auto(ctx, steps, objective), **self.snapshot(refresh)}
 
     def _guard_fixed(self, ctx: Dict[str, Any]) -> None:

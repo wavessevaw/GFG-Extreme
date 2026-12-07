@@ -197,8 +197,11 @@ class Service:
 
         confirmed = self.coord.engine_runs(self.last_policy, st)
         gov=self.governor
+        output_first=bool(gov.kng is not None and gov.kng.faulted_key!=f"app:{self.app}|{refresh}"
+                          and objective in ("battery","autopilot") and not dock and refresh==90
+                          and not gov.paused and not gov.experimental_hpcg)
         req=self.pilot.tick({
-            "fg": effective_fg,"objective":objective,
+            "fg": effective_fg,"objective":objective,"output_first":output_first,
             "refresh":refresh,"game":game,"app":self.app,"engine":st,
             "real":live.get("real"),"pace":live.get("pace"),"confirmed":confirmed,
             "pace_required":fresh and st.get("state")=="active" and not st.get("steam_ui"),
@@ -247,6 +250,11 @@ class Service:
             sample["predictive_fresh"] = bool(rates is not None and confirmed and st.get("state") == "active" and not st.get("steam_ui"))
             sample["predictive_context"] = (req.get("multiplier"), st.get("analysis_width"), st.get("analysis_height"), st.get("hdr_enabled"))
         if gov.kng is not None:
+            # Do not reuse the previous policy's output or base samples
+            # during the acknowledgement of a changed point.
+            new_confirmed=self.coord.engine_runs(policy,st) and confirmed
+            if output_first and not new_confirmed:
+                sample["cap"]=0
             stamp=sensors.get("sampled_at")
             # The native auto protocol uses multiplier=1 as a selector,
             # not the delivered generation ratio. Its confirmed locked
@@ -254,9 +262,10 @@ class Service:
             mult=req.get("multiplier")
             if mult==1 and locked and req.get("point"):
                 mult=refresh/req["point"]
-            sample.update(kng_mult=mult,
-                          kng_eligible=bool(locked and effective_fg and st.get("state")=="active" and not st.get("steam_ui")),
-                          kng_fresh=bool(rates is not None and confirmed and st.get("state")=="active" and not st.get("steam_ui")),
+            sample.update(kng_mult=mult,kng_output_control=output_first,
+                          kng_output=live.get("fps"),kng_refresh=refresh,
+                          kng_eligible=bool(locked and (new_confirmed or not output_first) and effective_fg and st.get("state")=="active" and not st.get("steam_ui")),
+                          kng_fresh=bool(rates is not None and (new_confirmed if output_first else confirmed) and st.get("state")=="active" and not st.get("steam_ui")),
                           kng_cpu=sensors.get("cpu_top_core_pct"),kng_gpu=sensors.get("gpu_busy_pct"),
                           kng_sensor_age=now-stamp if isinstance(stamp,(int,float)) else None,
                           kng_launch_at=self.launch_at)

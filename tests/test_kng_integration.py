@@ -141,6 +141,57 @@ class Integration(unittest.TestCase):
             self.tick(objective="autopilot",cap=40,kng_mult=2.25,real=33.,pace=.85,draw_w=before-.1)
             self.assertLessEqual(self.power.tdp-before,1.001)
         self.assertGreater(self.power.tdp,old)
+    def output_tick(self,output=90.,**kw):
+        return self.tick(kng_output_control=True,kng_output=output,kng_refresh=90,**kw)
+    def test_output_first_ignores_native_and_pace_when_output_holds(self):
+        for mode in ("battery","autopilot"):
+            self.make()
+            for i in range(90):
+                self.output_tick(89. if i%4 else 87.,objective=mode,real=26.5,pace=.85,draw_w=4.8)
+            self.assertLessEqual(self.power.tdp,7,(mode,self.g.status()))
+            self.assertGreaterEqual(self.bridge.controller.counts["output-cycle-release"],8)
+    def test_output_first_moving_floor(self):
+        self.make()
+        for i in range(200):
+            floor=10 if i<80 else 6
+            w=self.power.tdp
+            out=89. if w>=floor else 76.
+            if i in (27,54,102,148):out=80.
+            self.output_tick(out,objective="autopilot",real=30.,pace=.99,draw_w=min(w-.05,floor-.2))
+        self.assertLessEqual(self.power.tdp,7,self.g.status())
+    def test_output_first_does_not_confuse_base_with_output(self):
+        self.make()
+        for _ in range(80):self.output_tick(90.,draw_w=5.)
+        for _ in range(40):
+            if self.bridge.transaction() is None:break
+            self.output_tick(90.,draw_w=self.power.tdp)
+        old=self.power.tdp
+        self.output_tick(74.,real=30.,pace=1.,draw_w=old-.1)
+        self.assertEqual(self.power.tdp,old)
+        self.output_tick(90.,real=26.,pace=.8,draw_w=old-.1)
+        self.assertEqual(self.power.tdp,old)
+        for _ in range(12):
+            before=self.power.tdp
+            self.output_tick(76.,real=30.,pace=1.,draw_w=before-.1)
+            self.assertLessEqual(self.power.tdp-before,1.001)
+        self.assertGreater(self.power.tdp,old)
+    def test_output_first_missing_output_cannot_fake_success(self):
+        self.make()
+        for _ in range(5):self.output_tick(90.)
+        self.assertLess(self.power.tdp,15)
+        self.output_tick(None)
+        self.assertEqual(self.power.tdp,15)
+    @unittest.skipUnless(MODEL_PATH.exists(),"packaged model not prepared")
+    def test_real_service_output_first_no_ceiling_measurement(self):
+        with patch.dict(os.environ,{"GFG_EXPERIMENTAL_KNG":"1","GFG_EXPERIMENTAL_HPCG":"0"}):
+            for mode in ("battery","autopilot"):
+                rig=make_rig(VGame("output-first",85,noise=0),objective=mode)
+                play(rig,150)
+                self.assertEqual(rig.service.pilot.point,24,mode)
+                self.assertTrue(all(x["phase"] not in ("measure","trial") for x in rig.timeline))
+                self.assertLessEqual(rig.power.tdp,10,(mode,rig.service.governor.status()))
+                self.assertTrue(rig.service.governor.status()["implementation"]=="kng")
+                rig.service.stop()
     def test_down_probe_and_rollback(self):
         self.start_probe()
         s=self.tick(real=20.,pace=.7,draw_w=self.power.tdp-.1)

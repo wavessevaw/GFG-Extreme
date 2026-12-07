@@ -20,3 +20,6 @@ Battery uses continuous 1 W probes, native floor 26/30 of the locked cap, accept
 
 ### RC2 hotfix 3
 Autopilot uses continuous one-watt power search with 93% native/PACE target at the current locked cap and conservative confirmed recovery. Both Battery and Autopilot support x3.75 through the measured control cycle; neural inference is limited to x2–x3. The point pilot, engine and UI are unchanged.
+
+### RC2 hotfix 4
+At 90 Hz, Battery and Autopilot prioritize measured delivered new frames (target 88–90 FPS) rather than the native cap or PACE. The point pilot starts at the lowest supported source cap, without full-power measurements or base promotions. One-watt reversible power search tolerates short output deficits. 60 Hz and dock behavior unchanged.

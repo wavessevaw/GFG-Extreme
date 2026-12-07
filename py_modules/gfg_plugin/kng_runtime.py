@@ -10,6 +10,7 @@ from .kng_risk import RiskModel, TARGETS
 from .neural_governor import FEATURES, action_features, finite
 from .kng_controller_adaptive_energy import adaptive_arm
 from .kng_battery_cycle import BatteryCycle, AutopilotCycle
+from .kng_output_cycle import OutputCycle
 
 MODEL_PATH=Path(__file__).with_name("data")/"kng-single.json"
 OPT_OUT="legacy-governor"
@@ -105,7 +106,7 @@ class KNGBridge:
     def prepare(self,g,s,now,temp,objective):
         wanted=self.eligible(g,s,temp,objective)
         sig=(g.key,s.get("epoch"),s.get("cap"),objective,s.get("kng_mult"),
-             s.get("ac"),g.dock)
+             s.get("ac"),g.dock,bool(s.get("kng_output_control")))
         if self.active and (not wanted or sig!=self.signature):
             old=self.rollback_target()
             verified=g._verified()
@@ -135,7 +136,8 @@ class KNGBridge:
     def tick(self,g,s,now,temp):
         if not g._kng_candidate:return False
         if not self.active:
-            self.controller=(BatteryCycle if g.objective=="battery" else AutopilotCycle)(self.model,g.objective)
+            cls=OutputCycle if s.get("kng_output_control") else BatteryCycle if g.objective=="battery" else AutopilotCycle
+            self.controller=cls(self.model,g.objective)
             self.active=True;self.last_at=None;self.seq=0;self.invalid=0;self.invalid_window=[]
             g._unlock("kng-enter")
             g.window=[];g.recent.clear();g.window_start=now
@@ -150,7 +152,7 @@ class KNGBridge:
         # The legacy engine fault counters are authoritative. Do not
         # attribute a ring/budget fault to spare capacity or reduce TDP.
         fault=bool((s.get("ring_miss") or 0)>0 or (s.get("over_budget") or 0)>=1)
-        if fault:pace=None
+        if fault and not isinstance(self.controller,OutputCycle):pace=None
         if finite(pace):pace=max(0.,min(1.,pace))
         sensor_age=s.get("kng_sensor_age")
         sensor_ok=finite(sensor_age) and 0<=sensor_age<=3.0
@@ -165,14 +167,20 @@ class KNGBridge:
         obs=dict(tdp=w,real=real,pace=pace,draw=draw,cap=g.cap,cpu=cpu,gpu=gpu,
                  temp=temp,age=max(0.,min(15.,now-g.changed_at)),
                  launch=max(0.,now-launch) if finite(launch) else 0.,
-                 mult=s["kng_mult"],gap=max(0.,dt),fault=fg_fault)
+                 mult=s["kng_mult"],gap=max(0.,dt),fault=1. if fault else fg_fault)
         context=(self.signature,g.cap,s["kng_mult"],g.objective,g.ac)
         lo=float(g._limits()["low"]);hi=g._top()
-        valid=self.controller.valid(obs)
+        out=s.get("kng_output") if fresh else None
+        refresh=s.get("kng_refresh")
+        output_mode=isinstance(self.controller,OutputCycle)
+        valid=self.controller.output_valid(obs,out,refresh) if output_mode else self.controller.valid(obs)
         self.invalid=0 if valid else self.invalid+1
         self.invalid_window=(self.invalid_window+[not valid or not .55<=dt<=1.8])[-16:]
         try:
-            target,reason=self.controller.decide(self.seq,context,obs,lo,hi,False)
+            if output_mode:
+                target,reason=self.controller.decide_output(self.seq,context,obs,out,refresh,lo,hi)
+            else:
+                target,reason=self.controller.decide(self.seq,context,obs,lo,hi,False)
             self.last_reason=reason
             if not finite(target) or not lo-.01<=target<=hi+.01:
                 return self.fail(g,"invalid-action")
@@ -181,7 +189,8 @@ class KNGBridge:
                     return self.fail(g,"actuator-failed")
                 if abs(g.tdp-target)>.1:
                     return self.fail(g,"actuator-mismatch")
-                self.controller.applied(self.seq,w,g.tdp,reason,obs)
+                if output_mode:self.controller.applied_output(self.seq,w,g.tdp,reason,obs,out,refresh)
+                else:self.controller.applied(self.seq,w,g.tdp,reason,obs)
             if (self.invalid>=8 or (len(self.invalid_window)==16 and sum(self.invalid_window)>=8)) and self.transaction() is None:
                 # A session lacking sufficiently fresh native/pace/draw
                 # telemetry cannot validate KNG. Fall back to the old policy.
@@ -192,6 +201,6 @@ class KNGBridge:
         # legacy persistent GameModel/GameBook.
         settled=valid and self.controller.clean>=8 and self.transaction() is None
         g.last={"ok":True if settled else None,"reason":"kng-"+self.last_reason,
-                "real":real,"pace":pace,"draw":draw}
+                "real":real,"pace":pace,"draw":draw,"output":out}
         g.held_at_tdp=settled
         return True
