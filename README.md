@@ -32,3 +32,6 @@ Small unclassified presented-frame counts yield conservative output bounds inste
 
 ### RC2 hotfix 7 — persistent output search
 Output-first KNG does not abandon the session on missing telemetry. APU draw is optional for confirmed-output descent; a stable degraded output with measured spare power is tested relative to its own baseline. Brief telemetry gaps hold verified power and do not invent FPS. At 80–85 C, downward control is allowed but upward control is blocked; hot/critical thermal guards remain. No old profile floors in the output controller.
+
+### RC2 hotfix 8 — fixed x3, transition-tolerant search
+90 Hz Battery/Autopilot keeps the 30 FPS x3 source cap. A four-second post-power-step dip does not trigger a rollback; assess the recovered output over an eight-sample probe, with early escape only for severe collapse. The measured controller remains available without the optional neural model.

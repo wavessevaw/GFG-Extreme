@@ -49,7 +49,9 @@ def configured(settings):
             return None
         return KNGBridge(SingleRisk.load())
     except (OSError,ValueError,TypeError,KeyError,AttributeError,OverflowError):
-        return None
+        # The 90 Hz measured controller does not use a neural model.
+        # A missing/corrupt optional network must not silently disable it.
+        return KNGBridge(None)
 
 class KNGBridge:
     def __init__(self,model):
@@ -89,6 +91,7 @@ class KNGBridge:
         return (g.owned and not g.paused and not g.restore_pending and
                 self.faulted_key!=g.key and not g.experimental_hpcg and
                 objective in ("battery","autopilot") and not g.dock and
+                (self.model is not None or s.get("kng_output_control")) and
                 not s.get("hold_ceiling") and bool(s.get("kng_eligible")) and
                 finite(cap) and 20<=cap<=45 and finite(mult) and 2<=mult<=3.75+1e-6 and
                 finite(temp) and temp<(85 if s.get("kng_output_control") else 80) and (s.get("kng_output_control") or not g.warm) and

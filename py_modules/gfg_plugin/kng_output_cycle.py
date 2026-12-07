@@ -1,5 +1,5 @@
 """Output-first KNG. Use delivered new frames, never native*multiplier.
-Hotfix 7: persistent output search even during non-power-limited deficits.
+Hotfix 8: fixed x3 baseline, tolerate the transition before judging a lower watt.
 Power changes are bounded and reversible. A repeated display refresh
 does not count as a new frame. No ML decision may prevent a retry.
 """
@@ -65,13 +65,12 @@ class OutputCycle(BatteryCycle):
                 # Isolated spikes and 85-87 FPS are not rollback evidence.
                 # Compare sustained delivered deficit to the previous level.
                 last=samples[-4:]
-                # Two severely degraded samples or four consecutive
-                # sub-85 samples: restore just the previous watt.
-                # Use upper bound to confirm a deficit, lower bound to
-                # confirm success. Ambiguous samples neither fail nor pass.
-                hard=len(last)>=2 and all(x[3]<low for x in last[-2:])
-                bad=len(last)==4 and all(x[3]<tolerance for x in last)
-                if hard or bad:
+                # The APU can take several seconds to settle after a
+                # limit change. A temporary 26–28 native FPS or output
+                # drop is not proof of an inadequate steady-state limit.
+                # Abort early only on a severe sustained output collapse.
+                hard=len(last)>=2 and all(x[3]<60/90 for x in last[-2:])
+                if hard:
                     return min(hi,old),"probe-rollback"
                 if len(samples)>=2:
                     q=samples[-3:]
@@ -80,12 +79,17 @@ class OutputCycle(BatteryCycle):
                         self.rejects=0
                         self.last_good_draw=max((x[1] for x in q if x[1] is not None),default=None)
                     elif len(samples)>=8:
-                        # Repeated uncertainty is not proof of failure.
-                        # Hold the last trial point, clear its evidence,
-                        # and wait for measured output before another step.
+                        # After a full observation window, compare the
+                        # latest stable output, not the initial dip.
+                        # Unknown flips are not negative evidence.
                         if not any(x[3]<tolerance for x in q):
                             self.tx=None;self.retry_at=t+2
                             return w,"probe-uncertain-hold"
+                        if (median(x[2] for x in q)>=pre[2]-2/90 and
+                            median(x[2] for x in q)>=80/90):
+                            self.tx=None;self.counts["accepted"]+=1
+                            self.retry_at=t+2
+                            return w,"probe-relative-hold"
                         return min(hi,old),"probe-timeout"
                     else:return w,"probe-monitor"
                 else:return w,"probe-monitor"
@@ -95,7 +99,7 @@ class OutputCycle(BatteryCycle):
                 # baseline. Do not accept an actual new FPS loss.
                 samples.append(r)
                 q=samples[-3:]
-                if (len(q)>=2 and all(x[3]<pre[2]-3/90 for x in q[-2:])):
+                if (len(samples)>=6 and len(q)>=2 and all(x[3]<pre[2]-3/90 for x in q[-2:])):
                     return min(hi,old),"probe-rollback"
                 if len(samples)>=3 and median(x[2] for x in q)>=pre[2]-2/90:
                     self.tx=None;self.counts["relative_accepted"]+=1
@@ -130,10 +134,13 @@ class OutputCycle(BatteryCycle):
         # permanent ceiling for CPU/engine-limited or capped games.
         rel=rows[-4:]
         if (ratio<tolerance and w>lo+.05 and t>=self.retry_at and t-self.last_write>=4
-                and len(rel)==4 and all(x[1] is not None and x[1]<=w-2.0 for x in rel)
+                and len(rel)==4
                 and max(x[2] for x in rel)-min(x[2] for x in rel)<=4/90
-                and max(x[1] for x in rel)-min(x[1] for x in rel)<=1.0
-                and min(x[2] for x in rel)>=45/90):
+                and min(x[2] for x in rel)>=45/90
+                and ((all(x[1] is not None and x[1]<=w-2.0 for x in rel)
+                      and max(x[1] for x in rel)-min(x[1] for x in rel)<=1.0)
+                     or (high<tolerance and min(x[2] for x in rel)>=80/90
+                         and finite(o.get("real")) and o["real"]>=.96*o["cap"]))):
             return max(lo,w-1),"output-relative-release"
         if high<tolerance:
             if w>=hi-.05:return w,"ceiling"

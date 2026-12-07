@@ -203,12 +203,11 @@ class PointPilot:
             self._guard_fixed(ctx)
             return {**req, **self.snapshot(refresh)}
         if ctx.get("output_first") and objective in ("battery","autopilot") and ctx.get("game"):
-            # New priority: no full-power measurement, no promotion for
-            # its own sake. The least expensive supported source point
-            # is sufficient if actual output stays near the refresh.
-            point=ladder(refresh)[0]
+            # User's intended 90 Hz baseline is 30 native FPS (x3).
+            # Temporary measured 26–28 FPS does not change this cap.
+            point=x3_cap(refresh)
             if self.phase!="locked" or self.point!=point:
-                self._go("locked","output-first: minimize native work",point)
+                self._go("locked","output-first: fixed x3 source point",point)
             return {**self._request(1,point,0,False), **self.snapshot(refresh)}
         return {**self._auto(ctx, steps, objective), **self.snapshot(refresh)}
 

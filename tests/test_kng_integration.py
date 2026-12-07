@@ -150,6 +150,26 @@ class Integration(unittest.TestCase):
                 self.output_tick(89. if i%4 else 87.,objective=mode,real=26.5,pace=.85,draw_w=4.8)
             self.assertLessEqual(self.power.tdp,7,(mode,self.g.status()))
             self.assertGreaterEqual(self.bridge.controller.counts["output-cycle-release"],8)
+    def test_x3_45fps_headroom_15_to_10_no_pingpong(self):
+        for mode in ("battery","autopilot"):
+            self.make()
+            visited=set()
+            for i in range(150):
+                w=self.power.tdp
+                age=self.clock.t-self.g.changed_at
+                # Native 45 FPS uncapped; at x3 the game caps at 30.
+                # Model a four-second post-write clock transient.
+                if w>=10:
+                    out,real=(78.,26.) if age<4 and w<15 else (90.,30.)
+                else:
+                    out,real=65.,22.
+                self.output_tick(out,objective=mode,real=real,pace=out/90,
+                                 draw_w=min(w-.05,9.5),cap=30,kng_mult=3)
+                visited.add(self.power.tdp)
+                self.assertEqual(self.g.cap,30)
+            self.assertTrue({14.,13.,12.,11.,10.}<=visited,(mode,visited))
+            self.assertLessEqual(self.power.tdp,10,self.g.status())
+            self.assertGreaterEqual(self.power.tdp,9,self.g.status())
     def test_partial_output_continues_descent(self):
         for mode in ("battery","autopilot"):
             self.make()
@@ -293,7 +313,7 @@ class Integration(unittest.TestCase):
             for mode in ("battery","autopilot"):
                 rig=make_rig(VGame("output-first",85,noise=0),objective=mode)
                 play(rig,150)
-                self.assertEqual(rig.service.pilot.point,24,mode)
+                self.assertEqual(rig.service.pilot.point,30,mode)
                 self.assertTrue(all(x["phase"] not in ("measure","trial") for x in rig.timeline))
                 self.assertLessEqual(rig.power.tdp,10,(mode,rig.service.governor.status()))
                 self.assertTrue(rig.service.governor.status()["implementation"]=="kng")
@@ -354,6 +374,18 @@ class Integration(unittest.TestCase):
         self.assertFalse(self.bridge.active)
         self.assertEqual(self.bridge.faulted_key,"game")
         self.assertEqual(power.tdp,15)
+    def test_missing_optional_model_keeps_measured_output_controller(self):
+        with tempfile.TemporaryDirectory() as d:
+            st=SimpleNamespace(path=Path(d)/"settings.json")
+            with patch.dict(os.environ,{"GFG_EXPERIMENTAL_KNG":"1","GFG_EXPERIMENTAL_HPCG":"0"}):
+                with patch.object(SingleRisk,"load",side_effect=OSError("model missing")):
+                    bridge=configured(st)
+                    self.assertIsNotNone(bridge)
+                    self.assertIsNone(bridge.model)
+                    self.make()
+                    self.bridge=bridge;self.g.kng=bridge
+                    for _ in range(30):self.output_tick(90.,draw_w=4.8)
+                    self.assertLessEqual(self.power.tdp,6,self.g.status())
     def test_opt_out_and_missing_model(self):
         with tempfile.TemporaryDirectory() as d:
             st=SimpleNamespace(path=Path(d)/"settings.json")
