@@ -1,0 +1,45 @@
+name: KNG consolidation and inference cost
+on:
+  push:
+    branches: [research/kedavra-neural-governor]
+    paths: ['sandbox/kng_phase13.py','sandbox/kng_single_risk.py','py_modules/gfg_plugin/kng_controller_compact.py','tests/test_kng_compact.py','.github/workflows/kng-phase13.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  compare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      OPENBLAS_NUM_THREADS: '1'
+      OMP_NUM_THREADS: '1'
+      PYTHONPATH: py_modules
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install numpy==2.2.6
+      - uses: actions/download-artifact@v4
+        with:
+          name: kng-offline-research
+          run-id: 47716395637
+          github-token: ${{ github.token }}
+          path: evidence/kng
+      - uses: actions/download-artifact@v4
+        with:
+          name: kng-risk-model
+          run-id: 47779803262
+          github-token: ${{ github.token }}
+          path: evidence/kng
+      - run: python -m unittest discover -s tests -p test_kng_compact.py -v
+      - run: python -m sandbox.kng_single_risk --out evidence/kng
+      - run: python -m sandbox.kng_phase13 --out evidence/kng
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: kng-phase13-evidence
+          path: |
+            evidence/kng/adaptive-p13-*.json
+            evidence/kng/risk-single-*.json
