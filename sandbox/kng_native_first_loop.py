@@ -21,11 +21,14 @@ from sandbox.kng_volatility_challenges import volatile
 from sandbox.kng_reserve_challenges import reserve_stress
 from sandbox.kng_trust_challenges import trust_stress
 from sandbox.kng_predictive_challenges import predictive_stress
+from sandbox.kng_energy_challenges import energy_stress
 from sandbox.run import make_rig
 from sandbox.vdeck import VGame
 
 def replay(seed,mode,kind,advisor=None,policy="strict"):
-    if kind=="predictive":
+    if kind=="energy":
+        game,loads,family,events,contexts=energy_stress(seed)
+    elif kind=="predictive":
         game,loads,family,events,contexts=predictive_stress(seed)
     elif kind=="trust":
         game,loads,family,events,contexts=trust_stress(seed)
