@@ -1,0 +1,33 @@
+name: KNG adaptive efficiency research
+on:
+  push:
+    branches: [research/kedavra-neural-governor]
+    paths: ['sandbox/kng_phase7.py','py_modules/gfg_plugin/kng_controller_adaptive.py','tests/test_kng_controller_adaptive.py','.github/workflows/kng-phase7.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  compare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          name: kng-offline-research
+          run-id: 47716395637
+          github-token: ${{ github.token }}
+          path: evidence/kng
+      - name: Validate adaptive memory and compare four paired arms
+        run: |
+          PYTHONPATH=py_modules python -m unittest discover -s tests -p test_kng_controller_adaptive.py -v
+          python -m sandbox.kng_phase7 --out evidence/kng
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: kng-phase7-evidence
+          path: evidence/kng/adaptive-p7-*.json
