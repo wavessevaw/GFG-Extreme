@@ -72,7 +72,7 @@ class KNGBridge:
 
     def rollback_target(self):
         tx=self.transaction()
-        return tx[2] if tx and tx[0] in ("probe","undo","deficit") else None
+        return tx[2] if tx and tx[0] in ("probe","relative","undo","deficit") else None
 
     def fail(self,g,reason):
         self.faulted_key=g.key
@@ -91,7 +91,7 @@ class KNGBridge:
                 objective in ("battery","autopilot") and not g.dock and
                 not s.get("hold_ceiling") and bool(s.get("kng_eligible")) and
                 finite(cap) and 20<=cap<=45 and finite(mult) and 2<=mult<=3.75+1e-6 and
-                finite(temp) and temp<80 and not g.warm and
+                finite(temp) and temp<(85 if s.get("kng_output_control") else 80) and (s.get("kng_output_control") or not g.warm) and
                 finite(g.tdp) and 4<=g.tdp<=15 and
                 g.ceiling is not None and g.ceiling<=15)
 
@@ -143,7 +143,8 @@ class KNGBridge:
             g.window=[];g.recent.clear();g.window_start=now
         dt=1. if self.last_at is None else now-self.last_at
         self.last_at=now
-        self.seq+=1 if .55<=dt<=1.8 else 2
+        interval_ok=.55<=dt<=(3.0 if isinstance(self.controller,OutputCycle) else 1.8)
+        self.seq+=1 if interval_ok else 2
         w=g.tdp
         fresh=bool(s.get("kng_fresh"))
         real=s.get("real") if fresh else None
@@ -176,12 +177,19 @@ class KNGBridge:
         output_mode=isinstance(self.controller,OutputCycle)
         valid=self.controller.output_valid(obs,out,refresh,upper) if output_mode else self.controller.valid(obs)
         self.invalid=0 if valid else self.invalid+1
-        self.invalid_window=(self.invalid_window+[not valid or not .55<=dt<=1.8])[-16:]
+        self.invalid_window=(self.invalid_window+[not valid or not interval_ok])[-16:]
         try:
             if output_mode:
                 target,reason=self.controller.decide_output(self.seq,context,obs,out,refresh,lo,hi,upper=upper)
             else:
                 target,reason=self.controller.decide(self.seq,context,obs,lo,hi,False)
+            # Keep legacy hot/critical thermal guards; at warm temperatures
+            # output-first may descend but cannot raise power.
+            if output_mode and (g.warm or temp>=80) and finite(target) and target>w+.05:
+                if self.controller.tx:
+                    self.controller.tx=None
+                    self.controller.rows.clear()
+                target,reason=w,"warm-no-raise"
             self.last_reason=reason
             if not finite(target) or not lo-.01<=target<=hi+.01:
                 return self.fail(g,"invalid-action")
@@ -192,7 +200,7 @@ class KNGBridge:
                     return self.fail(g,"actuator-mismatch")
                 if output_mode:self.controller.applied_output(self.seq,w,g.tdp,reason,obs,out,refresh,upper=upper)
                 else:self.controller.applied(self.seq,w,g.tdp,reason,obs)
-            if (self.invalid>=8 or (len(self.invalid_window)==16 and sum(self.invalid_window)>=8)) and self.transaction() is None:
+            if not output_mode and (self.invalid>=8 or (len(self.invalid_window)==16 and sum(self.invalid_window)>=8)) and self.transaction() is None:
                 # A session lacking sufficiently fresh native/pace/draw
                 # telemetry cannot validate KNG. Fall back to the old policy.
                 return self.fail(g,"telemetry-unavailable")

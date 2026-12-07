@@ -29,3 +29,6 @@ At 90 Hz, Battery and Autopilot prioritize measured delivered new frames (target
 
 ### RC2 hotfix 6 — fast descent and HUD continuity
 Small unclassified presented-frame counts yield conservative output bounds instead of invalidating the entire FPS sample. HUD retains the last measured FPS for up to 3 s, without feeding cached values to power control. Output-first KNG descends by 1 W after 2 s with reserve, 3 s otherwise; partial samples cannot falsely confirm deficits. No native engine changes.
+
+### RC2 hotfix 7 — persistent output search
+Output-first KNG does not abandon the session on missing telemetry. APU draw is optional for confirmed-output descent; a stable degraded output with measured spare power is tested relative to its own baseline. Brief telemetry gaps hold verified power and do not invent FPS. At 80–85 C, downward control is allowed but upward control is blocked; hot/critical thermal guards remain. No old profile floors in the output controller.

@@ -126,6 +126,16 @@ class Service:
         st = self.ctl.status() or {}
         fresh = bool(st.get("fresh") and st.get("lite_capable"))
         if not fresh:
+            # A transient status-file gap is not a game exit. Retain the
+            # verified actuator limit for up to 3 s, without making a
+            # decision from cached counters or changing engine policy.
+            if (self.app and self.governor.kng and self.governor.kng.active
+                    and self.governor.kng.signature and self.governor.kng.signature[-1]
+                    and st.get("engine")=="stale"
+                    and now-self.last_game_at<=3.0):
+                self.snapshot={**self.snapshot,"time":now,"engine":self._engine_view(st),
+                               "live":cadence.live_for({},None),"governor":self.governor.status()}
+                return self.snapshot
             if not self._engine_unavailable or self.governor.owned or self.governor.restore_pending:
                 self.governor.stop("engine-unavailable")
             if not self._engine_unavailable:

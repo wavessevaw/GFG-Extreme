@@ -150,7 +150,7 @@ jobs:
           PY
       - uses: actions/upload-artifact@v4
         with:
-          name: GFG-Extreme-4.1.1-Lite.RC2-KNG-Hotfix6
+          name: GFG-Extreme-4.1.1-Lite.RC2-KNG-Hotfix7
           path: out/
       - uses: actions/upload-artifact@v4
         with:

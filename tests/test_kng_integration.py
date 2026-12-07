@@ -169,6 +169,46 @@ class Integration(unittest.TestCase):
             self.output_tick(83.,kng_output_upper=88.,draw_w=old-.05)
             self.assertEqual(self.power.tdp,old)
             self.assertTrue(self.bridge.active)
+    def test_output_controller_survives_repeated_missing_samples(self):
+        for mode in ("battery","autopilot"):
+            self.make()
+            for i in range(100):
+                self.output_tick(None if i%2 else 89.,objective=mode,draw_w=4.8)
+            self.assertTrue(self.bridge.active)
+            self.assertIsNone(self.bridge.faulted_key)
+            self.assertLessEqual(self.power.tdp,7,self.g.status())
+            for _ in range(20):self.output_tick(None,objective=mode)
+            self.assertTrue(self.bridge.active)
+            before=self.power.tdp
+            for _ in range(20):self.output_tick(89.,objective=mode,draw_w=3.)
+            self.assertLessEqual(self.power.tdp,before)
+    def test_output_without_apu_draw_can_still_reduce(self):
+        self.make()
+        for _ in range(40):self.output_tick(89.,draw_w=None)
+        self.assertTrue(self.bridge.active)
+        self.assertLessEqual(self.power.tdp,5,self.g.status())
+    def test_output_below_target_with_spare_power_searches_relative(self):
+        for mode in ("battery","autopilot"):
+            self.make()
+            for _ in range(100):self.output_tick(78.,objective=mode,draw_w=5.)
+            self.assertTrue(self.bridge.active)
+            self.assertLessEqual(self.power.tdp,7,self.g.status())
+            self.assertGreater(self.bridge.controller.counts["relative_accepted"],0)
+    def test_relative_probe_rolls_back_real_degradation(self):
+        self.make()
+        for i in range(100):
+            w=self.power.tdp
+            self.output_tick(78. if w>=10 else 66.,draw_w=5.)
+        self.assertGreaterEqual(self.power.tdp,9)
+        self.assertLessEqual(self.power.tdp,10)
+    def test_warm_output_controller_can_descend_without_raising(self):
+        self.make()
+        for _ in range(35):self.output_tick(89.,temp_c=81.,draw_w=5.)
+        self.assertTrue(self.bridge.active)
+        self.assertLessEqual(self.power.tdp,6,self.g.status())
+        old=self.power.tdp
+        for _ in range(15):self.output_tick(70.,temp_c=81.,draw_w=old-.05)
+        self.assertLessEqual(self.power.tdp,old)
     def test_aggressive_light_scene_reaches_low_point_in_30_ticks(self):
         for mode in ("battery","autopilot"):
             self.make()
@@ -239,6 +279,10 @@ class Integration(unittest.TestCase):
             previous=tx[2]
             self.assertEqual(previous,15-accepted)
             self.assertEqual(self.power.tdp,previous-1)
+            for _ in range(2):
+                self.output_tick(None)
+                self.assertEqual(self.power.tdp,previous-1)
+                self.assertIsNotNone(self.bridge.transaction())
             self.output_tick(None)
             self.assertEqual(self.power.tdp,previous)
             self.assertIsNone(self.bridge.transaction())

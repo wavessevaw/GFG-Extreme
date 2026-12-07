@@ -16,7 +16,7 @@ find "$p" -type f -exec chmod a+r {} +
 export TZ=UTC LC_ALL=C
 epoch=$(git -C "$root" show -s --format=%ct HEAD)
 find "$p" -exec touch -h -d "@$epoch" {} +
-name=GFG-Extreme-v4_1_1-Lite_RC2-KNG-Hotfix6.zip
+name=GFG-Extreme-v4_1_1-Lite_RC2-KNG-Hotfix7.zip
 mkdir -p "$out"; out="$(realpath "$out")"
 (cd "$tmp" && find GFG-Extreme -print | sort | zip -q -X -y "$out/$name" -@)
 (cd "$out" && sha256sum "$name" > SHA256SUMS.txt && cat SHA256SUMS.txt)
