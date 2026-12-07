@@ -1,10 +1,11 @@
 """Output-first KNG. Use delivered new frames, never native*multiplier.
+Hotfix 5: aggressive measured descent, deliberately biased toward savings.
 Power changes are bounded and reversible. A repeated display refresh
 does not count as a new frame. No ML decision may prevent a retry.
 """
 from statistics import median
 from .kng_battery_cycle import BatteryCycle
-from .neural_governor import features,finite
+from .neural_governor import finite
 
 class OutputCycle(BatteryCycle):
     def __init__(self,ensemble,mode="battery"):
@@ -33,20 +34,17 @@ class OutputCycle(BatteryCycle):
                 return min(hi,self.tx[2]),"probe-no-data" if self.tx[0]=="probe" else "loan-undo-rollback"
             self.tx=None
             return w,"missing-output"
-        # Normalize to the actual refresh rate, but train/infer with the
-        # original native and pace telemetry, never substituted values.
+        # Normalize measured new output frames to the actual refresh rate.
         self.refresh=refresh
         ratio=min(1.,output/refresh)
         target=88/90
         tolerance=85/90
-        low=80/90
+        low=76/90
         draw=o["draw"]
         r=(w,draw,ratio)
         self.rows.append(r)
         self.clean=self.clean+1 if ratio>=target else 0
         self.low_since=(t if self.low_since is None else self.low_since) if ratio<tolerance else None
-        if self.ensemble:
-            self.hist.append(features(**o))
         binding=draw>=w-1.2
         if self.tx:
             kind,start,old,new,pre,samples=self.tx
@@ -55,18 +53,20 @@ class OutputCycle(BatteryCycle):
                 samples.append(r)
                 # Isolated spikes and 85-87 FPS are not rollback evidence.
                 # Compare sustained delivered deficit to the previous level.
-                last=samples[-3:]
+                last=samples[-4:]
+                # Two severely degraded samples or four consecutive
+                # sub-85 samples: restore just the previous watt.
                 hard=len(last)>=2 and all(x[2]<low for x in last[-2:])
-                bad=len(last)==3 and all(x[2]<tolerance for x in last)
+                bad=len(last)==4 and all(x[2]<tolerance for x in last)
                 if hard or bad:
                     return min(hi,old),"probe-rollback"
-                if len(samples)>=5:
-                    q=samples[-5:]
-                    if ratio>=tolerance and sum(x[2]>=tolerance for x in q)>=4 and sum(x[2] for x in q)/5>=86/90:
+                if len(samples)>=3:
+                    q=samples[-3:]
+                    if ratio>=tolerance and sum(x[2]>=tolerance for x in q)>=2:
                         self.tx=None;self.counts["accepted"]+=1
                         self.rejects=0
                         self.last_good_draw=max(x[1] for x in q)
-                    elif len(samples)>=8:return min(hi,old),"probe-timeout"
+                    elif len(samples)>=7:return min(hi,old),"probe-timeout"
                     else:return w,"probe-monitor"
                 else:return w,"probe-monitor"
             elif kind=="raise":
@@ -87,34 +87,30 @@ class OutputCycle(BatteryCycle):
                 self.tx=None;self.retry_at=t+6
         if t-self.last_write<2:return w,"settle"
         rows=list(self.rows)
-        q=rows[-5:]
+        q=rows[-7:]
         if ratio<tolerance:
             if w>=hi-.05:return w,"ceiling"
-            sustained=len(q)>=4 and sum(x[2]<tolerance for x in q)>=4
+            sustained=len(q)>=6 and sum(x[2]<tolerance for x in q)>=5
             hard=len(q)>=3 and all(x[2]<low for x in q[-3:])
             ineffective=(self.response_ref is not None and t<self.response_until and
                          abs(draw-self.response_ref[0])<.9 and abs(ratio-self.response_ref[1])<.05)
-            if sustained and not ineffective and t-self.last_raise>=5 and (binding or (hard and t-self.last_raise>=10)):
+            if not ineffective and binding and t-self.last_raise>=6 and (sustained or hard):
                 return min(hi,w+1),"output-recovery"
-            if (sustained and not ineffective and not binding and t-self.last_raise>=15 and
-                self.low_since is not None and t-self.low_since>=10):
+            if (sustained and not ineffective and not binding and t-self.last_raise>=18 and
+                self.low_since is not None and t-self.low_since>=12):
                 return min(hi,w+1),"output-recovery"
             return w,"output-deficit-confirm"
         if w<=lo+.05 or t<self.retry_at:return w,"hold"
-        q=rows[-4:]
-        if len(q)<4 or sum(x[2]>=tolerance for x in q)<3 or median(x[2] for x in q)<86/90:
+        q=rows[-3:]
+        if len(q)<3 or sum(x[2]>=tolerance for x in q)<2:
             return w,"output-evidence"
         spare=w-max(x[1] for x in q)
-        # With good delivered FPS, continuously challenge the power level.
-        # At a genuine floor, longer retries avoid repeated visible dips.
-        dwell=4 if spare>=1.8 else 7 if spare>=.8 else 12
+        # A step per three seconds with measured reserve; even at full
+        # draw, re-test every six seconds. No neural delay in this
+        # deliberately aggressive baseline. Only measured output decides.
+        dwell=3 if spare>=1.0 else 6
         if t-self.last_write<dwell:return w,"cycle-dwell"
-        next_w=max(lo,w-1)
-        p=self.predict(o,next_w) if self.ensemble and len(self.hist)==12 and 2<=o["mult"]<=3 else None
-        if p and p["max"][5]>.65 and p["mean"][1]>.10 and t-self.last_write<dwell+2:
-            self.counts["risk_veto"]+=1
-            return w,"risk-defer"
-        return next_w,"output-cycle-release"
+        return max(lo,w-1),"output-cycle-release"
 
     def applied_output(self,t,old,new,reason,o,output,refresh):
         if abs(new-old)<.05:return
@@ -126,10 +122,10 @@ class OutputCycle(BatteryCycle):
         if reason in ("probe-rollback","probe-timeout","probe-no-data"):
             genuine=self.output_valid(o,output,refresh) and o["draw"]>=old-1.2 and output/refresh<85/90
             self.rejects=min(3,self.rejects+1) if genuine else 0
-            self.retry_at=t+(min(22,10+4*self.rejects) if genuine else 5)
+            self.retry_at=t+(min(12,6+2*self.rejects) if genuine else 3)
             return
         if reason=="loan-undo-rollback":
-            self.retry_at=t+10;return
+            self.retry_at=t+8;return
         if not self.output_valid(o,output,refresh):return
         pre=(old,o["draw"],min(1.,output/refresh))
         if reason=="ineffective-loan-release":

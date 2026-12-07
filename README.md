@@ -23,3 +23,6 @@ Autopilot uses continuous one-watt power search with 93% native/PACE target at t
 
 ### RC2 hotfix 4
 At 90 Hz, Battery and Autopilot prioritize measured delivered new frames (target 88–90 FPS) rather than the native cap or PACE. The point pilot starts at the lowest supported source cap, without full-power measurements or base promotions. One-watt reversible power search tolerates short output deficits. 60 Hz and dock behavior unchanged.
+
+### RC2 hotfix 5 — aggressive baseline
+90 Hz Battery/Autopilot: measured output only, one watt per 3 s when spare and 6 s otherwise, 85–87 FPS tolerated, isolated dips tolerated, bounded retry after rollback, confirmed deficit before increasing power. Neural timing veto disabled for this baseline; no engine or UI changes.

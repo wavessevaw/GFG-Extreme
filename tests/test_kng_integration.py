@@ -150,6 +150,36 @@ class Integration(unittest.TestCase):
                 self.output_tick(89. if i%4 else 87.,objective=mode,real=26.5,pace=.85,draw_w=4.8)
             self.assertLessEqual(self.power.tdp,7,(mode,self.g.status()))
             self.assertGreaterEqual(self.bridge.controller.counts["output-cycle-release"],8)
+    def test_aggressive_light_scene_reaches_low_point_in_30_ticks(self):
+        for mode in ("battery","autopilot"):
+            self.make()
+            for i in range(30):
+                self.output_tick(89.,objective=mode,real=26.5,pace=.89,draw_w=4.8)
+            self.assertLessEqual(self.power.tdp,6,(mode,self.g.status()))
+            self.assertGreaterEqual(self.bridge.controller.counts["output-cycle-release"],9)
+            self.assertEqual(self.bridge.controller.counts["inference_calls"],0)
+    def test_aggressive_85_87fps_tolerance_and_retry(self):
+        for mode in ("battery","autopilot"):
+            self.make()
+            for i in range(50):
+                self.output_tick(80. if i%7==3 else 86.,objective=mode,draw_w=4.8)
+            self.assertLessEqual(self.power.tdp,6,(mode,self.g.status()))
+    def test_aggressive_high_draw_still_searches(self):
+        self.make()
+        for i in range(65):
+            self.output_tick(89.,objective="autopilot",draw_w=self.power.tdp-.05)
+        self.assertLessEqual(self.power.tdp,5,self.g.status())
+    def test_aggressive_no_rapid_nonbinding_ratchet(self):
+        self.make()
+        for i in range(40):
+            self.output_tick(89.,draw_w=4.8)
+        for i in range(40):
+            if self.bridge.transaction() is None:break
+            self.output_tick(89.,draw_w=self.power.tdp)
+        old=self.power.tdp
+        for i in range(11):
+            self.output_tick(77.,draw_w=0.5)
+            self.assertEqual(self.power.tdp,old)
     def test_output_first_moving_floor(self):
         self.make()
         for i in range(200):
