@@ -1,0 +1,37 @@
+name: KNG predictive load dynamics research
+on:
+  push:
+    branches: [research/kedavra-neural-governor]
+    paths: ['sandbox/kng_phase12.py','sandbox/kng_predictive_challenges.py','py_modules/gfg_plugin/kng_controller_predictive.py','tests/test_kng_predictive.py','.github/workflows/kng-phase12.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  compare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          name: kng-offline-research
+          run-id: 47716395637
+          github-token: ${{ github.token }}
+          path: evidence/kng
+      - uses: actions/download-artifact@v4
+        with:
+          name: kng-risk-model
+          run-id: 47779803262
+          github-token: ${{ github.token }}
+          path: evidence/kng
+      - run: PYTHONPATH=py_modules python -m unittest discover -s tests -p test_kng_predictive.py -v
+      - run: python -m sandbox.kng_phase12 --out evidence/kng
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: kng-phase12-evidence
+          path: evidence/kng/adaptive-p12-*.json
