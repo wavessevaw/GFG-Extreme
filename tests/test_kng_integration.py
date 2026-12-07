@@ -93,6 +93,54 @@ class Integration(unittest.TestCase):
             w=self.power.tdp
             self.tick(real=28.,pace=.92,draw_w=w-.05)
         self.assertLessEqual(self.power.tdp,9,self.g.status())
+    def test_autopilot_continuous_search_on_variable_points(self):
+        for cap,mult in ((30,3.),(35,90/35),(40,2.25),(45,2.),(24,3.75)):
+            self.make()
+            for i in range(100):
+                self.tick(objective="autopilot",cap=cap,kng_mult=mult,
+                          real=cap*(.94 if i%4 else .97),pace=.94,draw_w=4.8)
+            self.assertTrue(self.bridge.active,(cap,self.g.status()))
+            self.assertLessEqual(self.power.tdp,7,(cap,self.g.status()))
+            self.assertGreaterEqual(self.bridge.controller.counts["autopilot-cycle-release"],8)
+            if mult>3:
+                self.assertEqual(self.bridge.controller.counts["inference_calls"],0)
+    def test_battery_low_point_x375(self):
+        self.make()
+        for _ in range(90):self.tick(cap=24,kng_mult=3.75,real=22.2,pace=.92,draw_w=4.8)
+        self.assertTrue(self.bridge.active)
+        self.assertLessEqual(self.power.tdp,7,self.g.status())
+        self.assertEqual(self.bridge.controller.counts["inference_calls"],0)
+    def test_autopilot_short_hitch_and_moving_floor(self):
+        self.make()
+        for i in range(240):
+            cap=40 if i<130 else 30
+            epoch=1 if i<130 else 2
+            floor=10 if i<75 else 6
+            w=self.power.tdp
+            real=cap*.96 if w>=floor else cap*.81
+            if i in (27,55,96,164):real=cap*.86
+            self.tick(objective="autopilot",cap=cap,epoch=epoch,kng_mult=90/cap,
+                      real=real,pace=.95 if real>=cap*.93 else .86,
+                      draw_w=min(w-.05,floor-.2))
+        self.assertLessEqual(self.power.tdp,7,self.g.status())
+        self.assertTrue(self.bridge.active)
+    def test_autopilot_recovery_one_watt(self):
+        self.make()
+        for i in range(100):
+            self.tick(objective="autopilot",cap=40,kng_mult=2.25,real=39.,pace=.96,draw_w=4.8)
+        for i in range(40):
+            if self.bridge.transaction() is None:break
+            self.tick(objective="autopilot",cap=40,kng_mult=2.25,real=39.,pace=.96,draw_w=self.power.tdp)
+        old=self.power.tdp
+        self.tick(objective="autopilot",cap=40,kng_mult=2.25,real=34.,pace=.86,draw_w=old-.1)
+        self.assertEqual(self.power.tdp,old)
+        self.tick(objective="autopilot",cap=40,kng_mult=2.25,real=39.,pace=.96,draw_w=old-.1)
+        self.assertEqual(self.power.tdp,old)
+        for _ in range(7):
+            before=self.power.tdp
+            self.tick(objective="autopilot",cap=40,kng_mult=2.25,real=33.,pace=.85,draw_w=before-.1)
+            self.assertLessEqual(self.power.tdp-before,1.001)
+        self.assertGreater(self.power.tdp,old)
     def test_down_probe_and_rollback(self):
         self.start_probe()
         s=self.tick(real=20.,pace=.7,draw_w=self.power.tdp-.1)

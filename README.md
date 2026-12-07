@@ -17,3 +17,6 @@ Match Battery/Autopilot cadence thresholds, tolerate isolated cadence samples, r
 
 ### RC2 hotfix 2
 Battery uses continuous 1 W probes, native floor 26/30 of the locked cap, accepts 27–28 FPS at 30 FPS cap, repeats even without measured headroom, and uses bounded neural timing. Autopilot unchanged.
+
+### RC2 hotfix 3
+Autopilot uses continuous one-watt power search with 93% native/PACE target at the current locked cap and conservative confirmed recovery. Both Battery and Autopilot support x3.75 through the measured control cycle; neural inference is limited to x2–x3. The point pilot, engine and UI are unchanged.
