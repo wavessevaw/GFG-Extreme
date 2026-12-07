@@ -35,6 +35,26 @@ class Integration(unittest.TestCase):
         self.assertTrue(self.bridge.active)
         self.assertIsNotNone(self.bridge.transaction())
         self.assertLess(self.power.tdp,15)
+    def test_realistic_pace_does_not_pin_ceiling(self):
+        for mode in ("battery","autopilot"):
+            self.make()
+            for i in range(90):
+                # Ordinary cadence variation, no actual demand for 15W.
+                self.tick(objective=mode,real=29.4,pace=.94 if i%4 else .965,draw_w=5.0)
+            self.assertLessEqual(self.power.tdp,8,(mode,self.g.status()))
+    def test_single_hitch_does_not_pin_ceiling(self):
+        self.start_probe()
+        self.tick(real=20.,pace=.8,draw_w=5.)
+        self.assertEqual(self.power.tdp,15)
+        for i in range(90):
+            self.tick(real=29.4,pace=.945 if i%5 else .92,draw_w=5.)
+        self.assertLessEqual(self.power.tdp,9,self.g.status())
+    def test_binding_failure_remains_protected(self):
+        self.start_probe()
+        self.tick(real=20.,pace=.7,draw_w=13.8)
+        self.assertEqual(self.power.tdp,15)
+        for _ in range(10):self.tick(real=30.,pace=.96,draw_w=14.)
+        self.assertEqual(self.power.tdp,15)
     def test_down_probe_and_rollback(self):
         self.start_probe()
         s=self.tick(real=20.,pace=.7,draw_w=self.power.tdp-.1)

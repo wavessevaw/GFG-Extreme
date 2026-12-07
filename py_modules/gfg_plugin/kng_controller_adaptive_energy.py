@@ -8,6 +8,19 @@ from collections import Counter,deque
 from statistics import median
 from .neural_governor import features,finite
 
+# Match Battery/Autopilot's production cadence contract. A normal
+# 93-98% PACE sample is not a permanent ban on searching for lower TDP.
+GOOD_FPS=.95
+GOOD_PACE=.93
+BAD_FPS=.93
+BAD_PACE=.93
+
+def good(r):
+    return r[2]>=GOOD_FPS and r[3]>=GOOD_PACE
+
+def bad_row(r):
+    return r[2]<BAD_FPS or r[3]<BAD_PACE
+
 class AdaptiveEnergyController:
     # Each factor is tested independently and in every combination.
     dynamic_descent=False
@@ -98,7 +111,7 @@ class AdaptiveEnergyController:
             if target>v[1]+.05 or not self.similar(state,v[2]):continue
             if self.dynamic_context:
                 q=list(self.rows)[-4:]
-                if (len(q)==4 and all(abs(r[0]-state[0])<.05 and r[2]>=.985 and r[3]>=.985 for r in q)
+                if (len(q)==4 and all(abs(r[0]-state[0])<.05 and good(r) for r in q)
                     and max(r[1] for r in q)<=v[2][1]-.65
                     and all(r[4] is not None and r[5] is not None for r in q)
                     and v[2][4] is not None and v[2][5] is not None
@@ -141,13 +154,13 @@ class AdaptiveEnergyController:
             self.tx=None
             return w,"missing-data"
         state=self.state(o);_,draw,ratio,pace,_,_=state
-        clean=ratio>=.985 and pace>=.985
-        bad=ratio<.95 or pace<.95
+        clean=good(state)
+        bad=bad_row(state)
         self.risk*=.91
         if self.rows and abs(self.rows[-1][0]-w)<.05 and t-self.last_write>=2:
             p=self.rows[-1]
             self.risk=min(1.,max(self.risk,abs(draw-p[1])/3,abs(ratio-p[2])*1.5,abs(pace-p[3])))
-            self.quiet=self.quiet+1 if clean and p[2]>=.985 and p[3]>=.985 and abs(draw-p[1])<=.65 else int(clean)
+            self.quiet=self.quiet+1 if clean and good(p) and abs(draw-p[1])<=.65 else int(clean)
         else:self.quiet=int(clean)
         self.clean=self.clean+1 if clean else 0
         if bad:self.last_deficit=t
@@ -162,12 +175,12 @@ class AdaptiveEnergyController:
                 self.tx=None
             elif kind=="probe":
                 samples.append(state)
-                if ratio<.85 or pace<.85 or (len(samples)>=2 and all(r[2]<.95 or r[3]<.95 for r in samples[-2:])):
+                if ratio<.85 or pace<.85 or (len(samples)>=2 and all(bad_row(r) for r in samples[-2:])):
                     return min(hi,old),"probe-rollback"
-                if len(samples)>=5 and self.clean>=3:
+                if len(samples)>=5 and good(state) and sum(good(r) for r in samples[-5:])>=4:
                     self.tx=None;self.counts["accepted"]+=1
                     self.verified.append((t,new,pre,max(r[1] for r in samples)))
-                elif len(samples)>=8:return min(hi,old),"probe-timeout"
+                elif len(samples)>=10:return min(hi,old),"probe-timeout"
                 else:return w,"probe-monitor"
             elif kind=="deficit":
                 # Validate relative to degraded baseline rather than cap.
@@ -217,7 +230,7 @@ class AdaptiveEnergyController:
             if abs(w-new)>.05 or t-start>20:
                 self.recovery=None
             elif (t-start>=3 and clean and self.clean>=3 and len(self.rows)>=3
-                  and all(abs(r[0]-w)<.05 and r[2]>=.985 and r[3]>=.985 for r in list(self.rows)[-3:])
+                  and all(abs(r[0]-w)<.05 and good(r) for r in list(self.rows)[-3:])
                   and w-max(r[1] for r in list(self.rows)[-3:])>=2.6
                   and w-1>=lo and t>=self.block and self.risk<.55
                   and not self.blocked(t,w-1,state)):
@@ -228,14 +241,14 @@ class AdaptiveEnergyController:
             elif (clean and self.clean>=4 and t>=self.block and self.tx is None and
                   self.quiet>=4 and self.risk<.45 and t-self.last_deficit>=4):
                 q=list(self.rows)[-4:]
-                if (len(q)==4 and all(abs(r[0]-w)<.05 and r[2]>=.985 and r[3]>=.985 for r in q)
+                if (len(q)==4 and all(abs(r[0]-w)<.05 and good(r) for r in q)
                     and w-max(r[1] for r in q)>=2.25+.75*self.risk and
                     w-1>=max(lo,self.debt_anchor) and not self.blocked(t,w-1,state)):
                     return w-1,"debt-release"
         if bad:
             elapsed=t-self.bad_since
             self.veto=None
-            if w<hi-.05 and binding and ratio<.95 and (ratio<.85 or elapsed>=1):
+            if w<hi-.05 and binding and ratio<BAD_FPS and (ratio<.85 or elapsed>=1):
                 return min(hi,w+(2 if ratio<.85 else 1)),"binding-recovery"
             # Optional reduction under persistent nonbinding deficit.
             # No reduction on a lone low-utilization observation.
@@ -257,7 +270,7 @@ class AdaptiveEnergyController:
                                                 min(r[3] for r in q),state[4],state[5])
                         return w-1,"deficit-release"
             if w>=hi-.05:return w,"ceiling"
-            if ratio>=.95:return w,"pace-only-hold"
+            if ratio>=BAD_FPS:return w,"pace-only-hold"
             self.response=deque((v for v in self.response if v[0]>t),maxlen=6)
             no_response=any(self.similar(state,r[1]) for r in self.response)
             retry=5
@@ -284,10 +297,14 @@ class AdaptiveEnergyController:
             if elapsed>=retry and t-self.last_raise>=retry and not no_response:
                 return min(hi,w+1),"bounded-fallback"
             return w,"nonbinding-hold"
-        if not clean or w<=lo+.05 or self.clean<4 or t<self.block:
+        if not clean or w<=lo+.05 or t<self.block:
             return w,"hold"
         q=list(self.rows)[-4:]
-        if len(q)<4 or not all(abs(r[0]-w)<.05 and r[2]>=.985 and r[3]>=.985 for r in q):
+        # Allow one ordinary missed cadence sample per four observations,
+        # but never proceed during a present deficit or a severe transient.
+        if (len(q)<4 or not all(abs(r[0]-w)<.05 for r in q)
+                or sum(good(r) for r in q)<3
+                or any(r[2]<.85 or r[3]<.85 for r in q)):
             return w,"clean-evidence"
         if self.blocked(t,max(lo,w-1),state):
             self.counts["context_retry_avoided"]+=1
@@ -305,6 +322,14 @@ class AdaptiveEnergyController:
                     and not self.blocked(t,w-2,state)):
                 target=w-2
         periodic=self.clean>=18+round(8*self.risk) and t-self.last_write>=18
+        # A healthy but slightly uneven game must not stay at the ceiling
+        # solely because the consecutive-clean counter keeps restarting.
+        # This is a one-watt transaction, not a floor inferred from draw.
+        tail=list(self.rows)[-8:]
+        retry=(len(tail)==8 and sum(good(r) for r in tail)>=6
+               and all(abs(r[0]-w)<.05 and r[2]>=.85 and r[3]>=.85 for r in tail)
+               and headroom>=2.0 and t-self.last_write>=12 and t-self.last_rollback>=12)
+        periodic=periodic or retry
         if self.dynamic_descent:
             matched=[v for v in self.verified if t-v[0]<=90 and abs(v[1]-w)<=2.1
                      and abs(v[3]-max(r[1] for r in q))<=1.0]
@@ -356,8 +381,15 @@ class AdaptiveEnergyController:
             self.block=t+8
             self.risk=max(.55,self.risk)
             if reason=="probe-rollback" and prior and self.valid(o):
-                ambiguous=o["draw"]<old-1.2 or o["real"]/o["cap"]>=.95
-                self.remember_failure(t,old,prior[4],ambiguous)
+                # "old" is the rejected (lower) actual TDP in this call,
+                # not the original higher TDP. Use the transaction explicitly.
+                failed=prior[3]
+                ambiguous=o["draw"]<failed-1.2 or o["real"]/o["cap"]>=BAD_FPS
+                if ambiguous:
+                    # An unrelated hitch is not a durable power floor.
+                    self.failures.append((t+12,failed,prior[4],1))
+                else:
+                    self.remember_failure(t,failed,prior[4],False)
             return
         if reason=="loan-undo-rollback":
             self.block=t+8;self.risk=max(.55,self.risk)

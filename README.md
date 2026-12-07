@@ -11,3 +11,6 @@ GPL-3.0-or-later.
 Experimental KNG (Phase 15 single_23) is enabled by default in Battery and Autopilot on supported non-docked points. Quality, Balanced, unsupported points and unavailable telemetry use the legacy Build 18 policy. The native engine remains pinned to c15a15e422a6738f43a36275c7e5952e71fb0120. The model is trained on synthetic workloads, not Steam Deck captures; hardware performance is unverified.
 
 To return to the legacy governor, create the empty file `~/.config/gfg-extreme-lite/legacy-governor` as the desktop user, then restart Decky or reboot. Delete it and restart to re-enable KNG. Missing or invalid model data automatically uses legacy.
+
+### RC2 hotfix 1
+Match Battery/Autopilot cadence thresholds, tolerate isolated cadence samples, retry bounded descent after an ambiguous rollback, and fall back when telemetry is repeatedly invalid. No engine changes.

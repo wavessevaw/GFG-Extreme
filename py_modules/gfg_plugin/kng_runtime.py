@@ -62,6 +62,7 @@ class KNGBridge:
         self.last_at=None
         self.seq=0
         self.invalid=0
+        self.invalid_window=[]
         self.last_reason="idle"
 
     def transaction(self):
@@ -134,7 +135,7 @@ class KNGBridge:
         if not g._kng_candidate:return False
         if not self.active:
             self.controller=Controller(self.model,g.objective)
-            self.active=True;self.last_at=None;self.seq=0;self.invalid=0
+            self.active=True;self.last_at=None;self.seq=0;self.invalid=0;self.invalid_window=[]
             g._unlock("kng-enter")
             g.window=[];g.recent.clear();g.window_start=now
         dt=1. if self.last_at is None else now-self.last_at
@@ -168,6 +169,7 @@ class KNGBridge:
         lo=float(g._limits()["low"]);hi=g._top()
         valid=self.controller.valid(obs)
         self.invalid=0 if valid else self.invalid+1
+        self.invalid_window=(self.invalid_window+[not valid or not .55<=dt<=1.8])[-16:]
         try:
             target,reason=self.controller.decide(self.seq,context,obs,lo,hi,False)
             self.last_reason=reason
@@ -179,7 +181,7 @@ class KNGBridge:
                 if abs(g.tdp-target)>.1:
                     return self.fail(g,"actuator-mismatch")
                 self.controller.applied(self.seq,w,g.tdp,reason,obs)
-            if self.invalid>=8 and self.transaction() is None:
+            if (self.invalid>=8 or (len(self.invalid_window)==16 and sum(self.invalid_window)>=8)) and self.transaction() is None:
                 # A session lacking sufficiently fresh native/pace/draw
                 # telemetry cannot validate KNG. Fall back to the old policy.
                 return self.fail(g,"telemetry-unavailable")
