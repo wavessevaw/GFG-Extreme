@@ -1,0 +1,33 @@
+name: KNG independent controller research
+on:
+  push:
+    branches: [research/kedavra-neural-governor]
+    paths: ['sandbox/kng_independent.py','py_modules/gfg_plugin/kng_controller.py','tests/test_kng_controller.py','.github/workflows/kng-independent.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  compare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          name: kng-offline-research
+          run-id: 47716395637
+          github-token: ${{ github.token }}
+          path: evidence/kng
+      - name: Validate independent decisions and matched closed-loop trajectories
+        run: |
+          PYTHONPATH=py_modules python -m unittest discover -s tests -p test_kng_controller.py -v
+          python -m sandbox.kng_independent --out evidence/kng
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: kng-independent-evidence
+          path: evidence/kng/independent-*.json
