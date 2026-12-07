@@ -87,7 +87,7 @@ class KNGBridge:
                 self.faulted_key!=g.key and not g.experimental_hpcg and
                 objective in ("battery","autopilot") and not g.dock and
                 not s.get("hold_ceiling") and bool(s.get("kng_eligible")) and
-                finite(cap) and 20<=cap<=45 and mult in (2,3) and
+                finite(cap) and 20<=cap<=45 and finite(mult) and 2<=mult<=3 and
                 finite(temp) and temp<80 and not g.warm and
                 finite(g.tdp) and 4<=g.tdp<=15 and
                 g.ceiling is not None and g.ceiling<=15)

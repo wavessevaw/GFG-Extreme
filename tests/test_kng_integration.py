@@ -110,7 +110,7 @@ class Integration(unittest.TestCase):
                     play(rig,1)
                     seen=seen or rig.service.governor.status()["implementation"]=="kng"
                     self.assertTrue(4<=rig.power.tdp<=15)
-                self.assertTrue(seen,mode)
+                self.assertTrue(seen,(mode,rig.service.governor.status(),rig.service.last_req))
                 rig.service.stop()
                 self.assertFalse(rig.power.owned)
                 self.assertEqual(rig.power.tdp,15)
