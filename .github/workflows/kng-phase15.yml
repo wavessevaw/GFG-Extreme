@@ -1,0 +1,64 @@
+name: KNG phase 15 adaptive energy factorial
+on:
+  push:
+    branches: [research/kedavra-neural-governor]
+    paths: ['sandbox/kng_phase15.py','sandbox/kng_phase15_report.py','py_modules/gfg_plugin/kng_controller_adaptive_energy.py','tests/test_kng_adaptive_energy.py','.github/workflows/kng-phase15.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  compare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [-2,-1,0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23]
+    env:
+      PYTHONPATH: py_modules
+      OPENBLAS_NUM_THREADS: '1'
+      OMP_NUM_THREADS: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install numpy==2.2.6
+      - uses: actions/download-artifact@v4
+        with:
+          name: kng-risk-model
+          run-id: 47779803262
+          github-token: ${{ github.token }}
+          path: evidence/kng
+      - uses: actions/download-artifact@v4
+        with:
+          name: kng-phase13-evidence
+          run-id: 47788823515
+          github-token: ${{ github.token }}
+          path: evidence/p13
+      - run: cp evidence/p13/risk-single-calibration.json evidence/kng/
+      - run: python -m unittest discover -s tests -p test_kng_adaptive_energy.py -v
+      - run: python -m sandbox.kng_phase15 --out evidence/kng --shard ${{ matrix.shard }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kng-p15-shard-${{ matrix.shard }}
+          path: evidence/kng/p15-arm-*.json
+  report:
+    needs: compare
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: kng-p15-shard-*
+          path: evidence/kng
+          merge-multiple: true
+      - run: python -m sandbox.kng_phase15_report --out evidence/kng
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kng-phase15-summary
+          path: evidence/kng/phase15-summary.json
