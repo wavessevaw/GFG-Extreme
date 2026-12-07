@@ -156,7 +156,8 @@ def healthy(window: List[Dict[str, Any]], cap: int, temp_ok: bool, hold: float =
 
 class PowerGovernor:
     def __init__(self, actuator: Any, model: Any, clock: Callable[[], float] = time.monotonic,
-                 journal: Optional[Callable[..., None]] = None, experimental_hpcg: bool = False, startup_guard: bool = False, response_guard: bool = False, recovery_guard: bool = False) -> None:
+                 journal: Optional[Callable[..., None]] = None, experimental_hpcg: bool = False, startup_guard: bool = False, response_guard: bool = False, recovery_guard: bool = False, kng=None) -> None:
+        self.kng = kng if not experimental_hpcg else None
         self.experimental_hpcg = bool(experimental_hpcg)
         self.startup_guard = bool(startup_guard and not self.experimental_hpcg)
         self.response_guard = bool(response_guard and not self.experimental_hpcg)
@@ -175,6 +176,8 @@ class PowerGovernor:
         self._reset_session()
 
     def _reset_session(self) -> None:
+        self._kng_candidate=False
+        if self.kng:self.kng.reset()
         self.key: Optional[str] = None
         self.objective = "balanced"
         self.owned = False
@@ -309,7 +312,7 @@ class PowerGovernor:
 
     def _first_level(self, cap: int) -> None:
         """The first TDP at a point: what held last time plus a watt, else the objective's start."""
-        if self.experimental_hpcg or self.objective == "quality" or not self.ceiling:
+        if self._kng_candidate or self.experimental_hpcg or self.objective == "quality" or not self.ceiling:
             return
         learned = self.model.get(f"{self.key}|cap{cap}") if self.model else None
         if learned and learned.get("tdp_w"):
@@ -452,6 +455,8 @@ class PowerGovernor:
                 self._start(key, objective)
             self.window_start = now
         temp = sample.get("temp_c")
+        if self.kng and self.kng.prepare(self,sample,now,temp,objective):
+            return self.status()
         if (self.search_probe or self.acquisition_restore is not None or (self.experimental_hpcg and self.probe_from is not None)) and temp is not None and temp >= HOT_C:
             # Never let a profile transition or a retry raise a hot APU.
             if self.tdp is not None:
@@ -497,6 +502,7 @@ class PowerGovernor:
             elif self.cap > 0:
                 self._first_level(self.cap)
         if self.external_at is None and self.owned and self._verified().get("external_change"):
+            if self.kng and self.kng.active:self.kng.external(self)
             if self.search_probe:
                 previous = self.probe_from
                 self._cancel_search(now, "external-change")
@@ -572,6 +578,8 @@ class PowerGovernor:
             self.window = []
             self.window_start = now
             self.last = {"ok": None, "reason": "no-cap"}
+            return self.status()
+        if self.kng and self.kng.tick(self,sample,now,temp):
             return self.status()
         if self.experimental_hpcg and self.probe_from is not None and not self.search_probe:
             from .governor_predictive import number
@@ -1240,13 +1248,13 @@ class PowerGovernor:
             self._restore_acquisition(frm, "predictive-write-failed")
 
     def is_settling(self) -> bool:
-        return bool(self.search_probe or self.acquisition_restore is not None or self.restore_pending
+        return bool((self.kng and self.kng.transaction()) or self.search_probe or self.acquisition_restore is not None or self.restore_pending
                     or (self.experimental_hpcg and self.probe_from is not None))
 
     def settled(self) -> bool:
         """Holding a point with no TDP step for two windows: other experiments (Power Split)
         may run now without mixing into a Governor trial."""
-        return bool(self.owned and not self.paused and not self.hold and self.cap > 0 and self.probe_from is None
+        return bool(not (self.kng and self.kng.transaction()) and self.owned and not self.paused and not self.hold and self.cap > 0 and self.probe_from is None
                     and self.last.get("ok") is True and self.clock() - self.changed_at >= 2 * WINDOW_S)
 
     def at_ceiling(self) -> bool:
@@ -1292,7 +1300,9 @@ class PowerGovernor:
             "thermal_ceiling_w": self.thermal_ceiling,
             "warm": self.warm,
             "floor_fail_w": self.floor_fail.get(self.cap),
-            "probing": self.probe_from is not None,
+            "probing": self.probe_from is not None or bool(self.kng and self.kng.transaction()),
+            "implementation": "kng" if self.kng and self.kng.active else "legacy",
+            "kng_available": self.kng is not None,
             "search_restore_pending": self.search_restore_pending,
             "acquisition_restore_pending": self.acquisition_restore is not None,
             "dips": self.dips,

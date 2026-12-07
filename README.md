@@ -5,3 +5,9 @@ One Dash, four generation modes: Quality, Balance, Battery, Autopilot. Select a 
 When switching from Pro, turn off Pro and remove or unload its plugin to release controller ownership. Lite's installation screen can replace the existing engine without removing it in Pro Setup. Reboot once to activate Lite; previous per-boot system tuning expires on reboot. The two editions cannot control Gamescope concurrently.
 
 GPL-3.0-or-later.
+
+## 4.1.1 Lite RC2 — Kedavra Neural Governor Experimental
+
+Experimental KNG (Phase 15 single_23) is enabled by default in Battery and Autopilot on supported non-docked points. Quality, Balanced, unsupported points and unavailable telemetry use the legacy Build 18 policy. The native engine remains pinned to c15a15e422a6738f43a36275c7e5952e71fb0120. The model is trained on synthetic workloads, not Steam Deck captures; hardware performance is unverified.
+
+To return to the legacy governor, create the empty file `~/.config/gfg-extreme-lite/legacy-governor` as the desktop user, then restart Decky or reboot. Delete it and restart to re-enable KNG. Missing or invalid model data automatically uses legacy.

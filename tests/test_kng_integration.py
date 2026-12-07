@@ -1,0 +1,116 @@
+"""Real legacy ownership/thermal shell + experimental controller integration."""
+import os,tempfile,unittest
+from pathlib import Path
+from unittest.mock import patch
+from types import SimpleNamespace
+from helpers import Clock
+from sandbox.vdeck import VPower,VGame
+from sandbox.run import make_rig,play
+from gfg_plugin.governor import PowerGovernor
+from gfg_plugin.kng_runtime import KNGBridge,SingleRisk,MODEL_PATH,configured
+
+class Neutral:
+    models=[None];cal={"threshold":.25}
+    def predict(self,*a):return dict(mean=[0.]*6,max=[0.]*6,min=[0.]*6)
+
+class Integration(unittest.TestCase):
+    def make(self,power=None):
+        self.clock=Clock()
+        self.power=power or VPower(user_tdp=15,minimum=4)
+        self.bridge=KNGBridge(Neutral())
+        self.g=PowerGovernor(self.power,None,clock=self.clock,kng=self.bridge,
+                             startup_guard=True,response_guard=True,recovery_guard=True)
+    def tick(self,**kw):
+        self.clock.t+=1
+        s=dict(game=True,key="game",objective="battery",cap=30,epoch=1,
+            real=30.,pace=1.,pace_required=True,temp_c=65.,draw_w=6.,
+            over_budget=0.,ring_miss=0.,ac=False,dock=False,kng_mult=3,
+            kng_eligible=True,kng_fresh=True,kng_cpu=40.,kng_gpu=50.,
+            kng_sensor_age=0.,kng_launch_at=100.)
+        s.update(kw);self.power.draw=s["draw_w"] or 0
+        return self.g.tick(s)
+    def start_probe(self):
+        self.make()
+        for _ in range(5):self.tick()
+        self.assertTrue(self.bridge.active)
+        self.assertIsNotNone(self.bridge.transaction())
+        self.assertLess(self.power.tdp,15)
+    def test_down_probe_and_rollback(self):
+        self.start_probe()
+        s=self.tick(real=20.,pace=.7,draw_w=self.power.tdp-.1)
+        self.assertEqual(self.power.tdp,15)
+        self.assertEqual(s["implementation"],"kng")
+        self.assertIsNone(self.bridge.transaction())
+    def test_context_switch_rolls_back(self):
+        self.start_probe()
+        self.tick(epoch=2)
+        self.assertEqual(self.power.tdp,15)
+        self.assertIsNone(self.bridge.transaction())
+    def test_invalid_freshness_rolls_back(self):
+        self.start_probe()
+        self.tick(kng_fresh=False)
+        self.assertEqual(self.power.tdp,15)
+    def test_ring_fault_rolls_back(self):
+        self.start_probe()
+        self.tick(ring_miss=1.)
+        self.assertEqual(self.power.tdp,15)
+    def test_external_slider_wins(self):
+        self.start_probe()
+        self.power.steam_slider(7)
+        for _ in range(10):self.tick()
+        self.assertEqual(self.power.tdp,7)
+        self.assertFalse(self.g.owned)
+    def test_thermal_priority(self):
+        self.start_probe()
+        self.tick(temp_c=98.)
+        self.assertEqual(self.power.tdp,4)
+        self.assertFalse(self.bridge.active)
+    def test_pilot_and_restore(self):
+        self.start_probe()
+        self.tick(hold_ceiling=True,cap=0,kng_eligible=False)
+        self.tick(hold_ceiling=True,cap=0,kng_eligible=False)
+        self.assertEqual(self.power.tdp,15)
+        self.tick(game=False)
+        self.assertFalse(self.power.owned)
+        self.assertEqual(self.power.tdp,15)
+    def test_balanced_remains_legacy(self):
+        self.make()
+        s=self.tick(objective="balanced")
+        self.assertEqual(s["implementation"],"legacy")
+    def test_write_failure_restores_and_falls_back(self):
+        class Failing(VPower):
+            fail=False
+            def set_tdp_w(self,w):
+                if self.fail:return {"success":False,"error":"test write failure","state":self.status()}
+                return super().set_tdp_w(w)
+        power=Failing(user_tdp=15,minimum=4)
+        self.make(power)
+        for _ in range(3):self.tick()
+        power.fail=True
+        for _ in range(4):self.tick()
+        self.assertFalse(self.bridge.active)
+        self.assertEqual(self.bridge.faulted_key,"game")
+        self.assertEqual(power.tdp,15)
+    def test_opt_out_and_missing_model(self):
+        with tempfile.TemporaryDirectory() as d:
+            st=SimpleNamespace(path=Path(d)/"settings.json")
+            with patch.dict(os.environ,{"GFG_EXPERIMENTAL_KNG":"0"}):
+                self.assertIsNone(configured(st))
+            with patch.dict(os.environ,{"GFG_EXPERIMENTAL_KNG":"1","GFG_EXPERIMENTAL_HPCG":"0"}):
+                (Path(d)/"legacy-governor").touch()
+                self.assertIsNone(configured(st))
+    @unittest.skipUnless(MODEL_PATH.exists(),"packaged model not prepared")
+    def test_real_model_and_service(self):
+        with patch.dict(os.environ,{"GFG_EXPERIMENTAL_KNG":"1","GFG_EXPERIMENTAL_HPCG":"0"}):
+            self.assertEqual(len(SingleRisk.load().models),1)
+            for mode in ("battery","autopilot"):
+                rig=make_rig(VGame("KNG integration",100,noise=0),objective=mode)
+                seen=False
+                for _ in range(250):
+                    play(rig,1)
+                    seen=seen or rig.service.governor.status()["implementation"]=="kng"
+                    self.assertTrue(4<=rig.power.tdp<=15)
+                self.assertTrue(seen,mode)
+                rig.service.stop()
+                self.assertFalse(rig.power.owned)
+                self.assertEqual(rig.power.tdp,15)

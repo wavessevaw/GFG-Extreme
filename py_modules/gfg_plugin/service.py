@@ -15,6 +15,7 @@ from typing import Any, Callable, Dict, Optional, Tuple
 
 from .autopilot import Autopilot
 from .governor import PowerGovernor
+from .kng_runtime import configured as configure_kng
 from .game_book import GameBook, START_W as CLASS_START_W
 from .governor_device import external_display_connected
 from . import rates as cadence
@@ -57,7 +58,8 @@ class Service:
             experimental_hpcg=os.environ.get("GFG_EXPERIMENTAL_HPCG", "0").strip() == "1",
             startup_guard=os.environ.get("GFG_STARTUP_GUARD", "1").strip() == "1",
             response_guard=os.environ.get("GFG_RESPONSE_GUARD", "1").strip() == "1",
-            recovery_guard=os.environ.get("GFG_RECOVERY_GUARD", "1").strip() == "1")
+            recovery_guard=os.environ.get("GFG_RECOVERY_GUARD", "1").strip() == "1",
+            kng=configure_kng(settings))
         self.rates = cadence.Rates()
         self.stats = SessionStats()
         self.last_game_at = -1e9
@@ -244,6 +246,14 @@ class Service:
         if gov.experimental_hpcg:
             sample["predictive_fresh"] = bool(rates is not None and confirmed and st.get("state") == "active" and not st.get("steam_ui"))
             sample["predictive_context"] = (req.get("multiplier"), st.get("analysis_width"), st.get("analysis_height"), st.get("hdr_enabled"))
+        if gov.kng is not None:
+            stamp=sensors.get("sampled_at")
+            sample.update(kng_mult=req.get("multiplier"),
+                          kng_eligible=bool(locked and effective_fg and st.get("state")=="active" and not st.get("steam_ui")),
+                          kng_fresh=bool(rates is not None and confirmed and st.get("state")=="active" and not st.get("steam_ui")),
+                          kng_cpu=sensors.get("cpu_top_core_pct"),kng_gpu=sensors.get("gpu_busy_pct"),
+                          kng_sensor_age=now-stamp if isinstance(stamp,(int,float)) else None,
+                          kng_launch_at=self.launch_at)
         g = gov.tick(sample)
         if game and enabled and g.get("stable") and req["point"]:
             mark = (self.app, refresh, dock, req["point"], g.get("tdp_w"))

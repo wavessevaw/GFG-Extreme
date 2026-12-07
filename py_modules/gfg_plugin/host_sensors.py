@@ -70,6 +70,7 @@ class HostSensors:
         self._last_at = now
         temp = self._temperature()
         value: Dict[str, Any] = {
+            "sampled_at": now,
             "temp_c": temp,
             "temp_slope_c_per_min": self._slope(now, temp),
             "thermal_headroom_c": round(self.THROTTLE_C - temp, 1) if temp is not None else None,
