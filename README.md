@@ -35,3 +35,6 @@ Output-first KNG does not abandon the session on missing telemetry. APU draw is 
 
 ### RC2 hotfix 8 — fixed x3, transition-tolerant search
 90 Hz Battery/Autopilot keeps the 30 FPS x3 source cap. A four-second post-power-step dip does not trigger a rollback; assess the recovered output over an eight-sample probe, with early escape only for severe collapse. The measured controller remains available without the optional neural model.
+
+### RC2 hotfix 9 — separate mode objectives
+At 90 Hz, Battery alone locks x3/30 FPS. Autopilot restores its adaptive 30/35/40/45 FPS ladder, existing power targets and profile hints. Base promotions are verified at the current power without forcing 15 W. Costly-point demotion works with continuous KNG search. Balanced, Quality, 60 Hz and native generation are unchanged; Hotfix 8 power control and HUD are retained.

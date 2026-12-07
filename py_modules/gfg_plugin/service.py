@@ -214,6 +214,8 @@ class Service:
             "fg": effective_fg,"objective":objective,"output_first":output_first,
             "refresh":refresh,"game":game,"app":self.app,"engine":st,
             "real":live.get("real"),"pace":live.get("pace"),"confirmed":confirmed,
+            "output":live.get("output_lower",live.get("fps")),
+            "output_upper":live.get("output_upper",live.get("fps")),
             "pace_required":fresh and st.get("state")=="active" and not st.get("steam_ui"),
             "gpu_busy":sensors.get("gpu_busy_pct"),"cpu_top":sensors.get("cpu_top_core_pct"),
             "autopilot":objective=="autopilot","stable_point":self._stable_point(refresh) if game else None,

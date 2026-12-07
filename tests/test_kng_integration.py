@@ -7,6 +7,7 @@ from helpers import Clock
 from sandbox.vdeck import VPower,VGame
 from sandbox.run import make_rig,play
 from gfg_plugin.governor import PowerGovernor
+from gfg_plugin.pilot import PointPilot
 from gfg_plugin.kng_runtime import KNGBridge,SingleRisk,MODEL_PATH,configured
 
 class Neutral:
@@ -307,15 +308,52 @@ class Integration(unittest.TestCase):
             self.assertEqual(self.power.tdp,previous)
             self.assertIsNone(self.bridge.transaction())
             self.assertEqual(self.bridge.controller.counts["accepted"],accepted)
+    def test_output_first_pilot_mode_separation_and_dynamic_ladder(self):
+        for mode in ("battery","autopilot"):
+            clock=Clock();pilot=PointPilot(clock=clock)
+            req={"point":30,"base_fps":30}
+            visited=set()
+            for i in range(170):
+                clock.t+=1
+                ctx=dict(fg="auto",objective=mode,autopilot=mode=="autopilot",
+                         app=42,refresh=90,game=True,output_first=True,confirmed=True,
+                         output=90.,output_upper=90.,real=float(req["base_fps"] or 30),
+                         pace=1.,pace_required=True,tdp_w=8.,at_ceiling=False,
+                         gpu_busy=30.,cpu_top=30.,gov_settled=False,settling=False)
+                req=pilot.tick(ctx)
+                self.assertFalse(req["hold_ceiling"])
+                visited.add(req["point"])
+            if mode=="battery":
+                self.assertEqual(visited,{30})
+                self.assertEqual(pilot.promotions,0)
+            else:
+                self.assertTrue({30,35,40,45}<=visited,visited)
+                self.assertEqual(pilot.point,45)
+                # Expensive point demotes even though continuous KNG
+                # never reports the obsolete settled predicate.
+                for _ in range(70):
+                    clock.t+=1
+                    ctx.update(real=float(req["base_fps"] or 30),tdp_w=15.,at_ceiling=True)
+                    req=pilot.tick(ctx)
+                    self.assertFalse(req["hold_ceiling"])
+                self.assertLess(pilot.point,45)
+                self.assertGreater(pilot.demotions,0)
     @unittest.skipUnless(MODEL_PATH.exists(),"packaged model not prepared")
     def test_real_service_output_first_no_ceiling_measurement(self):
         with patch.dict(os.environ,{"GFG_EXPERIMENTAL_KNG":"1","GFG_EXPERIMENTAL_HPCG":"0"}):
             for mode in ("battery","autopilot"):
                 rig=make_rig(VGame("output-first",85,noise=0),objective=mode)
                 play(rig,150)
-                self.assertEqual(rig.service.pilot.point,30,mode)
-                self.assertTrue(all(x["phase"] not in ("measure","trial") for x in rig.timeline))
+                if mode=="battery":
+                    self.assertEqual(rig.service.pilot.point,30,mode)
+                    self.assertTrue(all(x["phase"] not in ("measure","trial") for x in rig.timeline))
+                else:
+                    self.assertIn(rig.service.pilot.point,(30,35,40,45))
+                    self.assertTrue(all(x["phase"]!="measure" for x in rig.timeline))
                 self.assertLessEqual(rig.power.tdp,10,(mode,rig.service.governor.status()))
+                # The session may finish inside a bounded base trial.
+                if rig.service.pilot.phase=="trial":
+                    play(rig,35)
                 self.assertTrue(rig.service.governor.status()["implementation"]=="kng")
                 rig.service.stop()
     def test_down_probe_and_rollback(self):

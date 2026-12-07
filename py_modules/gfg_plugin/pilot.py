@@ -202,7 +202,7 @@ class PointPilot:
             req = self._request(int(fg[1]), 0, 0, False)
             self._guard_fixed(ctx)
             return {**req, **self.snapshot(refresh)}
-        if ctx.get("output_first") and objective in ("battery","autopilot") and ctx.get("game"):
+        if ctx.get("output_first") and objective=="battery" and ctx.get("game"):
             # User's intended 90 Hz baseline is 30 native FPS (x3).
             # Temporary measured 26–28 FPS does not change this cap.
             point=x3_cap(refresh)
@@ -221,12 +221,23 @@ class PointPilot:
         """Collect samples; a verdict when the window is full. Samples taken while the engine
         does not run this policy yet are not counted."""
         now = self.clock()
-        # "settling": Power Split is trying a CPU clock level; its own guard lifts the cap on a
-        # dip, so those seconds say nothing about the point.
-        if not ctx.get("game") or not ctx.get("confirmed") or ctx.get("real") is None or ctx.get("settling"):
+        output_auto = bool(ctx.get("output_first") and ctx.get("objective")=="autopilot")
+        # A cyclic TDP search is not an independent Power Split trial.
+        # Observe delivered FPS while KNG is active; require a non-probing
+        # boundary before initiating a new base trial.
+        if (not ctx.get("game") or not ctx.get("confirmed") or ctx.get("real") is None
+                or (ctx.get("settling") and not output_auto)):
+            self.window, self.window_start = [], now
+            return None
+        output=ctx.get("output")
+        upper=ctx.get("output_upper",output)
+        if output_auto and (not isinstance(output,(int,float)) or not math.isfinite(output)
+                            or not isinstance(upper,(int,float)) or not math.isfinite(upper)
+                            or not 0<=output<=upper):
             self.window, self.window_start = [], now
             return None
         self.window.append({"real": float(ctx["real"]), "pace": ctx.get("pace"),
+                            "output":output, "output_upper":upper,
                             "pace_required": bool(ctx.get("pace_required")),
                             "ceiling": bool(ctx.get("at_ceiling", True)),
                             "gpu": ctx.get("gpu_busy"), "cpu": ctx.get("cpu_top")})
@@ -239,7 +250,7 @@ class PointPilot:
         pace = statistics.fmean(paces) if paces else None
         self.window, self.window_start = [], now
         required = [s for s in self.window_done if s["pace_required"]]
-        if required and sum(s["pace"] is not None for s in required) < max(1, .75 * len(required)):
+        if not output_auto and required and sum(s["pace"] is not None for s in required) < max(1, .75 * len(required)):
             self.clean_since = None
             return None
         auto = ctx.get("objective") == "autopilot"
@@ -247,15 +258,27 @@ class PointPilot:
         # Autopilot judges the median: a short sharp drop does not move the point.
         ok = ((statistics.median(reals) if auto else real) >= hold * cap
               and (pace is None or pace >= (AUTOPILOT_PACE_MIN if auto else PACE_MIN)))
+        if output_auto:
+            refresh=float(ctx.get("refresh") or 90)
+            output=statistics.median(s["output"] for s in self.window_done)
+            upper=statistics.median(s["output_upper"] for s in self.window_done)
+            if output<85/90*refresh<=upper:
+                # The output interval straddles the guard. Do not demote
+                # or accumulate a promotion verdict on uncertain evidence.
+                self.clean_since=None
+                return None
+            ok=output>=85/90*refresh and statistics.median(reals)>=hold*cap
         gpus = [x["gpu"] for x in self.window_done if isinstance(x.get("gpu"), (int, float))]
         cpus = [x["cpu"] for x in self.window_done if isinstance(x.get("cpu"), (int, float))]
         return {"ok": ok, "real": real, "median": statistics.median(reals), "pace": pace,
                 "at_ceiling": all(x["ceiling"] for x in self.window_done),
+                "output":output if output_auto else None,
                 "gpu": statistics.median(gpus) if len(gpus) * 2 >= len(self.window_done) else None,
                 "cpu": statistics.median(cpus) if len(cpus) * 2 >= len(self.window_done) else None}
 
     def _auto(self, ctx: Dict[str, Any], steps: List[int], objective: str) -> Dict[str, Any]:
         now = self.clock()
+        output_auto=bool(ctx.get("output_first") and objective=="autopilot")
         floor = self._battery_point(ctx, steps)
         low = objective == "battery" or bool(ctx.get("autopilot") and ctx.get("low_battery"))
         top = floor if low else steps[-1]
@@ -280,6 +303,10 @@ class PointPilot:
                 self.promote_wait = KNOWN_RECHECK_S   # it may have been a heavier scene: try up soon
             elif light:
                 self._go("locked", "light game: x2 at once, no full-power measurement", steps[-1])
+            elif output_auto:
+                # Start from x3 without a compulsory full-power measurement.
+                # Profiles remain hints and the usual ladder can move both ways.
+                self._go("locked","Autopilot: adaptive starting point",bottom)
             else:
                 self.caps.clear()
                 self._go("measure", "measuring the game at full power")
@@ -332,10 +359,14 @@ class PointPilot:
         if (objective != "battery"
                 and self.clean_since is not None and self.point < top
                 and now - self.clean_since >= self.promote_wait and ctx.get("at_ceiling_possible", True)
+                and (not output_auto or not ctx.get("settling"))
                 and self._may_climb(ctx, [c for c in steps if c > self.point][0])):
             nxt = [c for c in steps if c > self.point][0]
             self.trial_cap, self.trial_from = nxt, self.point
             self._go("trial", f"trying point {nxt}")
+            if output_auto:
+                # Evaluate the next base at the current power, not 15 W.
+                return self._request(1,self.trial_cap,0,False)
             return self._request(1, self.trial_from, 0, True)  # raise the TDP first
         return self._request(1, self.point, 0, False)
 
@@ -370,7 +401,12 @@ class PointPilot:
         tdp = ctx.get("tdp_w")
         lower = [c for c in steps if c < self.point]
         limit = BAND_MAX_W if self.point <= self._band_top(ctx) else POWER_GOOD_W
-        if (not ctx.get("autopilot") or ctx.get("dock") or not ctx.get("gov_settled") or not isinstance(tdp, (int, float))
+        # KNG continuously probes, so its legacy two-window settled
+        # predicate can never become true at a costly point. The existing
+        # 60 s expensive-point timer itself supplies the dwell requirement.
+        settled=ctx.get("gov_settled") or (ctx.get("output_first") and ctx.get("confirmed")
+                    and isinstance(ctx.get("output"),(int,float)) and math.isfinite(ctx["output"]))
+        if (not ctx.get("autopilot") or ctx.get("dock") or not settled or not isinstance(tdp, (int, float))
                 or tdp <= limit or not lower):
             self.costly_since = None
             return False
@@ -442,20 +478,22 @@ class PointPilot:
         return self._request(1, 0, steps[0], True)
 
     def _trial(self, ctx: Dict[str, Any], steps: List[int]) -> Dict[str, Any]:
+        output_auto=bool(ctx.get("output_first") and ctx.get("objective")=="autopilot")
         if self.clock() - self.since >= TRIAL_TIMEOUT_S:
             # Missing confirmation or a power cap that cannot be reached must
             # never leave the player at the measurement ceiling indefinitely.
             self.promote_wait = min(PROMOTE_WAIT_MAX_S, self.promote_wait * 2)
             self._go("locked", "point trial inconclusive: restored previous point", self.trial_from)
             return self._request(1, self.point, 0, False)
-        if not ctx.get("at_ceiling", True):
+        if not output_auto and not ctx.get("at_ceiling", True):
             # Waiting for the Governor to bring the TDP to the ceiling.
             self.window, self.window_start = [], self.clock()
             return self._request(1, self.trial_from, 0, True)
         verdict = self._window(ctx, self.trial_cap, TRIAL_S)
         if verdict is None:
-            return self._request(1, self.trial_cap, 0, True)
-        if verdict["ok"] and verdict["real"] >= TRIAL_RATIO * self.trial_cap:
+            return self._request(1, self.trial_cap, 0, not output_auto)
+        if (verdict["ok"] and verdict["real"] >= TRIAL_RATIO * self.trial_cap
+                and (not output_auto or verdict["output"]>=88/90*float(ctx.get("refresh") or 90))):
             self.promotions += 1
             self.promote_wait = 30.0  # keep climbing soon while it holds
             self.headroom_backoff = 0.0
