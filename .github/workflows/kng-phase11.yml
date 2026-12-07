@@ -1,0 +1,53 @@
+name: KNG direct action risk retraining
+on:
+  push:
+    branches: [research/kedavra-neural-governor]
+    paths: ['sandbox/kng_phase11.py','sandbox/kng_risk_train.py','py_modules/gfg_plugin/kng_risk.py','py_modules/gfg_plugin/kng_controller_context_risk.py','tests/test_kng_context_risk.py','.github/workflows/kng-phase11.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  train:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      OPENBLAS_NUM_THREADS: '1'
+      OMP_NUM_THREADS: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install numpy==2.2.6
+      - run: PYTHONPATH=py_modules python -m unittest discover -s tests -p test_kng_context_risk.py -v
+      - run: python -m sandbox.kng_risk_train --out evidence/kng
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kng-risk-model
+          path: evidence/kng/risk-*.json
+  compare:
+    needs: train
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          name: kng-offline-research
+          run-id: 47716395637
+          github-token: ${{ github.token }}
+          path: evidence/kng
+      - uses: actions/download-artifact@v4
+        with:
+          name: kng-risk-model
+          path: evidence/kng
+      - run: python -m sandbox.kng_phase11 --out evidence/kng
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: kng-phase11-evidence
+          path: evidence/kng/adaptive-p11-*.json
