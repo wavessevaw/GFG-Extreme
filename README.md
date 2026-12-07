@@ -26,3 +26,6 @@ At 90 Hz, Battery and Autopilot prioritize measured delivered new frames (target
 
 ### RC2 hotfix 5 — aggressive baseline
 90 Hz Battery/Autopilot: measured output only, one watt per 3 s when spare and 6 s otherwise, 85–87 FPS tolerated, isolated dips tolerated, bounded retry after rollback, confirmed deficit before increasing power. Neural timing veto disabled for this baseline; no engine or UI changes.
+
+### RC2 hotfix 6 — fast descent and HUD continuity
+Small unclassified presented-frame counts yield conservative output bounds instead of invalidating the entire FPS sample. HUD retains the last measured FPS for up to 3 s, without feeding cached values to power control. Output-first KNG descends by 1 W after 2 s with reserve, 3 s otherwise; partial samples cannot falsely confirm deficits. No native engine changes.

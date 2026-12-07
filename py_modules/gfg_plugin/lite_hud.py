@@ -22,7 +22,7 @@ def items_for(snapshot):
     color = GREY if fps is None else GREEN if eng.get("state") != "active" or fps >= .97*refresh else YELLOW if fps >= .85*refresh else RED
     return [
         {"size":54,"w":4,"frac":ring_frac((fps or 0)/refresh),"rgb":color,
-         "text":str(round(fps)) if fps is not None else "—","style":"fps","sub":None,
+         "text":str(round(fps)) if fps is not None else "-","style":"fps","sub":None,
          "label":f"FPS · {round(real)} REAL" if real is not None else "FPS"},
         {"size":48,"w":3.5,"frac":ring_frac((tdp or 0)/max(ceiling,tdp or 0)),"rgb":GREEN if tdp is not None else GREY,
          "text":(f"{tdp:.1f}" if tdp<10 else f"{tdp:.0f}") if tdp is not None else "—","style":"val","label":"TDP W"},
@@ -36,6 +36,9 @@ class Hud:
         self.last=-1e9
         self.shown=False
         self.seq=0
+        self.fps_cache=None
+        self.fps_at=-1e9
+        self.fps_context=None
 
     def hide(self):
         try:
@@ -44,6 +47,9 @@ class Hud:
             pass
         self.shown=False
         self.key=None
+        self.fps_cache=None
+        self.fps_at=-1e9
+        self.fps_context=None
 
     def tick(self,enabled,snapshot):
         e=snapshot.get("engine") or {}
@@ -56,6 +62,18 @@ class Hud:
             return
         self.last=now
         scale=scale_for(int(_num(e.get("output_height")) or 800))
+        # Display only: retain last measured FPS for at most three
+        # seconds across short telemetry gaps, never across sessions.
+        # A measured zero is valid and must not be hidden.
+        ctx=(snapshot.get("app"),snapshot.get("refresh"),e.get("state"))
+        if ctx!=self.fps_context:
+            self.fps_cache=None;self.fps_at=-1e9;self.fps_context=ctx
+        live=snapshot.get("live") or {}
+        fps=_num(live.get("fps"))
+        if fps is not None:
+            self.fps_cache=fps;self.fps_at=now
+        elif self.fps_cache is not None and now-self.fps_at<=3.0:
+            snapshot={**snapshot,"live":{**live,"fps":self.fps_cache}}
         items=items_for(snapshot)
         key=(scale,items)
         tmp=None

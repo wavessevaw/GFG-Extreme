@@ -72,15 +72,24 @@ def live_for(st: Dict[str, Any], rates: Optional[Dict[str, float]]) -> Dict[str,
         # A long display stall can leave too few flips to reconstruct every
         # missing slot. Count the target grid over this status window as well.
         expected = max(presented + rates["flip_missed"], refresh_hz)
-        known = presented > 0 and not rates["flip_unknown"]
-        return {"fps": new if known else None, "real": real,
+        unknown = rates["flip_unknown"]
+        # The number of classified new frames is a lower bound. Unknown
+        # flips may or may not be new; never count them as confirmed FPS.
+        # A few unknowns do not invalidate the entire measurement.
+        known = presented > 0 and unknown == 0
+        partial = (presented > 0 and refresh_hz > 0 and
+                   unknown <= min(5., refresh_hz*.06))
+        lower = new if known or partial else None
+        upper = new+unknown if known or partial else None
+        return {"fps": lower, "real": real, "output_lower":lower,
+                "output_upper":upper, "output_unknown":unknown,
                 "pace": min(new, max(0., presented-rates["flip_uneven"])) / expected if known else None,
                 "gen_share": rates["flip_gen"]/presented if known else None,
                 "unsupported": rates.get("unsupported", 0.)}
     shown = rates["real"] + rates["gen"] + rates["repeat"]
     # New frames per second, never more than the flips that carried them.
     fps = min(rates["flips"], rates["real"] + rates["gen"]) if active else min(rates["flips"], real)
-    return {"fps": fps, "real": real,
+    return {"fps": fps, "real": real, "output_lower":fps, "output_upper":fps, "output_unknown":0.,
             "pace": 1.0 - rates["repeat"] / shown if active and shown > 0 else None,
             "gen_share": rates["gen"] / shown if active and shown > 0 else 0.0,
             # Paints per second whose game frame generation could not take (format, HDR).

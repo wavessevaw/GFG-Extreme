@@ -172,13 +172,14 @@ class KNGBridge:
         lo=float(g._limits()["low"]);hi=g._top()
         out=s.get("kng_output") if fresh else None
         refresh=s.get("kng_refresh")
+        upper=s.get("kng_output_upper",out) if fresh else None
         output_mode=isinstance(self.controller,OutputCycle)
-        valid=self.controller.output_valid(obs,out,refresh) if output_mode else self.controller.valid(obs)
+        valid=self.controller.output_valid(obs,out,refresh,upper) if output_mode else self.controller.valid(obs)
         self.invalid=0 if valid else self.invalid+1
         self.invalid_window=(self.invalid_window+[not valid or not .55<=dt<=1.8])[-16:]
         try:
             if output_mode:
-                target,reason=self.controller.decide_output(self.seq,context,obs,out,refresh,lo,hi)
+                target,reason=self.controller.decide_output(self.seq,context,obs,out,refresh,lo,hi,upper=upper)
             else:
                 target,reason=self.controller.decide(self.seq,context,obs,lo,hi,False)
             self.last_reason=reason
@@ -189,7 +190,7 @@ class KNGBridge:
                     return self.fail(g,"actuator-failed")
                 if abs(g.tdp-target)>.1:
                     return self.fail(g,"actuator-mismatch")
-                if output_mode:self.controller.applied_output(self.seq,w,g.tdp,reason,obs,out,refresh)
+                if output_mode:self.controller.applied_output(self.seq,w,g.tdp,reason,obs,out,refresh,upper=upper)
                 else:self.controller.applied(self.seq,w,g.tdp,reason,obs)
             if (self.invalid>=8 or (len(self.invalid_window)==16 and sum(self.invalid_window)>=8)) and self.transaction() is None:
                 # A session lacking sufficiently fresh native/pace/draw

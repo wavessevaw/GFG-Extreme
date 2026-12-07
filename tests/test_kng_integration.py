@@ -150,10 +150,29 @@ class Integration(unittest.TestCase):
                 self.output_tick(89. if i%4 else 87.,objective=mode,real=26.5,pace=.85,draw_w=4.8)
             self.assertLessEqual(self.power.tdp,7,(mode,self.g.status()))
             self.assertGreaterEqual(self.bridge.controller.counts["output-cycle-release"],8)
+    def test_partial_output_continues_descent(self):
+        for mode in ("battery","autopilot"):
+            self.make()
+            for i in range(24):
+                self.output_tick(88.,kng_output_upper=90.,objective=mode,draw_w=4.8)
+            self.assertLessEqual(self.power.tdp,6,(mode,self.g.status()))
+            self.assertTrue(self.bridge.active)
+    def test_uncertain_output_cannot_trigger_false_recovery(self):
+        self.make()
+        for i in range(40):
+            self.output_tick(89.,draw_w=4.8)
+        for i in range(20):
+            if self.bridge.transaction() is None:break
+            self.output_tick(89.,draw_w=self.power.tdp)
+        old=self.power.tdp
+        for i in range(25):
+            self.output_tick(83.,kng_output_upper=88.,draw_w=old-.05)
+            self.assertEqual(self.power.tdp,old)
+            self.assertTrue(self.bridge.active)
     def test_aggressive_light_scene_reaches_low_point_in_30_ticks(self):
         for mode in ("battery","autopilot"):
             self.make()
-            for i in range(30):
+            for i in range(24):
                 self.output_tick(89.,objective=mode,real=26.5,pace=.89,draw_w=4.8)
             self.assertLessEqual(self.power.tdp,6,(mode,self.g.status()))
             self.assertGreaterEqual(self.bridge.controller.counts["output-cycle-release"],9)

@@ -263,7 +263,9 @@ class Service:
             if mult==1 and locked and req.get("point"):
                 mult=refresh/req["point"]
             sample.update(kng_mult=mult,kng_output_control=output_first,
-                          kng_output=live.get("fps"),kng_refresh=refresh,
+                          kng_output=live.get("output_lower",live.get("fps")),
+                          kng_output_upper=live.get("output_upper",live.get("fps")),
+                          kng_refresh=refresh,
                           kng_eligible=bool(locked and (new_confirmed or not output_first) and effective_fg and st.get("state")=="active" and not st.get("steam_ui")),
                           kng_fresh=bool(rates is not None and (new_confirmed if output_first else confirmed) and st.get("state")=="active" and not st.get("steam_ui")),
                           kng_cpu=sensors.get("cpu_top_core_pct"),kng_gpu=sensors.get("gpu_busy_pct"),

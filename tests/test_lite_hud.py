@@ -51,6 +51,42 @@ class LiteHudTest(unittest.TestCase):
             h.tick(False,snap)
             self.assertFalse(path.exists())
 
+    def test_partial_presented_counters_keep_measured_fps(self):
+        from gfg_plugin.rates import live_for
+        st={"state":"active","refresh_ns":1e9/90}
+        rates=dict(sources=24,flip_real=24,flip_gen=65,flip_unknown=1,
+                   flip_repeat=0,flip_missed=0,flip_uneven=0)
+        live=live_for(st,rates)
+        self.assertEqual((live["fps"],live["output_lower"],live["output_upper"]),(89,89,90))
+        self.assertIsNone(live["pace"])
+        rates.update(flip_gen=55,flip_unknown=11)
+        live=live_for(st,rates)
+        self.assertIsNone(live["fps"])
+        self.assertIsNone(live["output_lower"])
+    def test_hud_short_gap_keeps_only_last_measured_fps(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            now=[0.0]
+            path=Path(tmp)/"hud.raw"
+            h=Hud(path,lambda:now[0])
+            snap=snapshot()
+            snap["app"]=42
+            h.tick(True,snap)
+            expected=path.read_bytes()
+            snap["live"]["fps"]=None
+            now[0]=1.1;h.tick(True,snap)
+            self.assertEqual(path.read_bytes(),expected)
+            self.assertIsNone(snap["live"]["fps"])
+            now[0]=2.2;h.tick(True,snap)
+            self.assertEqual(path.read_bytes(),expected)
+            now[0]=3.3;h.tick(True,snap)
+            self.assertNotEqual(path.read_bytes(),expected)
+            self.assertEqual(h.key[1][0]["text"],"-")
+            snap["live"]["fps"]=0
+            now[0]=4.4;h.tick(True,snap)
+            self.assertEqual(h.key[1][0]["text"],"0")
+            snap["app"]=43;snap["live"]["fps"]=None
+            now[0]=5.5;h.tick(True,snap)
+            self.assertEqual(h.key[1][0]["text"],"-")
     def test_tile_cache_eviction_preserves_pixels_and_hot_ring(self):
         from gfg_plugin.kedavra import hud_render as r
         r._TILES.clear()
