@@ -2,7 +2,7 @@
 // @ts-ignore
 
 // Prevents it from being duplicated in output.
-const manifest = {"name":"GFG Extreme Lite","author":"Eugenio Segala","flags":["root"],"api_version":1,"publish":{"tags":["frame-generation","framegen","gamescope","kedavra","tdp","steam-deck","gfg-extreme"],"description":"GFG Extreme Lite 4.1.0: compositor-native frame generation and TDP Governor."}};
+const manifest = {"name":"GFG Extreme Lite","author":"Eugenio Segala","flags":["root"],"api_version":1,"publish":{"tags":["frame-generation","framegen","gamescope","kedavra","tdp","steam-deck","gfg-extreme"],"description":"GFG Extreme Lite 4.1.1: compositor-native frame generation and TDP Governor."}};
 const API_VERSION = 2;
 const internalAPIConnection = window.__DECKY_SECRET_INTERNALS_DO_NOT_USE_OR_YOU_WILL_BE_FIRED_deckyLoaderAPIInit;
 // Initialize
@@ -330,7 +330,7 @@ function Gate({ g, act, busy }) {
   const reboot = g.state === "reboot";
   const tiles = (a, b) => h("div", { className: "steps" }, h("div", { className: "st " + a }, h("b", null, "1"), "Install"), h("div", { className: "st " + b }, h("b", null, "2"), "Reboot"), h("div", { className: "st" }, h("b", null, "3"), "Play"));
   const label = reboot ? "Reboot now" : g.replace ? "Replace engine" : g.state === "failed" ? "Try again" : g.update ? "Update engine" : "Install engine";
-  return h("div", { className: "card hero col gate" }, h("img", { className: "wolf", src: LOGO }), h("div", { className: "gh" }, reboot ? "Reboot to start the engine" : g.replace ? "Replace the KEDAVRA engine" : "Install the KEDAVRA engine"), h("div", { className: "gp" }, reboot ? "Installed. Gamescope KEDAVRA starts with the next boot." : g.replace ? "Replace the previous engine and reboot once." : "Install the generation-only engine, then reboot."), tiles(reboot ? "done" : "on", reboot ? "on" : ""), h(Focusable, { className: "btn red", label, disabled: busy, onClick: () => act(reboot ? "reboot" : "engine_install") }, busy ? "Applying\u2026" : label), g.error && !g.error.includes("Remove the Pro engine from Setup") ? h("div", { className: "note bad" }, g.error) : null, h("div", { className: "small" }, "GFG Extreme 4.1.0"));
+  return h("div", { className: "card hero col gate" }, h("img", { className: "wolf", src: LOGO }), h("div", { className: "gh" }, reboot ? "Reboot to start the engine" : g.replace ? "Replace the KEDAVRA engine" : "Install the KEDAVRA engine"), h("div", { className: "gp" }, reboot ? "Installed. Gamescope KEDAVRA starts with the next boot." : g.replace ? "Replace the previous engine and reboot once." : "Install the generation-only engine, then reboot."), tiles(reboot ? "done" : "on", reboot ? "on" : ""), h(Focusable, { className: "btn red", label, disabled: busy, onClick: () => act(reboot ? "reboot" : "engine_install") }, busy ? "Applying\u2026" : label), g.error && !g.error.includes("Remove the Pro engine from Setup") ? h("div", { className: "note bad" }, g.error) : null, h("div", { className: "small" }, "GFG Extreme 4.1.1"));
 }
 function Content() {
   const [s, setS] = useState(null), [error, setError] = useState(""), [busy, setBusy] = useState(false);
