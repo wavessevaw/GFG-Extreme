@@ -74,8 +74,63 @@ jobs:
             sleep 10
           done
           exit 1
+  stress:
+    needs: backend
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0,1,2,3,4,5,6,7]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          name: rc2-single-model
+          path: py_modules/gfg_plugin/data
+      - name: Checkout accepted reference
+        uses: actions/checkout@v4
+        with:
+          ref: 16227f2fccce058c8059db9f5772ce7d3e056491
+          path: hf11-reference
+      - name: Run seeded virtual Deck trajectories
+        run: |
+          python -m sandbox.release_stress --suite fault --shard ${{ matrix.shard }} --out /tmp/fault-${{ matrix.shard }}.json
+          python -m sandbox.release_stress --suite clean --shard ${{ matrix.shard }} --out /tmp/candidate-${{ matrix.shard }}.json
+          cp sandbox/release_stress.py hf11-reference/sandbox/
+          cp py_modules/gfg_plugin/data/kng-single.json hf11-reference/py_modules/gfg_plugin/data/
+          (cd hf11-reference && python -m sandbox.release_stress --suite clean --shard ${{ matrix.shard }} --out /tmp/reference-${{ matrix.shard }}.json)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fault-${{ matrix.shard }}
+          path: /tmp/fault-${{ matrix.shard }}.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: candidate-${{ matrix.shard }}
+          path: /tmp/candidate-${{ matrix.shard }}.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: reference-${{ matrix.shard }}
+          path: /tmp/reference-${{ matrix.shard }}.json
+  stress-gate:
+    needs: stress
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: stress-evidence
+      - name: Require all 6144 completed trajectories and compare against Hotfix11
+        run: python sandbox/release_stress_report.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: release-stress-summary
+          path: stress-summary.json
   package:
-    needs: [backend, native-gate]
+    needs: [backend, native-gate, stress-gate]
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
