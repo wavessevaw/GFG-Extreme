@@ -18,7 +18,7 @@ class PolishTests(unittest.TestCase):
         self.addCleanup(self.env.stop)
 
     def test_bad_engine_status_restores_owned_limit(self):
-        for field,value in (("app_id","bad"),("app_id",-1),("refresh_ns","bad"),("refresh_ns",float("nan")),("refresh_ns",-1)):
+        for field,value in (("app_id","bad"),("app_id",-1),("refresh_ns","bad"),("refresh_ns",float("nan")),("refresh_ns",-1),("refresh_ns",1e-300)):
             with self.subTest(field=field,value=value):
                 r=make_rig(VGame("bad-status",85,noise=0),objective="battery")
                 play(r,100)
@@ -79,7 +79,8 @@ class PolishTests(unittest.TestCase):
         r.service.book.remember_stable_power({(r.game.app_id,90,False,"battery",30):{100:30}})
         # First confirmed readings are slow. Once the scene settles,
         # the hint must remain available, not be consumed by poor FPS.
-        r.game.load=lambda t:.28 if t<8 else 1.
+        until=r.clock()+8
+        r.game.load=lambda t:.28 if t<until else 1.
         play(r,25)
         self.assertTrue(any(x.get("why")=="kng-output-warm-start" for x in r.log),r.log[-30:])
         r.service.stop()

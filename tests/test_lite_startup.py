@@ -77,3 +77,24 @@ class LiteStartupTest(unittest.IsolatedAsyncioTestCase):
         with patch("gfg_plugin.plugin.asyncio.sleep", side_effect=pause):
             await p._health()
         self.assertEqual(p._installer_worker.await_count, 3)
+
+    async def test_control_error_restores_power_and_hud_error_is_isolated(self):
+        from unittest.mock import Mock
+        with patch.dict(sys.modules, {"decky": types.SimpleNamespace(logger=logging.getLogger("lite-fault-test"))}):
+            backend=importlib.import_module("gfg_plugin.plugin")
+        p=backend.Plugin()
+        p._gate=lambda:{"state":"ready"}
+        p.settings=types.SimpleNamespace(data={"hud":True})
+        p.service=types.SimpleNamespace(tick=Mock(side_effect=RuntimeError("control fault")),
+                                        governor=types.SimpleNamespace(stop=Mock()))
+        p.hud=types.SimpleNamespace(tick=Mock(),hide=Mock())
+        with self.assertRaisesRegex(RuntimeError,"control fault"):
+            p._control_tick()
+        p.service.governor.stop.assert_called_once_with("control-tick-error")
+        p.hud.hide.assert_called_once()
+        p.service.governor.stop.reset_mock()
+        p.service.tick=Mock(return_value={"game":True})
+        p.hud.tick.side_effect=RuntimeError("hud fault")
+        with patch.object(backend,"decky",types.SimpleNamespace(logger=logging.getLogger("lite-fault-test"))):
+            self.assertEqual(p._control_tick(),{"game":True})
+        p.service.governor.stop.assert_not_called()

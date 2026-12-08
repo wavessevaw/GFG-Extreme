@@ -137,7 +137,7 @@ class Service:
             refresh_ns=st.get("refresh_ns",0)
             if (not isinstance(app_id,int) or isinstance(app_id,bool) or not 0<=app_id<=0xffffffff
                     or not isinstance(refresh_ns,(int,float)) or isinstance(refresh_ns,bool)
-                    or not 0<=refresh_ns<=1e9):
+                    or not (refresh_ns==0 or 1e6<=refresh_ns<=1e9)):
                 st={**st,"fresh":False,"engine":"invalid"}
                 fresh=False
         if not fresh:

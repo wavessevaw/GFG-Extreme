@@ -28,6 +28,25 @@ jobs:
           path: evidence/calibration
       - name: Package calibrated model
         run: python scripts/prepare_kng.py evidence/model/risk-model.json evidence/calibration/risk-single-calibration.json
+      - name: Lock the accepted Hotfix 11 control and presentation baseline
+        run: |
+          python - <<'PY'
+          import subprocess
+          expected={
+              "py_modules/gfg_plugin/autopilot.py":"c3b5472ba943a41889f803c62f87a9461c85bcdc",
+              "py_modules/gfg_plugin/governor.py":"50419f46199abee66bbae8128274d5ffb73f55a5",
+              "py_modules/gfg_plugin/governor_power.py":"b9408708a76000ffda6f1b75834a9487d40944c7",
+              "py_modules/gfg_plugin/kng_battery_cycle.py":"b912e3769f4061323d50330ac23283b4daa6645e",
+              "py_modules/gfg_plugin/kng_output_cycle.py":"940fd7895c7e37087b051c60c1401526c9515d39",
+              "py_modules/gfg_plugin/lite_hud.py":"7224c6ab6bc805e5fc72a15488612b2ed6e1d48c",
+              "py_modules/gfg_plugin/pilot.py":"1bc6412e12f119b2b2d337f05d118de4a75c54a7",
+              "frontend/src/app.js":"f3da546b28ce296fe3f22e9325616f2e2b835cfb",
+              "frontend/src/logo.js":"959c9d3a85e22fb3ecca04a47e7857b3be1602c6",
+              "frontend/src/theme.js":"5ab149ffac2d8242ad8d6fe4447ad96be21dd708",
+          }
+          for path,sha in expected.items():
+              assert subprocess.check_output(["git","hash-object",path],text=True).strip()==sha,path
+          PY
       - name: Legacy regression and KNG integration
         run: |
           python -m compileall -q py_modules

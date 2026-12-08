@@ -136,9 +136,21 @@ class InstallerTest(unittest.TestCase):
             self.inst.install()
         self.assertEqual(self.inst.installed_version(), "kedavra-test")
         self.assertEqual(self.inst.boot.read_text(), "original")
+        self.assertFalse((self.inst.var/"runtime.new").exists())
         self.inst.run = self.sys
         self.inst.install()
         self.assertEqual(self.inst.installed_version(), "candidate")
+
+    def test_atomic_exchange_failure_cleans_unused_stage(self):
+        self.inst.install()
+        (self.inst.bundle / "VERSION").write_text("candidate")
+        with patch.object(self.inst,"_exchange_runtime",side_effect=OSError("exchange failed")):
+            with self.assertRaisesRegex(OSError,"exchange failed"):
+                self.inst.install()
+        self.assertEqual(self.inst.installed_version(),"kedavra-test")
+        self.assertFalse((self.inst.var/"runtime.new").exists())
+        self.inst.install()
+        self.assertEqual(self.inst.installed_version(),"candidate")
 
     def test_low_space_upgrade_reuses_only_identical_installed_libraries(self):
         lib = self.inst.bundle / "lib"
