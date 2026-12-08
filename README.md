@@ -4,7 +4,7 @@
 
 <img src="docs/img/logo.png" alt="GFG Extreme" width="144">
 
-# GFG EXTREME 4.1.1
+# GFG EXTREME 4.1
 
 
 **MOST POWERFUL DECKY PLUGIN EVER.**
