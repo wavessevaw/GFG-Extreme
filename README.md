@@ -35,14 +35,18 @@ Without active promotion, GFG Extreme found its audience, and many of our ideas 
 
 We value a community that shares our vision more than a mass audience. The real strength of Steam Deck is not just its hardware, but its open architecture and the people who build upon it. If you share that vision, stay with us.
 
-**We are not closing the project. We are taking a break and will resume active development as soon as the ZIP of any single GFG Extreme release reaches 1,000 downloads.**
+We are not closing the project. GFG Extreme remains open source.
 
 **Independent Thinking. Independent Engineering.**
 
+---
+
+**Goal — 1,000 downloads**
+
+We will resume active development when a single GFG Extreme release ZIP reaches this milestone.
+
 </div>
 </details>
-
-GFG Extreme remains open source. **Development resumes at 1,000 downloads of a single release ZIP.**
 
 <img src="docs/img/card-overview.png" alt="GFG Extreme interface: Dash, Graphics, Engine and Setup tabs (earlier version)" width="900">
 

@@ -35,14 +35,18 @@ Compositor-Native Frame Generation · Intelligent APU Control · Super Resolutio
 
 Для нас сообщество единомышленников важнее массовой аудитории. Настоящая ценность Steam Deck не столько в его железе, сколько в открытой архитектуре и людях, которые её развивают. Если вы разделяете наше видение — оставайтесь с нами.
 
-**Мы не закрываем проект. Мы берём паузу и вернёмся к активной разработке, как только ZIP-архив одной из версий GFG Extreme достигнет 1 000 загрузок.**
+Мы не закрываем проект. GFG Extreme остаётся Open Source.
 
 **Independent Thinking. Independent Engineering.**
 
+---
+
+**Цель — 1 000 загрузок**
+
+Мы возобновим активную разработку, когда ZIP-архив одной из версий GFG Extreme достигнет этого рубежа.
+
 </div>
 </details>
-
-GFG Extreme остаётся Open Source. **Возвращение к разработке — при 1 000 загрузок ZIP-архива одной версии.**
 
 <img src="docs/img/card-overview.png" alt="GFG Extreme interface: Dash, Graphics, Engine and Setup tabs (earlier version)" width="900">
 
