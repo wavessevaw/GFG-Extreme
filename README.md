@@ -44,3 +44,6 @@ At 90 Hz, every accepted downward trial must confirm at least 88 unique output F
 
 ### RC2 hotfix 11 — quality-led Autopilot and session median
 Battery keeps Hotfix 10 search. At 90 Hz Autopilot prefers the highest sustainable native point and saves up to three watts relative to the user's ceiling, with 16–24 s descent dwell. Verified stable seconds populate a bounded TDP histogram per game, mode and base cap; at least 15 observations are required. The latest session median is a one-shot, reversible startup probe, never a permanent floor. Autopilot's most-used stable point is stored separately from Battery. Legacy historical averages are not imported.
+
+### RC2 maintenance candidate 1
+Hotfix 11 mode targets, output controller, pilot, native runtime and HUD rendering are unchanged. Fault isolation: reject malformed engine status, discard mixed-policy counter intervals, recover verified TDP on control exceptions, isolate HUD errors, retry KNG only in a new session, protect median acquisition against early unstable samples, atomic profile writes, installer staging cleanup and restoration gate. Added fault-injection tests.

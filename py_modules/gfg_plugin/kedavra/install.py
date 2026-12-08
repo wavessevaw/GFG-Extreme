@@ -316,11 +316,18 @@ class Installer:
         scripts = (self.boot, self.unit)
         if managed_limits:
             scripts += (self.previous_limits,)
-        backup = {p: (p.read_bytes(), stat.S_IMODE(p.stat().st_mode)) if p.exists() else None for p in scripts}
-        if previous:
-            self._exchange_runtime(tmp)
-        else:
-            tmp.rename(self.runtime)
+        # Before publication, any backup/exchange failure leaves the
+        # previous runtime authoritative and removes the unused stage.
+        try:
+            backup = {p: (p.read_bytes(), stat.S_IMODE(p.stat().st_mode)) if p.exists() else None for p in scripts}
+            if previous:
+                self._exchange_runtime(tmp)
+            else:
+                tmp.rename(self.runtime)
+        except Exception:
+            if tmp.exists():
+                shutil.rmtree(tmp)
+            raise
         try:
             self.var.chmod(0o755)
             self.state.mkdir(parents=True, exist_ok=True)
@@ -345,6 +352,8 @@ class Installer:
                     path.write_bytes(content[0])
                     path.chmod(content[1])
             self.run(["systemctl", "daemon-reload"])
+            if tmp.exists():
+                shutil.rmtree(tmp)
             raise
         if tmp.exists():
             shutil.rmtree(tmp)

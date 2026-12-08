@@ -122,6 +122,7 @@ class Service:
         lease = getattr(self.ctl, "controller_lease", None)
         if error or (lease is not None and not lease.active()):
             self.governor.stop("controller-conflict")
+            self.stable_power_last=None
 
             self.snapshot={**self.snapshot, "controller":error or "Another controller owns Gamescope", "game":False}
             return self.snapshot
@@ -129,6 +130,16 @@ class Service:
         self.ticks += 1
         st = self.ctl.status() or {}
         fresh = bool(st.get("fresh") and st.get("lite_capable"))
+        if fresh:
+            # Malformed status must follow the normal unavailable-engine
+            # restoration path, rather than throw while a cap is owned.
+            app_id=st.get("app_id",0)
+            refresh_ns=st.get("refresh_ns",0)
+            if (not isinstance(app_id,int) or isinstance(app_id,bool) or not 0<=app_id<=0xffffffff
+                    or not isinstance(refresh_ns,(int,float)) or isinstance(refresh_ns,bool)
+                    or not 0<=refresh_ns<=1e9):
+                st={**st,"fresh":False,"engine":"invalid"}
+                fresh=False
         if not fresh:
             # A transient status-file gap is not a game exit. Retain the
             # verified actuator limit for up to 3 s, without making a
@@ -137,6 +148,7 @@ class Service:
                     and self.governor.kng.signature and self.governor.kng.signature[-1]
                     and st.get("engine")=="stale"
                     and now-self.last_game_at<=3.0):
+                self.stable_power_last=None
                 self.snapshot={**self.snapshot,"time":now,"engine":self._engine_view(st),
                                "live":cadence.live_for({},None),"governor":self.governor.status()}
                 return self.snapshot
@@ -294,11 +306,20 @@ class Service:
         warm_key=(self.app,refresh,dock,objective)
         if output_first and sample.get("kng_eligible") and warm_key not in self.warm_starts:
             sample["kng_start_w"]=self.book.stable_start(self.app,refresh,dock,objective,int(sample["cap"]))
+            # Never apply an old session hint late in gameplay; keep it
+            # available through initial missing/unstable measurements.
+            if self.launch_at is not None and now-self.launch_at>30.:
+                self.warm_starts.add(warm_key)
+                sample.pop("kng_start_w",None)
         g = gov.tick(sample)
         if (output_first and sample.get("kng_eligible") and sample.get("kng_fresh")
                 and g.get("implementation")=="kng"):
             real=sample.get("real");out=sample.get("kng_output")
-            if isinstance(real,(int,float)) and math.isfinite(real) and isinstance(out,(int,float)) and math.isfinite(out):
+            hint=sample.get("kng_start_w")
+            if (isinstance(real,(int,float)) and math.isfinite(real) and isinstance(out,(int,float)) and math.isfinite(out)
+                    and real>=sample["cap"]-.5 and out>=88/90*refresh
+                    and (hint is None or gov.kng.last_reason=="output-warm-start"
+                         or (gov.tdp is not None and gov.tdp<=max(hint,gov._top()-3. if objective=="autopilot" else 0)+.05))):
                 self.warm_starts.add(warm_key)
         self._sample_stable_power(now,sample,g,req,refresh,dock)
         if game and enabled and g.get("stable") and req["point"]:
@@ -386,6 +407,10 @@ class Service:
 
     def _end_session(self, reason: str) -> None:
         self.book.remember_stable_power(self.stable_power_samples)
+        # A KNG fault is scoped to the current session, not a permanent
+        # blacklist of this app. Never clear it during a transient tick.
+        if self.governor.kng is not None and reason in ("game-change","game-exit","engine-unavailable","disabled","unload"):
+            self.governor.kng.faulted_key=None
         self.stable_power_samples={}
         self.stable_power_last=None
         self.warm_starts.clear()

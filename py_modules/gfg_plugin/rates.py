@@ -29,7 +29,8 @@ class Rates:
         prev = self.prev
         # Counters are process-global. Never attribute a cross-game or Steam
         # UI interval to either game, nor combine different display modes.
-        context = ("app_id", "steam_ui", "refresh_ns", "state")
+        context = ("app_id", "steam_ui", "refresh_ns", "state", "policy",
+                   "req_multiplier", "req_base_fps", "req_auto_floor")
         if prev is None or _num(prev.get("time_ns")) is None or any(prev.get(k) != st.get(k) for k in context):
             self.prev = dict(st)
             return None

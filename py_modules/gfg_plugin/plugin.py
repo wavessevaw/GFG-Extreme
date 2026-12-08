@@ -102,8 +102,23 @@ class Plugin:
     def _control_tick(self):
         """One executor dispatch per tick; preserve order and the full 1 Hz control cadence."""
         if self._gate().get("state") == "ready":
-            state = self.service.tick()
-            self.hud.tick(self.settings.data["hud"], state)
+            try:
+                state = self.service.tick()
+            except Exception:
+                # A pipeline exception must not leave the APU at an
+                # unverified experimental limit. Restore through the
+                # existing ownership journal; a failed restore is retried.
+                try:
+                    self.service.governor.stop("control-tick-error")
+                finally:
+                    self.hud.hide()
+                raise
+            try:
+                self.hud.tick(self.settings.data["hud"], state)
+            except Exception as error:
+                # Presentation failures are isolated from the governor.
+                self.hud.hide()
+                decky.logger.warning(f"hud: {error}")
             return state
         governor = self.service.governor
         if governor.owned or governor.restore_pending or governor.key:
@@ -210,6 +225,8 @@ class Plugin:
             try:
                 await self._worker(self.hud.hide)
                 await self._worker(self.service.governor.stop, "install")
+                if self.service.governor.owned or self.service.governor.restore_pending:
+                    raise RuntimeError("TDP restoration pending; engine installation blocked")
                 result = await self._installer_worker(self.inst.install)
             except Exception as err:
                 decky.logger.exception("KEDAVRA engine installation failed")

@@ -189,6 +189,7 @@ class KNGBridge:
                 # and no active trial, within the user's/thermal limits.
                 hint=s.get("kng_start_w")
                 if (finite(hint) and valid and self.transaction() is None
+                        and self.seq>=self.controller.retry_at
                         and out>=88/90*refresh and real>=g.cap-.5
                         and not g.warm and temp<80 and interval_ok):
                     floor=max(lo,hi-3.) if g.objective=="autopilot" else lo

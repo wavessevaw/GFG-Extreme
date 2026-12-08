@@ -18,6 +18,7 @@ import math
 import statistics
 import time
 from pathlib import Path
+from .user_files import write_json_atomic
 from typing import Any, Callable, Dict, List, Optional
 
 LIST_PATH = Path(__file__).resolve().parent / "data" / "games.json"
@@ -220,8 +221,6 @@ class GameBook:
             if self.save_fn:
                 self.save_fn(self.path, data)
             else:
-                tmp = self.path.with_suffix(".tmp")
-                tmp.write_text(json.dumps(data, indent=1))
-                tmp.replace(self.path)
+                write_json_atomic(self.path,data)
         except OSError:
             pass
