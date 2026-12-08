@@ -95,6 +95,19 @@ jobs:
         with:
           ref: 16227f2fccce058c8059db9f5772ce7d3e056491
           path: hf11-reference
+      - name: Reproduce all formerly failed cases in this shard
+        run: |
+          python - <<'PY'
+          from sandbox.release_stress import run_case
+          for i in (184,2737,2931,430,750,1326,1390,2094,2422,3446):
+              if i%8==${{ matrix.shard }}:
+                  row=run_case(i,"fault")
+                  print("fault replay",i,"acknowledged in",row["terminal_ack_ticks"],"ticks")
+          for i in (237,421,262):
+              if i%8==${{ matrix.shard }}:
+                  row=run_case(i,"clean")
+                  print("clean replay",i,"acknowledged in",row["terminal_ack_ticks"],"ticks")
+          PY
       - name: Run seeded virtual Deck trajectories
         run: |
           python -m sandbox.release_stress --suite fault --shard ${{ matrix.shard }} --out /tmp/fault-${{ matrix.shard }}.json

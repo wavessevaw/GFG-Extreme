@@ -44,10 +44,10 @@ def run_case(i,suite):
     r.service.journal=None
     # The injected virtual hardware is deterministic; its counter telemetry
     # intentionally does not model every native compositor fault.
-    result={"id":i,"mode":mode,"hz":hz,"fault":fault,"ticks":0,"energy":0.,"native":0.,"output":0.,"bad":0,"valid":0,"writes":0}
+    result={"id":i,"mode":mode,"hz":hz,"fault":fault,"ticks":0,"energy":0.,"native":0.,"output":0.,"bad":0,"valid":0,"writes":0,"terminal_ack_ticks":0}
     def require(ok,label):
         if not ok: raise AssertionError(f"{label}: tick={result['ticks']} tdp={r.power.tdp} owned={r.power.owned} policy={r.service.snapshot.get('policy')} governor={r.service.snapshot.get('governor')}")
-    def step(n,mutator=None):
+    def step(n,mutator=None,measure=True):
         for j in range(n):
             r.engine.step()
             r.sensors.step()
@@ -66,7 +66,7 @@ def run_case(i,suite):
             out,real=live.get("fps"),live.get("real")
             for val in (out,real):
                 require(val is None or math.isfinite(val) and val>=0,"invalid FPS")
-            if suite=="clean" and result["ticks"]>60:
+            if measure and suite=="clean" and result["ticks"]>60:
                 result["energy"]+=r.power.draw/3600
                 result["native"]+=r.engine.rate
                 if out is not None:
@@ -114,10 +114,31 @@ def run_case(i,suite):
         original=r.engine.status()
         step(3,lambda st,j:{**st,"time_ns":original["time_ns"],"sources":0} if j<2 else {**st,"sources":None})
     snap=step(150)
-    require(snap.get("policy",{}).get("state")=="confirmed","policy did not recover")
+    result["writes"]=r.power.writes
+    # The last measured tick can legitimately send a new policy. Do
+    # not confuse normal in-flight acknowledgement with a failure.
+    # Require the exact outstanding revision to be confirmed within
+    # the protocol deadline. Keep A/B measurements at the same fixed
+    # horizon; only safety checks continue during the bounded drain.
+    policy=snap.get("policy",{})
+    if policy.get("state")=="applying":
+        pending=r.service.coord.pending
+        require(pending is not None and pending.rev==policy.get("rev"),"inconsistent pending policy")
+        revision=pending.rev
+        from gfg_plugin.policy import CONFIRM_TIMEOUT_S
+        deadline=pending.sent_at+CONFIRM_TIMEOUT_S
+        confirmed=False
+        while r.clock()<=deadline:
+            snap=step(1,measure=False)
+            result["terminal_ack_ticks"]+=1
+            if r.service.coord.s.confirmed_rev==revision:
+                confirmed=True
+                break
+        require(confirmed,"pending revision did not confirm before deadline")
+    else:
+        require(policy.get("state")=="confirmed","policy did not recover")
     if mode=="battery" and hz==90 and fault!="manual":
         require(snap.get("pilot",{}).get("point")==30,"battery base changed")
-    result["writes"]=r.power.writes
     r.service.stop()
     require(not r.power.owned and abs(r.power.tdp-expected)<.01,"final restore")
     require(r.engine._int("kfg_multiplier")==0,"FG remains enabled")

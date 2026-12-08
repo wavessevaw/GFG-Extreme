@@ -30,7 +30,7 @@ for mode in ("battery","autopilot","balanced","quality"):
         ids=[r["id"] for r in subset]
         if not subset:continue
         groups[f"{mode}-{hz}"]={"pairs":len(subset),"energy_change_pct":100*sum(r["energy_delta"] for r in subset)/sum(reference[i]["energy"] for i in ids),"native_change_pct":100*sum(r["native_delta"] for r in subset)/sum(reference[i]["native"] for i in ids),"mean_bad_ticks_delta":mean(r["bad_delta"] for r in subset),"worst_bad_ticks_delta":max(r["bad_delta"] for r in subset),"mean_writes_delta":mean(r["writes_delta"] for r in subset)}
-out={"fault_passed":len(fault),"fault_failed":len(fe),"candidate_passed":len(candidate),"reference_passed":len(reference),"paired":len(paired),"ticks":sum(x["ticks"] for group in (fault,candidate,reference) for x in group.values()),"groups":groups,"failures":{"fault":fe,"candidate":ce,"reference":re}}
+out={"fault_passed":len(fault),"fault_failed":len(fe),"candidate_passed":len(candidate),"reference_passed":len(reference),"paired":len(paired),"ticks":sum(x["ticks"] for group in (fault,candidate,reference) for x in group.values()),"terminal_ack_cases":sum(x.get("terminal_ack_ticks",0)>0 for group in (fault,candidate,reference) for x in group.values()),"max_terminal_ack_ticks":max((x.get("terminal_ack_ticks",0) for group in (fault,candidate,reference) for x in group.values()),default=0),"groups":groups,"failures":{"fault":fe,"candidate":ce,"reference":re}}
 Path("stress-summary.json").write_text(json.dumps(out,indent=2))
 print(json.dumps({**out,"failures":{k:v[:10] for k,v in out["failures"].items()}},indent=2))
 # No missing scenario, safety error or severe aggregate clean regression.
