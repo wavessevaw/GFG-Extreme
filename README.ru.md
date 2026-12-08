@@ -24,30 +24,6 @@ Compositor-Native Frame Generation · Intelligent APU Control · Super Resolutio
 [![License](https://img.shields.io/badge/license-GPL--3.0-20242e?style=flat-square)](LICENSE.md)
 [![Telegram](https://img.shields.io/badge/Telegram-gfg__extreme-26a5e4?style=flat-square&logo=telegram&logoColor=white)](https://t.me/gfg_extreme)
 
-<details>
-<summary><b>О проекте</b> · Пауза в разработке</summary>
-
-<div align="left">
-
-Мы первыми разработали самостоятельный плагин генерации кадров для Steam Deck без зависимости от Lossless Scaling. Мы понимаем, что наш подход к кадровой генерации не всегда мог соответствовать вашим ожиданиям. Будучи пользователями Steam Deck, мы создаём продукт, которым хотим пользоваться сами, стремясь опережать тенденции, а не следовать им.
-
-Без активного продвижения GFG Extreme обрёл свою аудиторию, а многие наши идеи нашли отражение в конкурирующих проектах. Мы считаем, что открытость должна способствовать самостоятельной инженерной мысли, а не заменять её. Мы берём паузу, чтобы увидеть, какие новые идеи сможет предложить это направление без нашего участия.
-
-Для нас сообщество единомышленников важнее массовой аудитории. Настоящая ценность Steam Deck не столько в его железе, сколько в открытой архитектуре и людях, которые её развивают. Если вы разделяете наше видение — оставайтесь с нами.
-
-Мы не закрываем проект. GFG Extreme остаётся Open Source.
-
-**Independent Thinking. Independent Engineering.**
-
----
-
-**Цель — 1 000 загрузок**
-
-Мы возобновим активную разработку, когда ZIP-архив одной из версий GFG Extreme достигнет этого рубежа.
-
-</div>
-</details>
-
 <img src="docs/img/card-overview.png" alt="GFG Extreme interface: Dash, Graphics, Engine and Setup tabs (earlier version)" width="900">
 
 <sub>Иллюстрация интерфейса предыдущей версии на примерных данных. В Pro 4.1.0 блок Kedavra Core расположен на Dash; в Lite сохранён оригинальный Dash с зелёным акцентом. Это не замер игры.</sub>

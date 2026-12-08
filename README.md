@@ -24,30 +24,6 @@ Release notes: [Pro](https://github.com/wavessevaw/GFG-Extreme/releases/tag/v4.1
 [![License](https://img.shields.io/badge/license-GPL--3.0-20242e?style=flat-square)](LICENSE.md)
 [![Telegram](https://img.shields.io/badge/Telegram-gfg__extreme-26a5e4?style=flat-square&logo=telegram&logoColor=white)](https://t.me/gfg_extreme)
 
-<details>
-<summary><b>Project update</b> · Development pause</summary>
-
-<div align="left">
-
-We were the first to develop a dedicated frame-generation plugin for Steam Deck independent of Lossless Scaling. We recognize that our approach to frame generation may not always have met your expectations. As Steam Deck users ourselves, we build the product we want to use, striving to lead rather than follow.
-
-Without active promotion, GFG Extreme found its audience, and many of our ideas have found their way into competing projects. We believe open source should encourage independent engineering, not replace it. We are taking a step back to see what new ideas this field can offer beyond our own work.
-
-We value a community that shares our vision more than a mass audience. The real strength of Steam Deck is not just its hardware, but its open architecture and the people who build upon it. If you share that vision, stay with us.
-
-We are not closing the project. GFG Extreme remains open source.
-
-**Independent Thinking. Independent Engineering.**
-
----
-
-**Goal — 1,000 downloads**
-
-We will resume active development when a single GFG Extreme release ZIP reaches this milestone.
-
-</div>
-</details>
-
 <img src="docs/img/card-overview.png" alt="GFG Extreme interface: Dash, Graphics, Engine and Setup tabs (earlier version)" width="900">
 
 <sub>Illustrative interface from an earlier version, with sample data. In Pro 4.1.0, Kedavra Core is on Dash; Lite retains the original Dash with a green accent. Not measured game performance.</sub>
