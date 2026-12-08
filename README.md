@@ -29,7 +29,7 @@ Release notes: [Pro](https://github.com/wavessevaw/GFG-Extreme/releases/tag/v4.1
 
 <div align="left">
 
-We were the first to develop a dedicated frame-generation plugin for Steam Deck independent of Lossless Scaling. Our releases have not always been perfect, and we recognize that some fell short of your expectations. As Steam Deck users ourselves, we build the product we want to use, striving to lead rather than follow.
+We were the first to develop a dedicated frame-generation plugin for Steam Deck independent of Lossless Scaling. We recognize that our approach to frame generation may not always have met your expectations. As Steam Deck users ourselves, we build the product we want to use, striving to lead rather than follow.
 
 Without active promotion, GFG Extreme found its audience, and many of our ideas have found their way into competing projects. We believe open source should encourage independent engineering, not replace it. We are taking a step back to see what new ideas this field can offer beyond our own work.
 
