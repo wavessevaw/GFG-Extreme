@@ -330,6 +330,10 @@ class PointPilot:
                         and self._may_climb(ctx, nxt[0])
                         and self._headroom(verdict, self.point, nxt[0])):
                     self.promote_wait = min(self.promote_wait, max(HEADROOM_WAIT_S, self.headroom_backoff))
+                elif output_auto and nxt and self._may_climb(ctx,nxt[0]):
+                    # A clean stable point may test higher quality even
+                    # when the utilisation heuristic is inconclusive.
+                    self.promote_wait=min(self.promote_wait,max(30.,self.headroom_backoff))
             else:
                 self.clean_since = None
                 if verdict["at_ceiling"]:
@@ -386,7 +390,13 @@ class PointPilot:
         if self.costly.get(nxt, 0.0) > self.clock():
             return False
         tdp = ctx.get("tdp_w")
-        limit = BAND_MAX_W if nxt <= self._band_top(ctx) else POWER_IDEAL_W
+        if ctx.get("output_first"):
+            # Hotfix11: x2 may be a valid quality/energy balance at
+            # 12–14 W; the old 10 W gate made x2 unreachable.
+            limit=ctx.get("ceiling_w")
+            limit=float(limit) if isinstance(limit,(int,float)) else 15.
+        else:
+            limit = BAND_MAX_W if nxt <= self._band_top(ctx) else POWER_IDEAL_W
         return not isinstance(tdp, (int, float)) or tdp <= limit
 
     @staticmethod
@@ -401,6 +411,10 @@ class PointPilot:
         tdp = ctx.get("tdp_w")
         lower = [c for c in steps if c < self.point]
         limit = BAND_MAX_W if self.point <= self._band_top(ctx) else POWER_GOOD_W
+        if ctx.get("output_first"):
+            ceiling=ctx.get("ceiling_w")
+            ceiling=float(ceiling) if isinstance(ceiling,(int,float)) else 15.
+            limit=ceiling-1. if self.point>self._band_top(ctx) else ceiling-.5
         # KNG continuously probes, so its legacy two-window settled
         # predicate can never become true at a costly point. The existing
         # 60 s expensive-point timer itself supplies the dwell requirement.

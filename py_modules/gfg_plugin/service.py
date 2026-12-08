@@ -9,6 +9,7 @@ battery), so the sandbox runs this same code against a virtual Deck.
 from __future__ import annotations
 
 import os
+import math
 import time
 import threading
 from typing import Any, Callable, Dict, Optional, Tuple
@@ -69,6 +70,9 @@ class Service:
         self.snapshot: Dict[str, Any] = {}
         self.ticks = 0
         self.book = book if book is not None else GameBook(None)
+        self.stable_power_samples={}
+        self.stable_power_last=None
+        self.warm_starts=set()
         self.display = display if display is not None else external_display_connected
         self.dock = False
         self.dock_at = -1e9
@@ -219,9 +223,12 @@ class Service:
             "pace_required":fresh and st.get("state")=="active" and not st.get("steam_ui"),
             "gpu_busy":sensors.get("gpu_busy_pct"),"cpu_top":sensors.get("cpu_top_core_pct"),
             "autopilot":objective=="autopilot","stable_point":self._stable_point(refresh) if game else None,
-            "known_point":gp.get("point"),"game_class":gp.get("class"),"dock":dock,
+            "known_point":(self.book.stable_auto_point(self.app,refresh,dock)
+                           if output_first and objective=="autopilot" else gp.get("point")),
+            "game_class":gp.get("class"),"dock":dock,
             "low_battery":self.autopilot.low_battery,
             "tdp_w":gov.tdp if gov.owned and not gov.paused else None,"gov_settled":gov.settled(),
+            "ceiling_w":gov.ceiling,
             "warm":gov.warm,"at_ceiling":gov.at_ceiling(),
             "settling":gov.is_settling(),
         })
@@ -283,7 +290,17 @@ class Service:
                           kng_cpu=sensors.get("cpu_top_core_pct"),kng_gpu=sensors.get("gpu_busy_pct"),
                           kng_sensor_age=now-stamp if isinstance(stamp,(int,float)) else None,
                           kng_launch_at=self.launch_at)
+        # One acquisition per mode/launch, never on every point switch.
+        warm_key=(self.app,refresh,dock,objective)
+        if output_first and sample.get("kng_eligible") and warm_key not in self.warm_starts:
+            sample["kng_start_w"]=self.book.stable_start(self.app,refresh,dock,objective,int(sample["cap"]))
         g = gov.tick(sample)
+        if (output_first and sample.get("kng_eligible") and sample.get("kng_fresh")
+                and g.get("implementation")=="kng"):
+            real=sample.get("real");out=sample.get("kng_output")
+            if isinstance(real,(int,float)) and math.isfinite(real) and isinstance(out,(int,float)) and math.isfinite(out):
+                self.warm_starts.add(warm_key)
+        self._sample_stable_power(now,sample,g,req,refresh,dock)
         if game and enabled and g.get("stable") and req["point"]:
             mark = (self.app, refresh, dock, req["point"], g.get("tdp_w"))
             if mark != self.noted_point:
@@ -337,7 +354,41 @@ class Service:
         keys = ("lite_capable","flip_real","flip_gen","flip_repeat","flip_cut","flip_unknown","flip_missed","flip_uneven","over_budget","degrade","ring_miss","bypass","source_late","engine","fresh","state","multiplier","cap_fps","base_fps","auto","auto_floor","gpu_us_avg","gpu_analysis_us_avg","analysis_pairs","last_problem","steam_ui","width","height","output_height","message","transfer","hdr_enabled")
         return {k: st.get(k) for k in keys if k in st}
 
+    def _sample_stable_power(self,now,sample,g,req,refresh,dock):
+        # Exclude every unconfirmed policy, warm/thermal episode, unstable
+        # clock transition, unknown FPS, and active/failed experiment.
+        cap=sample.get("cap")
+        out=sample.get("kng_output")
+        real=sample.get("real")
+        watts=g.get("tdp_w")
+        temp=sample.get("temp_c")
+        good=(sample.get("kng_output_control") and sample.get("kng_eligible")
+              and sample.get("kng_fresh") and g.get("implementation")=="kng"
+              and g.get("owned") and not g.get("paused") and not g.get("probing")
+              and not g.get("warm") and g.get("thermal_ceiling_w") is None
+              and req.get("phase")=="locked" and cap in (30,35,40,45)
+              and all(isinstance(v,(int,float)) and math.isfinite(v) for v in (out,real,watts,temp))
+              and out>=88/90*refresh and real>=cap-.5 and 4<=watts<=15 and temp<80
+              and now-self.governor.changed_at>=4
+              and not sample.get("ring_miss") and not sample.get("over_budget"))
+        if not good:
+            self.stable_power_last=None
+            return
+        key=(self.app,refresh,dock,sample["objective"],int(cap))
+        bucket=int(round(watts*10))
+        previous=self.stable_power_last
+        self.stable_power_last=(key,bucket,now)
+        # A second consecutive good reading at the same actual limit.
+        # At most one observation per second, never fill a telemetry gap.
+        if previous is None or previous[:2]!=(key,bucket) or not .55<=now-previous[2]<=1.8:return
+        hist=self.stable_power_samples.setdefault(key,{})
+        hist[bucket]=hist.get(bucket,0)+1
+
     def _end_session(self, reason: str) -> None:
+        self.book.remember_stable_power(self.stable_power_samples)
+        self.stable_power_samples={}
+        self.stable_power_last=None
+        self.warm_starts.clear()
         summary = self.stats.finish()
         if summary and self.cur[0] == self.app:
             self.book.end_session(*self.cur, summary)

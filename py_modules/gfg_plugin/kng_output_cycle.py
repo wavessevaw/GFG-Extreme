@@ -11,6 +11,7 @@ from .neural_governor import finite
 class OutputCycle(BatteryCycle):
     def __init__(self,ensemble,mode="battery"):
         super().__init__(ensemble,mode)
+        self.mode=mode
         self.refresh=None
         self.misses=0
         self.response_until=-1e9
@@ -123,15 +124,24 @@ class OutputCycle(BatteryCycle):
                 self.low_since is not None and t-self.low_since>=12):
                 return min(hi,w+1),"output-recovery"
             return w,"output-deficit-confirm"
-        if not self.good(r) or w<=lo+.05 or t<self.retry_at:return w,"hold"
+        # Autopilot is quality-led: save at most three watts of the
+        # user's ceiling, with a much slower search than Battery.
+        # This is a descent target, not a safety floor or forced raise.
+        descent_floor=max(lo,hi-3.) if self.mode=="autopilot" else lo
+        if not self.good(r) or w<=descent_floor+.05 or t<self.retry_at:return w,"hold"
         q=rows[-5:]
         if len(q)<4 or sum(self.good(x) for x in q)<4 or not all(self.good(x) for x in q[-2:]):
             return w,"output-evidence"
         spare=w-max(x[1] for x in q) if all(x[1] is not None for x in q) else 0.
         # Half the previous nominal descent frequency: 4/6 vs 2/3.
-        dwell=4 if spare>=.8 else 6
+        dwell=(16 if spare>=1.5 else 24) if self.mode=="autopilot" else (4 if spare>=.8 else 6)
+        if self.mode=="autopilot":
+            # The initial context has no prior write; require a genuine
+            # stable dwell before competing with the point pilot.
+            if self.clean<dwell:return w,"autopilot-quality-dwell"
+            if self.last_write<=-1e8 and t<dwell:return w,"autopilot-quality-dwell"
         if t-self.last_write<dwell:return w,"cycle-dwell"
-        return max(lo,w-1),"output-cycle-release"
+        return max(descent_floor,w-1),"output-cycle-release"
 
     def applied_output(self,t,old,new,reason,o,output,refresh,upper=None):
         if abs(new-old)<.05:return
@@ -143,7 +153,8 @@ class OutputCycle(BatteryCycle):
         if reason in ("probe-rollback","probe-timeout","probe-no-data"):
             genuine=reason!="probe-no-data"
             self.rejects=min(3,self.rejects+1) if genuine else 0
-            self.retry_at=t+(min(16,8+4*self.rejects) if genuine else 4)
+            self.retry_at=t+((min(48,24+8*self.rejects) if genuine else 8)
+                             if self.mode=="autopilot" else (min(16,8+4*self.rejects) if genuine else 4))
             return
         if reason=="loan-undo-rollback":
             self.retry_at=t+12;return
@@ -151,7 +162,7 @@ class OutputCycle(BatteryCycle):
         pre=(old,o.get("draw"),min(1.,output/refresh),min(1.,(output if upper is None else upper)/refresh),o["real"],o["cap"])
         if reason=="ineffective-loan-release":
             self.tx=("undo",t,old,new,pre,[])
-        elif new<old and reason=="output-cycle-release":
+        elif new<old and reason in ("output-cycle-release","output-warm-start"):
             self.tx=("probe",t,old,new,pre,[])
         elif new>old and reason=="output-recovery":
             self.tx=("raise",t,old,new,pre,[])

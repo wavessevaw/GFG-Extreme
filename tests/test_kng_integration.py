@@ -145,7 +145,7 @@ class Integration(unittest.TestCase):
     def output_tick(self,output=90.,**kw):
         return self.tick(kng_output_control=True,kng_output=output,kng_refresh=90,**kw)
     def test_output_first_requires_native_even_when_output_holds(self):
-        for mode in ("battery","autopilot"):
+        for mode in ("battery",):
             self.make()
             for i in range(90):
                 self.output_tick(89.,objective=mode,real=26.5,pace=.85,draw_w=4.8)
@@ -156,7 +156,7 @@ class Integration(unittest.TestCase):
             self.assertLessEqual(self.power.tdp,7,(mode,self.g.status()))
 
     def test_x3_45fps_headroom_15_to_10_no_pingpong(self):
-        for mode in ("battery","autopilot"):
+        for mode in ("battery",):
             self.make()
             visited=set()
             for i in range(150):
@@ -176,7 +176,7 @@ class Integration(unittest.TestCase):
             self.assertLessEqual(self.power.tdp,10,self.g.status())
             self.assertGreaterEqual(self.power.tdp,9,self.g.status())
     def test_partial_output_continues_descent(self):
-        for mode in ("battery","autopilot"):
+        for mode in ("battery",):
             self.make()
             for i in range(70):
                 self.output_tick(88.,kng_output_upper=90.,objective=mode,draw_w=4.8)
@@ -196,7 +196,7 @@ class Integration(unittest.TestCase):
             self.assertEqual(self.power.tdp,old)
             self.assertTrue(self.bridge.active)
     def test_output_controller_survives_repeated_missing_samples(self):
-        for mode in ("battery","autopilot"):
+        for mode in ("battery",):
             self.make()
             for i in range(160):
                 self.output_tick(None if i%2 else 89.,objective=mode,draw_w=4.8)
@@ -214,7 +214,7 @@ class Integration(unittest.TestCase):
         self.assertTrue(self.bridge.active)
         self.assertLessEqual(self.power.tdp,5,self.g.status())
     def test_output_below_target_with_spare_power_cannot_descend(self):
-        for mode in ("battery","autopilot"):
+        for mode in ("battery",):
             self.make()
             for _ in range(100):self.output_tick(87.,objective=mode,draw_w=5.)
             self.assertTrue(self.bridge.active)
@@ -239,7 +239,7 @@ class Integration(unittest.TestCase):
         for _ in range(15):self.output_tick(70.,temp_c=81.,draw_w=old-.05)
         self.assertLessEqual(self.power.tdp,old)
     def test_moderate_light_scene_descent_half_frequency(self):
-        for mode in ("battery","autopilot"):
+        for mode in ("battery",):
             self.make()
             writes=[]
             for i in range(70):
@@ -252,7 +252,7 @@ class Integration(unittest.TestCase):
             self.assertEqual(self.bridge.controller.counts["inference_calls"],0)
 
     def test_short_hitch_does_not_confirm_or_prevent_recovered_descent(self):
-        for mode in ("battery","autopilot"):
+        for mode in ("battery",):
             self.make()
             for i in range(110):
                 self.output_tick(80. if i%7==3 else 89.,objective=mode,
@@ -264,7 +264,7 @@ class Integration(unittest.TestCase):
         writes=[]
         for i in range(100):
             old=self.power.tdp
-            self.output_tick(89.,objective="autopilot",draw_w=old-.05)
+            self.output_tick(89.,objective="battery",draw_w=old-.05)
             if self.power.tdp<old:writes.append(i)
         self.assertLessEqual(self.power.tdp,5,self.g.status())
         self.assertTrue(all(b-a>=6 for a,b in zip(writes,writes[1:])),writes)
@@ -287,7 +287,7 @@ class Integration(unittest.TestCase):
             w=self.power.tdp
             out=89. if w>=floor else 76.
             if i in (27,54,102,148):out=80.
-            self.output_tick(out,objective="autopilot",real=30.,pace=.99,draw_w=min(w-.05,floor-.2))
+            self.output_tick(out,objective="battery",real=30.,pace=.99,draw_w=min(w-.05,floor-.2))
         self.assertLessEqual(self.power.tdp,7,self.g.status())
     def test_output_first_does_not_confuse_base_with_output(self):
         self.make()
@@ -339,7 +339,72 @@ class Integration(unittest.TestCase):
             for _ in range(70):
                 self.output_tick(89.,objective="autopilot",cap=cap,kng_mult=90/cap,
                                  real=cap-.5,draw_w=5.)
-            self.assertLessEqual(self.power.tdp,7)
+            self.assertEqual(self.power.tdp,12.)
+    def test_autopilot_saves_one_to_three_watts_not_battery_floor(self):
+        for cap in (30,35,40,45):
+            self.make()
+            writes=[]
+            for i in range(160):
+                old=self.power.tdp
+                self.output_tick(89.,objective="autopilot",cap=cap,kng_mult=90/cap,
+                                 real=float(cap),draw_w=5.)
+                if self.power.tdp<old:writes.append(i)
+            self.assertEqual(self.power.tdp,12.)
+            self.assertEqual(len(writes),3)
+            self.assertTrue(all(b-a>=16 for a,b in zip(writes,writes[1:])),writes)
+            # Demand can recover above the saving target.
+            for _ in range(40):
+                self.output_tick(77.,objective="autopilot",cap=cap,kng_mult=90/cap,
+                                 real=cap-3.,draw_w=self.power.tdp-.05)
+            self.assertGreater(self.power.tdp,12.)
+    def test_median_warm_start_probe_keeps_searching_and_can_rollback(self):
+        self.make()
+        self.output_tick(90.,kng_start_w=10.,draw_w=6.)
+        self.assertEqual(self.power.tdp,10.)
+        self.assertEqual(self.bridge.transaction()[0],"probe")
+        for _ in range(70):self.output_tick(90.,draw_w=5.)
+        self.assertLess(self.power.tdp,10.)
+        self.make()
+        self.output_tick(90.,kng_start_w=10.,draw_w=6.)
+        for _ in range(12):self.output_tick(70.,real=24.,draw_w=9.9)
+        self.assertEqual(self.power.tdp,15.)
+        self.make()
+        self.output_tick(90.,objective="autopilot",kng_start_w=8.,draw_w=5.)
+        self.assertEqual(self.power.tdp,12.)
+    def test_stable_power_median_persistence_and_session_restart(self):
+        from gfg_plugin.game_book import GameBook
+        with tempfile.TemporaryDirectory() as d:
+            path=Path(d)/"book.json"
+            book=GameBook(path)
+            book.remember_stable_power({(42,90,False,"battery",30):{90:10,100:30,150:1},
+                                       (42,90,False,"autopilot",40):{130:25},
+                                       (42,90,False,"autopilot",45):{140:5}})
+            book=GameBook(path)
+            self.assertEqual(book.stable_start(42,90,False,"battery",30),10.)
+            self.assertEqual(book.stable_start(42,90,False,"autopilot",40),13.)
+            self.assertEqual(book.stable_auto_point(42,90,False),40)
+            self.assertIsNone(book.stable_start(42,90,False,"autopilot",30))
+            self.assertIsNone(book.stable_start(42,90,False,"autopilot",45))
+            self.assertIsNone(book.stable_start(43,90,False,"battery",30))
+            self.assertIsNone(book.stable_start(42,60,False,"battery",30))
+            self.assertIsNone(book.stable_start(42,90,True,"battery",30))
+    def test_service_records_only_stable_seconds_and_reuses_median(self):
+        with patch.dict(os.environ,{"GFG_EXPERIMENTAL_KNG":"1","GFG_EXPERIMENTAL_HPCG":"0"}):
+            rig=make_rig(VGame("median-session",85,noise=0),objective="battery")
+            play(rig,300)
+            app=rig.game.app_id
+            groups=rig.service.stable_power_samples
+            self.assertTrue(groups,rig.service.governor.status())
+            rig.service.stop()
+            hint=rig.service.book.stable_start(app,90,False,"battery",30)
+            self.assertIsNotNone(hint)
+            self.assertLess(hint,15)
+            new=make_rig(VGame("median-session",85,noise=0),objective="battery")
+            new.service.book=rig.service.book
+            play(new,20)
+            self.assertTrue(any(x.get("why")=="kng-output-warm-start" for x in new.log),new.log[-20:])
+            self.assertLess(new.power.tdp,15)
+            new.service.stop()
     def test_output_first_pilot_mode_separation_and_dynamic_ladder(self):
         for mode in ("battery","autopilot"):
             clock=Clock();pilot=PointPilot(clock=clock)
@@ -382,7 +447,11 @@ class Integration(unittest.TestCase):
                 else:
                     self.assertIn(rig.service.pilot.point,(30,35,40,45))
                     self.assertTrue(all(x["phase"]!="measure" for x in rig.timeline))
-                self.assertLessEqual(rig.power.tdp,10,(mode,rig.service.governor.status()))
+                if mode=="battery":
+                    self.assertLessEqual(rig.power.tdp,10,(mode,rig.service.governor.status()))
+                else:
+                    self.assertGreaterEqual(rig.power.tdp,12)
+                    self.assertLessEqual(rig.power.tdp,15)
                 # The session may finish inside a bounded base trial.
                 if rig.service.pilot.phase=="trial":
                     play(rig,35)

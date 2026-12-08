@@ -41,3 +41,6 @@ At 90 Hz, Battery alone locks x3/30 FPS. Autopilot restores its adaptive 30/35/4
 
 ### RC2 hotfix 10 — stability-first power search
 At 90 Hz, every accepted downward trial must confirm at least 88 unique output FPS and the current native cap (0.5 FPS measurement tolerance). Four good readings in the last five, including the last two, are required. Nominal descent intervals double to 4/6 seconds; failed trials retry after 12–16 seconds. Short transition dips may recover within a bounded 12-tick probe; persistent sub-target FPS is never accepted. Battery retains 30 FPS x3, Autopilot retains adaptive base selection. Other modes and native runtime unchanged.
+
+### RC2 hotfix 11 — quality-led Autopilot and session median
+Battery keeps Hotfix 10 search. At 90 Hz Autopilot prefers the highest sustainable native point and saves up to three watts relative to the user's ceiling, with 16–24 s descent dwell. Verified stable seconds populate a bounded TDP histogram per game, mode and base cap; at least 15 observations are required. The latest session median is a one-shot, reversible startup probe, never a permanent floor. Autopilot's most-used stable point is stored separately from Battery. Legacy historical averages are not imported.

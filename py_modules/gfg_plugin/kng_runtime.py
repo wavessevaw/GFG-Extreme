@@ -184,6 +184,17 @@ class KNGBridge:
         try:
             if output_mode:
                 target,reason=self.controller.decide_output(self.seq,context,obs,out,refresh,lo,hi,upper=upper)
+                # A session median is a one-shot acquisition probe, not
+                # a permanent floor. Apply only with confirmed good frames
+                # and no active trial, within the user's/thermal limits.
+                hint=s.get("kng_start_w")
+                if (finite(hint) and valid and self.transaction() is None
+                        and out>=88/90*refresh and real>=g.cap-.5
+                        and not g.warm and temp<80 and interval_ok):
+                    floor=max(lo,hi-3.) if g.objective=="autopilot" else lo
+                    start=max(floor,min(hi,float(hint)))
+                    if start<w-.05:
+                        target,reason=start,"output-warm-start"
             else:
                 target,reason=self.controller.decide(self.seq,context,obs,lo,hi,False)
             # Keep legacy hot/critical thermal guards; at warm temperatures
