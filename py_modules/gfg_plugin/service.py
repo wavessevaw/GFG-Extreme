@@ -135,9 +135,16 @@ class Service:
             # restoration path, rather than throw while a cap is owned.
             app_id=st.get("app_id",0)
             refresh_ns=st.get("refresh_ns",0)
+            # Coordinator converts protocol fields to integers. Reject
+            # corrupted numeric values before touching either controller.
+            protocol_valid=all(isinstance(st[k],int) and not isinstance(st[k],bool)
+                               and 0<=st[k]<=0xffffffffffffffff
+                               for k in ("time_ns","policy","req_multiplier","req_base_fps","req_auto_floor")
+                               if k in st)
             if (not isinstance(app_id,int) or isinstance(app_id,bool) or not 0<=app_id<=0xffffffff
                     or not isinstance(refresh_ns,(int,float)) or isinstance(refresh_ns,bool)
-                    or not (refresh_ns==0 or 1e6<=refresh_ns<=1e9)):
+                    or not (refresh_ns==0 or 1e6<=refresh_ns<=1e9)
+                    or not protocol_valid):
                 st={**st,"fresh":False,"engine":"invalid"}
                 fresh=False
         if not fresh:

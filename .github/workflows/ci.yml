@@ -20,8 +20,8 @@ jobs:
           node-version: "22"
       - name: Backend tests
         run: python3 -m unittest discover -s tests -p 'test_*.py'
-      - name: Sandbox scenarios
-        run: python3 -m sandbox.run --report "$RUNNER_TEMP/SANDBOX_REPORT.md"
+      - name: Sandbox scenarios (legacy governor reference)
+        run: GFG_EXPERIMENTAL_KNG=0 GFG_EXPERIMENTAL_HPCG=0 python3 -m sandbox.run --report "$RUNNER_TEMP/SANDBOX_REPORT.md"
       - name: Frontend build is committed and current
         run: |
           npm ci

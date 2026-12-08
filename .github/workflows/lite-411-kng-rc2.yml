@@ -52,6 +52,7 @@ jobs:
           python -m compileall -q py_modules
           GFG_EXPERIMENTAL_KNG=0 GFG_EXPERIMENTAL_HPCG=0 python -m unittest discover -s tests -p 'test_*.py' -v
           GFG_EXPERIMENTAL_KNG=1 GFG_EXPERIMENTAL_HPCG=0 python -m unittest discover -s tests -p test_kng_integration.py -v
+          GFG_EXPERIMENTAL_KNG=1 GFG_EXPERIMENTAL_HPCG=0 python -m unittest discover -s tests -p test_release_polish.py -v
           GFG_EXPERIMENTAL_KNG=0 python -m sandbox.run --report "$RUNNER_TEMP/SANDBOX_LEGACY.md"
       - uses: actions/upload-artifact@v4
         with:

@@ -18,7 +18,7 @@ class PolishTests(unittest.TestCase):
         self.addCleanup(self.env.stop)
 
     def test_bad_engine_status_restores_owned_limit(self):
-        for field,value in (("app_id","bad"),("app_id",-1),("refresh_ns","bad"),("refresh_ns",float("nan")),("refresh_ns",-1),("refresh_ns",1e-300)):
+        for field,value in (("app_id","bad"),("app_id",-1),("refresh_ns","bad"),("refresh_ns",float("nan")),("refresh_ns",-1),("refresh_ns",1e-300),("policy","bad"),("time_ns",float("inf")),("req_base_fps",None)):
             with self.subTest(field=field,value=value):
                 r=make_rig(VGame("bad-status",85,noise=0),objective="battery")
                 play(r,100)
@@ -84,3 +84,63 @@ class PolishTests(unittest.TestCase):
         play(r,25)
         self.assertTrue(any(x.get("why")=="kng-output-warm-start" for x in r.log),r.log[-30:])
         r.service.stop()
+
+    def test_suspend_resume_mode_switch_engine_restart_matrix(self):
+        # Virtual Deck: 4 modes x 2 refresh rates x 3 load profiles.
+        # Both safety and resumption must hold; no physical FPS claim.
+        for hz in (60,90):
+            for mode in ("battery","autopilot","balanced","quality"):
+                for fps in (42,65,100):
+                    with self.subTest(hz=hz,mode=mode,fps=fps):
+                        r=make_rig(VGame("lifecycle",fps,noise=.015),objective=mode,refresh=hz)
+                        def advance(n):
+                            for _ in range(n):
+                                r.engine.step()
+                                r.sensors.step()
+                                snap=r.service.tick()
+                                self.assertTrue(r.power.minimum<=r.power.tdp<=15.)
+                                r.clock.t+=1
+                            return snap
+                        advance(100)
+                        before=r.power.tdp
+                        r.clock.t+=300.
+                        # A time gap is not a new successful observation.
+                        r.engine.step()
+                        r.sensors.step()
+                        r.service.tick()
+                        r.clock.t+=1
+                        self.assertGreaterEqual(r.power.tdp,before-.05)
+                        snap=advance(80)
+                        self.assertEqual(snap["policy"]["state"],"confirmed")
+                        r.engine.stale_until=r.clock()+8
+                        advance(8)
+                        self.assertEqual(r.power.tdp,15.)
+                        self.assertFalse(r.power.owned)
+                        snap=advance(100)
+                        self.assertEqual(snap["policy"]["state"],"confirmed")
+                        r.engine.restart()
+                        snap=advance(100)
+                        self.assertEqual(snap["policy"]["state"],"confirmed")
+                        for newmode in ("battery","autopilot","balanced","quality","off",mode):
+                            r.settings.set_mode(newmode)
+                            snap=advance(70)
+                            self.assertEqual(snap["mode"],newmode)
+                            self.assertEqual(snap["policy"]["state"],"confirmed")
+                            if newmode=="off":
+                                self.assertFalse(r.power.owned)
+                                self.assertEqual(r.power.tdp,15.)
+                        r.service.stop()
+                        self.assertFalse(r.power.owned)
+                        self.assertEqual(r.power.tdp,15.)
+
+    def test_manual_power_override_is_preserved(self):
+        for mode in ("battery","autopilot"):
+            r=make_rig(VGame("manual",85,noise=0),objective=mode)
+            play(r,100)
+            manual=9.5 if abs(r.power.tdp-9.5)>.1 else 10.5
+            r.power.steam_slider(manual)
+            play(r,30)
+            self.assertEqual(r.power.tdp,manual)
+            self.assertFalse(r.power.owned)
+            r.service.stop()
+            self.assertEqual(r.power.tdp,manual)

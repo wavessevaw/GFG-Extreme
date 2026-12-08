@@ -1,5 +1,7 @@
+import os
 import sys
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -9,7 +11,10 @@ from sandbox.run import make_rig, play  # noqa: E402
 from sandbox.vdeck import VGame, VModel  # noqa: E402
 
 
+@patch.dict(os.environ,{"GFG_EXPERIMENTAL_KNG":"0","GFG_EXPERIMENTAL_HPCG":"0"})
 class StablePointTest(unittest.TestCase):
+    # These are legacy lock-and-reuse semantics. KNG intentionally
+    # continues searching and has separate warm-start/median tests.
     def test_locks_then_starts_there_next_time(self):
         rig = make_rig(VGame("g", 45.0), objective="autopilot")
         play(rig, 900)
