@@ -38,3 +38,6 @@ Output-first KNG does not abandon the session on missing telemetry. APU draw is 
 
 ### RC2 hotfix 9 — separate mode objectives
 At 90 Hz, Battery alone locks x3/30 FPS. Autopilot restores its adaptive 30/35/40/45 FPS ladder, existing power targets and profile hints. Base promotions are verified at the current power without forcing 15 W. Costly-point demotion works with continuous KNG search. Balanced, Quality, 60 Hz and native generation are unchanged; Hotfix 8 power control and HUD are retained.
+
+### RC2 hotfix 10 — stability-first power search
+At 90 Hz, every accepted downward trial must confirm at least 88 unique output FPS and the current native cap (0.5 FPS measurement tolerance). Four good readings in the last five, including the last two, are required. Nominal descent intervals double to 4/6 seconds; failed trials retry after 12–16 seconds. Short transition dips may recover within a bounded 12-tick probe; persistent sub-target FPS is never accepted. Battery retains 30 FPS x3, Autopilot retains adaptive base selection. Other modes and native runtime unchanged.

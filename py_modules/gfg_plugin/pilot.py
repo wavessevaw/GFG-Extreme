@@ -262,12 +262,12 @@ class PointPilot:
             refresh=float(ctx.get("refresh") or 90)
             output=statistics.median(s["output"] for s in self.window_done)
             upper=statistics.median(s["output_upper"] for s in self.window_done)
-            if output<85/90*refresh<=upper:
+            if output<88/90*refresh<=upper:
                 # The output interval straddles the guard. Do not demote
                 # or accumulate a promotion verdict on uncertain evidence.
                 self.clean_since=None
                 return None
-            ok=output>=85/90*refresh and statistics.median(reals)>=hold*cap
+            ok=output>=88/90*refresh and statistics.median(reals)>=cap-.5
         gpus = [x["gpu"] for x in self.window_done if isinstance(x.get("gpu"), (int, float))]
         cpus = [x["cpu"] for x in self.window_done if isinstance(x.get("cpu"), (int, float))]
         return {"ok": ok, "real": real, "median": statistics.median(reals), "pace": pace,
@@ -493,7 +493,8 @@ class PointPilot:
         if verdict is None:
             return self._request(1, self.trial_cap, 0, not output_auto)
         if (verdict["ok"] and verdict["real"] >= TRIAL_RATIO * self.trial_cap
-                and (not output_auto or verdict["output"]>=88/90*float(ctx.get("refresh") or 90))):
+                and (not output_auto or (verdict["output"]>=88/90*float(ctx.get("refresh") or 90)
+                                        and verdict["median"]>=self.trial_cap-.5))):
             self.promotions += 1
             self.promote_wait = 30.0  # keep climbing soon while it holds
             self.headroom_backoff = 0.0
