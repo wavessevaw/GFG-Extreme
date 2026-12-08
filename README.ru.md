@@ -13,6 +13,25 @@ Compositor-Native Frame Generation · Intelligent APU Control · Super Resolutio
 
 [![Скачать 4.1.0 Pro](https://img.shields.io/badge/%D0%A1%D0%BA%D0%B0%D1%87%D0%B0%D1%82%D1%8C-4.1.0%20PRO-fb0d00?style=for-the-badge)](https://github.com/wavessevaw/GFG-Extreme/releases/download/v4.1.0-Pro/GFG-Extreme-v4_1_0-Pro.zip) [![Скачать 4.1.1 Lite](https://img.shields.io/badge/%D0%A1%D0%BA%D0%B0%D1%87%D0%B0%D1%82%D1%8C-4.1.1%20LITE-52a849?style=for-the-badge)](https://github.com/wavessevaw/GFG-Extreme/releases/download/v4.1.1-Lite/GFG-Extreme-v4_1_1-Lite.zip)
 
+**Активная разработка приостановлена. GFG Extreme остаётся Open Source.**  
+Мы вернёмся к разработке, когда ZIP-архив одной из версий GFG Extreme достигнет **1 000 загрузок**.
+
+<details>
+<summary><b>Обращение к нашему сообществу</b></summary>
+
+<div align="left">
+
+Мы первыми разработали самостоятельный плагин генерации кадров для Steam Deck без зависимости от Lossless Scaling. Наши релизы не всегда были идеальными, и мы признаём, что некоторые из них не оправдали ваших ожиданий. Будучи пользователями Steam Deck, мы создаём продукт, которым хотим пользоваться сами, стремясь опережать тенденции, а не следовать им.
+
+Без активного продвижения GFG Extreme обрёл свою аудиторию, а многие наши идеи нашли отражение в конкурирующих проектах. Мы считаем, что открытость должна способствовать самостоятельной инженерной мысли, а не заменять её. Мы берём паузу, чтобы увидеть, какие новые идеи сможет предложить это направление без нашего участия.
+
+Для нас сообщество единомышленников важнее массовой аудитории. Настоящая ценность Steam Deck не столько в его железе, сколько в открытой архитектуре и людях, которые её развивают. Если вы разделяете наше видение — оставайтесь с нами.
+
+**Independent Thinking. Independent Engineering.**
+
+</div>
+</details>
+
 Релизы: [Pro](https://github.com/wavessevaw/GFG-Extreme/releases/tag/v4.1.0-Pro) · [Lite](https://github.com/wavessevaw/GFG-Extreme/releases/tag/v4.1.1-Lite) · [Версии](#редакции) · [Установка](#установка) · [Kedavra](#02--gsf-kedavra) · [Super Resolution](#super-resolution) · [Blade](#kedavra-blade) · [Autopilot](#04--gfg-autopilot) · [Режимы](#06--performance-modes) · [HUD](#08--observability)
 
 [![Release](https://img.shields.io/badge/release-4.1.1-fb0d00?style=flat-square)](https://github.com/wavessevaw/GFG-Extreme/releases)

@@ -13,6 +13,25 @@ Compositor-Native Frame Generation · Intelligent APU Control · Super Resolutio
 
 [![Download 4.1.0 Pro](https://img.shields.io/badge/Download-4.1.0%20PRO-fb0d00?style=for-the-badge)](https://github.com/wavessevaw/GFG-Extreme/releases/download/v4.1.0-Pro/GFG-Extreme-v4_1_0-Pro.zip) [![Download 4.1.1 Lite](https://img.shields.io/badge/Download-4.1.1%20LITE-52a849?style=for-the-badge)](https://github.com/wavessevaw/GFG-Extreme/releases/download/v4.1.1-Lite/GFG-Extreme-v4_1_1-Lite.zip)
 
+**Active development is paused. GFG Extreme remains open source.**  
+We will resume development when the ZIP of any single GFG Extreme release reaches **1,000 downloads**.
+
+<details>
+<summary><b>A Message to Our Community</b></summary>
+
+<div align="left">
+
+We were the first to develop a dedicated frame-generation plugin for Steam Deck independent of Lossless Scaling. Our releases have not always been perfect, and we recognize that some fell short of your expectations. As Steam Deck users ourselves, we build the product we want to use, striving to lead rather than follow.
+
+Without active promotion, GFG Extreme found its audience, and many of our ideas have found their way into competing projects. We believe open source should encourage independent engineering, not replace it. We are taking a step back to see what new ideas this field can offer beyond our own work.
+
+We value a community that shares our vision more than a mass audience. The real strength of Steam Deck is not just its hardware, but its open architecture and the people who build upon it. If you share that vision, stay with us.
+
+**Independent Thinking. Independent Engineering.**
+
+</div>
+</details>
+
 Release notes: [Pro](https://github.com/wavessevaw/GFG-Extreme/releases/tag/v4.1.0-Pro) · [Lite](https://github.com/wavessevaw/GFG-Extreme/releases/tag/v4.1.1-Lite) · [Editions](#editions) · [Install](#installation) · [Kedavra](#02--gsf-kedavra) · [Super Resolution](#super-resolution) · [Blade](#kedavra-blade) · [Autopilot](#04--gfg-autopilot) · [Modes](#06--performance-modes) · [HUD](#08--observability)
 
 [![Release](https://img.shields.io/badge/release-4.1.1-fb0d00?style=flat-square)](https://github.com/wavessevaw/GFG-Extreme/releases)
