@@ -13,11 +13,19 @@ Compositor-Native Frame Generation · Intelligent APU Control · Super Resolutio
 
 [![Скачать 4.1.0 Pro](https://img.shields.io/badge/%D0%A1%D0%BA%D0%B0%D1%87%D0%B0%D1%82%D1%8C-4.1.0%20PRO-fb0d00?style=for-the-badge)](https://github.com/wavessevaw/GFG-Extreme/releases/download/v4.1.0-Pro/GFG-Extreme-v4_1_0-Pro.zip) [![Скачать 4.1.1 Lite](https://img.shields.io/badge/%D0%A1%D0%BA%D0%B0%D1%87%D0%B0%D1%82%D1%8C-4.1.1%20LITE-52a849?style=for-the-badge)](https://github.com/wavessevaw/GFG-Extreme/releases/download/v4.1.1-Lite/GFG-Extreme-v4_1_1-Lite.zip)
 
-**Активная разработка приостановлена. GFG Extreme остаётся Open Source.**  
-Мы вернёмся к разработке, когда ZIP-архив одной из версий GFG Extreme достигнет **1 000 загрузок**.
+Релизы: [Pro](https://github.com/wavessevaw/GFG-Extreme/releases/tag/v4.1.0-Pro) · [Lite](https://github.com/wavessevaw/GFG-Extreme/releases/tag/v4.1.1-Lite) · [Версии](#редакции) · [Установка](#установка) · [Kedavra](#02--gsf-kedavra) · [Super Resolution](#super-resolution) · [Blade](#kedavra-blade) · [Autopilot](#04--gfg-autopilot) · [Режимы](#06--performance-modes) · [HUD](#08--observability)
+
+[![Release](https://img.shields.io/badge/release-4.1.1-fb0d00?style=flat-square)](https://github.com/wavessevaw/GFG-Extreme/releases)
+[![Downloads](https://img.shields.io/github/downloads/wavessevaw/GFG-Extreme/total?style=flat-square&color=20242e)](https://github.com/wavessevaw/GFG-Extreme/releases)
+[![Steam Deck](https://img.shields.io/badge/Steam%20Deck-OLED%20%7C%20LCD-20242e?style=flat-square)](#установка)
+[![Decky](https://img.shields.io/badge/Decky%20Loader-plugin-20242e?style=flat-square)](https://github.com/SteamDeckHomebrew/decky-loader)
+[![Engine](https://img.shields.io/badge/engine-GSF%20Kedavra-fb0d00?style=flat-square)](https://github.com/wavessevaw/GSF_Kedavra)
+[![No Lossless Scaling](https://img.shields.io/badge/Lossless%20Scaling-not%20needed-20242e?style=flat-square)](#02--gsf-kedavra)
+[![License](https://img.shields.io/badge/license-GPL--3.0-20242e?style=flat-square)](LICENSE.md)
+[![Telegram](https://img.shields.io/badge/Telegram-gfg__extreme-26a5e4?style=flat-square&logo=telegram&logoColor=white)](https://t.me/gfg_extreme)
 
 <details>
-<summary><b>Обращение к нашему сообществу</b></summary>
+<summary><b>О проекте</b> · Пауза в разработке</summary>
 
 <div align="left">
 
@@ -32,16 +40,7 @@ Compositor-Native Frame Generation · Intelligent APU Control · Super Resolutio
 </div>
 </details>
 
-Релизы: [Pro](https://github.com/wavessevaw/GFG-Extreme/releases/tag/v4.1.0-Pro) · [Lite](https://github.com/wavessevaw/GFG-Extreme/releases/tag/v4.1.1-Lite) · [Версии](#редакции) · [Установка](#установка) · [Kedavra](#02--gsf-kedavra) · [Super Resolution](#super-resolution) · [Blade](#kedavra-blade) · [Autopilot](#04--gfg-autopilot) · [Режимы](#06--performance-modes) · [HUD](#08--observability)
-
-[![Release](https://img.shields.io/badge/release-4.1.1-fb0d00?style=flat-square)](https://github.com/wavessevaw/GFG-Extreme/releases)
-[![Downloads](https://img.shields.io/github/downloads/wavessevaw/GFG-Extreme/total?style=flat-square&color=20242e)](https://github.com/wavessevaw/GFG-Extreme/releases)
-[![Steam Deck](https://img.shields.io/badge/Steam%20Deck-OLED%20%7C%20LCD-20242e?style=flat-square)](#установка)
-[![Decky](https://img.shields.io/badge/Decky%20Loader-plugin-20242e?style=flat-square)](https://github.com/SteamDeckHomebrew/decky-loader)
-[![Engine](https://img.shields.io/badge/engine-GSF%20Kedavra-fb0d00?style=flat-square)](https://github.com/wavessevaw/GSF_Kedavra)
-[![No Lossless Scaling](https://img.shields.io/badge/Lossless%20Scaling-not%20needed-20242e?style=flat-square)](#02--gsf-kedavra)
-[![License](https://img.shields.io/badge/license-GPL--3.0-20242e?style=flat-square)](LICENSE.md)
-[![Telegram](https://img.shields.io/badge/Telegram-gfg__extreme-26a5e4?style=flat-square&logo=telegram&logoColor=white)](https://t.me/gfg_extreme)
+<sub>GFG Extreme остаётся Open Source. Возобновление разработки — при достижении 1 000 загрузок ZIP-архива одной из версий.</sub>
 
 <img src="docs/img/card-overview.png" alt="GFG Extreme interface: Dash, Graphics, Engine and Setup tabs (earlier version)" width="900">
 
