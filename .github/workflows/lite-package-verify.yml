@@ -1,0 +1,120 @@
+name: Verify Lite candidate from validated native artifact
+on:
+  push:
+    branches: [test/lite-package-verify]
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+env:
+  ENGINE_SHA: d246f15870275c3ea6b94746b00948bf7b654d92
+jobs:
+  package:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Check native build and image comparison provenance
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api repos/$GITHUB_REPOSITORY/actions/runs/48730701713 | jq -e '.head_sha|startswith("3c50278")'
+          gh api repos/$GITHUB_REPOSITORY/actions/runs/48730701713/jobs | jq -e '[.jobs[]|select(.name=="runtime" or .name=="compare")]|length==2 and all(.conclusion=="success")'
+      - uses: actions/download-artifact@v4
+        with:
+          name: lite-runtime
+          run-id: 48730701713
+          github-token: ${{ github.token }}
+      - uses: actions/checkout@v4
+        with:
+          repository: wavessevaw/GSF_Kedavra
+          ref: d246f15870275c3ea6b94746b00948bf7b654d92
+          path: engine-src
+      - name: Backend and real Decky entry-point regression tests (Lite)
+        run: |
+          gh release download v4.1.1-Lite --pattern '*.zip' --dir baseline
+          echo "b68e83fbb77bc18d64b32533b5ca5b7320c86f64dbca2bab4bd7b1d5d383de0b  baseline/GFG-Extreme-v4_1_1-Lite.zip" | sha256sum -c
+          unzip -q baseline/*.zip -d baseline
+          cp baseline/GFG-Extreme/py_modules/gfg_plugin/data/kng-single.json py_modules/gfg_plugin/data/
+          GFG_EXPERIMENTAL_KNG=0 GFG_EXPERIMENTAL_HPCG=0 python -m unittest discover -s tests
+          GFG_EXPERIMENTAL_KNG=1 python -m unittest discover -s tests -p test_kng_integration.py
+          mkdir -p evidence
+          for tree in baseline/GFG-Extreme .; do
+            python tools/lite_efficiency/replay.py "$tree" > "$RUNNER_TEMP/replay"
+            jq -r '.sha256' "$RUNNER_TEMP/replay" > "$RUNNER_TEMP/current"
+            if [ "$tree" = . ]; then cmp "$RUNNER_TEMP/current" "$RUNNER_TEMP/control"; else cp "$RUNNER_TEMP/current" "$RUNNER_TEMP/control"; fi
+          done
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - name: Build and verify original green Dash
+        run: |
+          npm ci
+          npm run build
+          npx playwright-core install --with-deps chromium
+          mkdir -p evidence
+          node frontend/harness/smoke.mjs evidence
+      - name: Verify native generation and build Lite package
+        run: |
+          tar xzf engine-input.tar.gz
+          c++ -std=c++17 -O2 -Iengine-src/kedavra/gamescope/src/kfg engine-src/kedavra/sched/test_native_cadence.cpp -o /tmp/lite-native-cadence
+          /tmp/lite-native-cadence
+          c++ -std=c++17 -O2 -Iengine-src/kedavra/gamescope/src/kfg engine-src/kedavra/sched/test_lite_hud_file.cpp -o /tmp/lite-hud-file
+          /tmp/lite-hud-file
+          c++ -std=c++17 -O2 -Iengine-src/kedavra/gamescope/src/kfg engine-src/kedavra/sched/test_lite_plan_bindings.cpp -o /tmp/lite-plan-bindings
+          /tmp/lite-plan-bindings
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq mesa-vulkan-drivers libvulkan-dev spirv-tools
+          cc -O2 -std=c11 -Iengine-src/kedavra/engine engine-src/kedavra/engine/kfg_vktest.c engine-src/kedavra/engine/kfg_vk.c -lvulkan -lm -o bench/kfg_vktest
+          for p in bench/*.spv; do spirv-val --target-env vulkan1.2 "$p"; done
+          bench/kfg_vktest --spv bench
+          python - <<'PY'
+          import zipfile,pathlib
+          import subprocess
+          for name in ("autopilot.py","governor_power.py","pilot.py"):
+              source=pathlib.Path("py_modules/gfg_plugin",name)
+              assert source.read_bytes()==(pathlib.Path("baseline/GFG-Extreme")/source).read_bytes(),name
+          mods=list(pathlib.Path("bench").glob("*.spv"))
+          assert len(mods)==6,mods
+          b=pathlib.Path("runtime/bin/gamescope").read_bytes()
+          for f in mods: assert f.read_bytes() in b
+          assert b"gfg-lite-hud.raw" in b
+          assert b"kfg_hud" not in b
+          assert b"native_frame_ms" not in b
+          for name in (b"kfg_post",b"kfg_blade",b"kfg_sr",b"kfg_smaa",b"kfg_trace",b"kfg_debug_marker"):
+              assert name not in b,name
+          PY
+          bash scripts/build_lite.sh runtime out
+          bash scripts/build_lite.sh runtime out2
+          cmp out/*.zip out2/*.zip
+          python - <<'PY'
+          import zipfile,pathlib,json
+          with zipfile.ZipFile(next(pathlib.Path("out").glob("*.zip"))) as z:
+              assert z.testzip() is None
+              assert z.read("GFG-Extreme/py_modules/gfg_plugin/data/kng-single.json")==pathlib.Path("baseline/GFG-Extreme/py_modules/gfg_plugin/data/kng-single.json").read_bytes()
+              assert "GFG-Extreme/py_modules/gfg_plugin/lite_hud.py" in z.namelist()
+              for name in ("hud_render.py","hud_font.py","hud_logo.py"):
+                  assert "GFG-Extreme/py_modules/gfg_plugin/kedavra/"+name in z.namelist()
+              for p in [pathlib.Path("dist/index.js"), *pathlib.Path("py_modules/gfg_plugin").rglob("*.py")]:
+                  assert z.read("GFG-Extreme/"+p.as_posix())==p.read_bytes(),p
+              manifest=json.loads(z.read("GFG-Extreme/plugin.json"))
+              assert manifest["name"]=="GFG Extreme Lite"
+              assert json.loads(z.read("GFG-Extreme/package.json"))["version"]=="4.1.2-Lite.test.1"
+              assert ("const manifest = "+json.dumps(manifest,separators=(",",":"))+";").encode() in z.read("GFG-Extreme/dist/index.js")
+              assert z.read("GFG-Extreme/runtime/VERSION").strip()==b"kedavra-4.1.2-Lite.test.1"
+              for n in z.namelist():
+                  assert not n.startswith(("GFG-Extreme/bench/","GFG-Extreme/bin/")),n
+                  assert not any(n.endswith("/"+x+".py") for x in ("boost","filters","resolution","benchmark","benchmark_session","gpu_clock","split_control","resource_optimizer","system_profile")),n
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: GFG-Extreme-4.1.2-Lite.test.1
+          path: out/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Lite-UI-evidence
+          path: evidence/
