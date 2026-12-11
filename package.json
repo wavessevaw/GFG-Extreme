@@ -1,6 +1,6 @@
 {
   "name": "gfg-extreme-plugin",
-  "version": "4.1.1-Pro.test.1",
+  "version": "4.1.1-Pro.test.2",
   "description": "GFG Extreme Pro 4.1.0: native frame generation, adaptive power management and Kedavra Core for Steam Deck",
   "type": "module",
   "scripts": {

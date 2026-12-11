@@ -1,0 +1,36 @@
+name: Pro Decky RPC hotfix
+on:
+  push:
+    branches: [test/pro-rpc-hotfix]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          ref: 160328dc0b2cc64353badab7eef466cb92ef0c6d
+          path: previous
+      - run: |
+          npm ci
+          npm run build
+          git diff --exit-code dist/index.js
+          npx playwright-core install --with-deps chromium
+          sudo apt-get install -y libegl1 libgles2 libgbm1 libpulse0 libpipewire-0.3-0
+          cd previous/test-builds
+          sha256sum -c SHA256SUMS.txt
+          unzip -q *.zip -d "$RUNNER_TEMP/baseline"
+      - run: |
+          base="$RUNNER_TEMP/baseline/GFG-Extreme"
+          bash scripts/build_release.sh 4.1.1-Pro.test.2 "$base/runtime" out "$base/bench"
+          python3 tools/audit41/validate_zip.py out/*.zip previous/test-builds/*.zip
+          unzip -q out/*.zip -d "$RUNNER_TEMP/fixed"
+          diff -qr "$base/runtime" "$RUNNER_TEMP/fixed/GFG-Extreme/runtime"
+          diff -qr "$base/bench" "$RUNNER_TEMP/fixed/GFG-Extreme/bench"
+          GFG_PACKAGE_ROOT="$RUNNER_TEMP/fixed/GFG-Extreme" npm run test:frontend
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Pro-Decky-RPC-hotfix
+          path: out/

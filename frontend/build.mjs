@@ -11,5 +11,6 @@ async function loadEsbuild() {
 const { build } = await loadEsbuild();
 const out = await build({ entryPoints: [path.join(here, "src/app.js")], bundle: true, format: "esm", write: false, target: "es2020" });
 const target = process.argv[2] || path.join(here, "..", "dist", "index.js");
-fs.writeFileSync(target, fs.readFileSync(path.join(here, "shim.js"), "utf8") + "\n" + out.outputFiles[0].text);
+const { name } = JSON.parse(fs.readFileSync(path.join(here, "..", "plugin.json"), "utf8"));
+fs.writeFileSync(target, `const manifest = ${JSON.stringify({ name })};\n` + fs.readFileSync(path.join(here, "shim.js"), "utf8") + "\n" + out.outputFiles[0].text);
 console.log("built", target);

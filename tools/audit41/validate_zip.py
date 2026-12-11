@@ -33,11 +33,11 @@ with tempfile.TemporaryDirectory() as work:
     shaders=list((plugin/"bench").glob("*.spv"))
     expected = {"copy", "reduce", "me", "stats", "select", "warp", "post", "smaa_edge",
                 "smaa_weight", "smaa_blend", "sr_inverse", "sr_merge"}
-    if paths.VERSION in ("4.1.0", "4.1.0-Pro", "4.1.1-Pro.test.1") or paths.VERSION.startswith("4.1.1-blade."):
+    if paths.VERSION in ("4.1.0", "4.1.0-Pro", "4.1.1-Pro.test.1", "4.1.1-Pro.test.2") or paths.VERSION.startswith("4.1.1-blade."):
         expected.add("sep6")
         assert all(key in binary for key in (b"sr_single_capable", b"sr_model_active", b"sr_reconstruction_frames", b"gpu_sr_us_last"))
         assert b"kfg_sr_light" not in binary
-        if paths.VERSION.startswith("4.1.1-blade.") or paths.VERSION in ("4.1.0-Pro", "4.1.1-Pro.test.1"):
+        if paths.VERSION.startswith("4.1.1-blade.") or paths.VERSION in ("4.1.0-Pro", "4.1.1-Pro.test.1", "4.1.1-Pro.test.2"):
             assert all(key in binary for key in (b"blade_path_reason", b"blade_applied", b"blade_active"))
     if paths.VERSION.startswith("4.1.1-dual."):
         expected.add("sep6")
@@ -47,7 +47,8 @@ with tempfile.TemporaryDirectory() as work:
     assert {p.stem.removeprefix("kfg_") for p in shaders} == expected
     assert all(p.read_bytes() in binary for p in shaders)
     assert (plugin/"bench/kfg_stacktest").is_file()
-    assert (plugin/"runtime/VERSION").read_text().strip() == "kedavra-" + paths.VERSION
+    assert (plugin/"runtime/VERSION").read_text().strip() == "kedavra-" + (
+        "4.1.1-Pro.test.1" if paths.VERSION == "4.1.1-Pro.test.2" else paths.VERSION)
     assert b"kfg_blade" in binary and b"blade_capable" in binary
     fields=dict(blade_capable=True,blade_enabled=True,blade_frames=17)
     if paths.VERSION == "4.1.0-audit.2" or paths.VERSION.startswith(("4.1.0-rc.", "4.1.1-dual.")):

@@ -4,9 +4,12 @@
 import { build } from "esbuild";
 import { chromium } from "playwright-core";
 import path from "node:path";
+import fs from "node:fs";
 import { fileURLToPath } from "node:url";
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../.."), outDir = process.argv[2] || "";
-const app = await build({ entryPoints: [path.join(root, "frontend/src/app.js")], bundle: true, format: "iife", globalName: "GFGPlugin", write: false, target: "es2020" });
+const pluginRoot = process.env.GFG_PACKAGE_ROOT || root;
+const { name: registeredName } = JSON.parse(fs.readFileSync(path.join(pluginRoot, "plugin.json"), "utf8"));
+const app = await build({ entryPoints: [path.join(pluginRoot, "dist/index.js")], bundle: true, format: "iife", globalName: "GFGPlugin", write: false, target: "es2020" });
 const rb = await build({ stdin: { contents: 'import * as React from "react"; import { createRoot } from "react-dom/client"; window.React = React; window.__createRoot = createRoot;', resolveDir: root }, bundle: true, format: "iife", write: false, define: { "process.env.NODE_ENV": '"production"' } });
 const settings = { profiles: { default: { name: "Default", fg: "auto", base_fps: 45, objective: "autopilot", filters: { effects: ["vibrance"], sharpen: "cas", sharpness: 0.5, denoise: 0.17, aa: "none" } } },
   hud: { enabled: true, position: "top-right", detail: "standard" }, autopilot: { preference: "auto" }, power: { enabled: true, split: true, gpu_clock: true }, engine: { hdr: true, super_resolution: false, sr_focus: true, blade: false }, telemetry: { level: "standard" } };
@@ -29,7 +32,7 @@ window.SteamClient = { Apps: {
   ToggleOverrideResolutionForInternalDisplay: id => { window.__steamCalls.push(["toggle", id]); window.__internal = !window.__internal; if (!window.__internal && window.__resetOnToggle) window.__resolution = "Default"; },
   RegisterForGameActionStart: cb => { window.__launch = cb; return {unregister: () => { window.__launch = null; }}; } } };
 window.__calls = []; window.__state = ${JSON.stringify(state)}; const __cat = ${JSON.stringify(catalog)};
-var callable = (n) => async (...a) => { window.__calls.push([n, a]); return ({ get_state: () => structuredClone(window.__state), set_core: (key, tech, on) => {
+const backendCallable = (n) => async (...a) => { window.__calls.push([n, a]); return ({ get_state: () => structuredClone(window.__state), set_core: (key, tech, on) => {
  const engine = window.__state.settings.engine, profile = window.__state.settings.profiles[key];
  if (tech === "focus" && !engine.super_resolution) profile.filters.focus = on;
  else if (tech === "focus") engine.sr_focus = on;
@@ -38,7 +41,11 @@ var callable = (n) => async (...a) => { window.__calls.push([n, a]); return ({ g
   for(const [k,p] of Object.entries(window.__state.settings.profiles)) if(k!=="default" && p.core?.super_resolution===true) p.core.super_resolution=false;
  }
  return {requested:on,settings:structuredClone(window.__state.settings)}; }, get_catalog: () => __cat, diagnose: () => ({ checks: [{ key: "a", ok: true, text: "Gamescope KEDAVRA 3.0.0 installed" }, { key: "b", ok: true, text: "Running after reboot (confirmed)" }, { key: "c", ok: true, text: "Libraries found on this SteamOS" }] }) }[n] || (() => ({})))(...a); };
-var definePlugin = (f) => f; window.__toasts = []; var toaster = { toast: (t) => window.__toasts.push(t) };`;
+window.__toasts = [];
+window.__DECKY_SECRET_INTERNALS_DO_NOT_USE_OR_YOU_WILL_BE_FIRED_deckyLoaderAPIInit = { connect(version, name) {
+  if (name !== ${JSON.stringify(registeredName)}) throw new Error("Unknown Decky RPC plugin: " + name);
+  return { _version: version, callable: backendCallable, toaster: { toast: t => window.__toasts.push(t) } };
+} };`;
 const b = await chromium.launch({ args: ["--no-sandbox"], ...(process.env.GFG_CHROMIUM ? { executablePath: process.env.GFG_CHROMIUM } : {}) });
 const page = await b.newPage({ viewport: { width: 330, height: 1400 }, deviceScaleFactor: 2, hasTouch:true });
 const errors = []; page.on("pageerror", (e) => errors.push(String(e)));
