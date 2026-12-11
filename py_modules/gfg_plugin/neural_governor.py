@@ -6,6 +6,7 @@ Predictions are not safety guarantees. No production controller imports this mod
 """
 import json
 import math
+from operator import mul
 from pathlib import Path
 
 HORIZONS=(3,8,15)
@@ -38,7 +39,7 @@ def action_features(current,target,cap,age):
             clip(cap/60,0,1.5),clip(age/15)]
 
 def dense(x,layer,relu):
-    y=[sum(a*b for a,b in zip(x,w))+b for w,b in zip(layer["w"],layer["b"])]
+    y=[sum(map(mul,x,w))+b for w,b in zip(layer["w"],layer["b"])]
     return [max(0.,v) for v in y] if relu else y
 
 class Predictor:

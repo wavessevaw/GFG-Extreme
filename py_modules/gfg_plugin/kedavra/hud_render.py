@@ -118,31 +118,6 @@ class Canvas:
         for k, c in ((0, rgb[2]), (1, rgb[1]), (2, rgb[0])):
             self.px[i + k] = round(self.px[i + k] + (c - self.px[i + k]) * a)
 
-    def ring(self, cx: float, cy: float, size: float, width: float, frac: float, rgb: Rgb) -> None:
-        """Track plus an arc clockwise from 12 o'clock with round caps."""
-        r = (size - width) / 2.0
-        half = width / 2.0
-        frac = max(0.0, min(1.0, frac))
-        end = frac * 2 * math.pi
-        caps = [(0.0, -r), (r * math.sin(end), -r * math.cos(end))] if frac > 0 else []
-        for y in range(math.floor(cy - size / 2) - 1, math.ceil(cy + size / 2) + 2):
-            for x in range(math.floor(cx - size / 2) - 1, math.ceil(cx + size / 2) + 2):
-                dx, dy = x + 0.5 - cx, y + 0.5 - cy
-                band = max(0.0, min(1.0, half + 0.5 - abs(math.hypot(dx, dy) - r)))
-                if band <= 0:
-                    continue
-                self.blend(x, y, TRACK, band * TRACK_ALPHA)
-                if frac <= 0:
-                    continue
-                if frac >= 1:
-                    arc = band
-                else:
-                    angle = math.atan2(dx, -dy) % (2 * math.pi)
-                    arc = band * max(0.0, min(1.0, (end - angle) * r + 0.5))
-                    for px, py in caps:
-                        arc = max(arc, max(0.0, min(1.0, half + 0.5 - math.hypot(dx - px, dy - py))))
-                self.blend(x, y, rgb, arc)
-
     def image(self, x0: int, y0: int, size: int, rgba: bytes) -> None:
         for y in range(size):
             for x in range(size):
@@ -233,10 +208,44 @@ def ring_frac(frac: Any) -> float:
     return round(max(0.0, min(1.0, float(frac))) * RING_STEPS) / RING_STEPS
 
 
+@lru_cache(maxsize=12)
+def _ring_geometry(tw, th, cx, cy, size, width):
+    """Cache the track and only the texels an arc can cover."""
+    cv = Canvas.plain(tw, th)
+    radius = (size - width) / 2.0
+    edge = width / 2.0 + 0.5
+    support = []
+    for y in range(th):
+        for x in range(tw):
+            dx, dy = x + 0.5 - cx, y + 0.5 - cy
+            band = min(1.0, edge - abs(math.hypot(dx, dy) - radius))
+            if band <= 0:
+                continue
+            cv.blend(x, y, TRACK, band * TRACK_ALPHA)
+            angle = math.atan2(dx, -dy) % (2 * math.pi)
+            start_cap = max(0.0, min(1.0, edge - math.hypot(dx, dy + radius)))
+            support.append((x, y, dx, dy, band, angle, start_cap))
+    return bytes(cv.px), support
+
+
 @lru_cache(maxsize=128)
 def _ring_tile(tw: int, th: int, cx: float, cy: float, size: float, width: float, frac: float, rgb: Rgb) -> bytes:
-    cv = Canvas.plain(tw, th)
-    cv.ring(cx, cy, size, width, frac, rgb)
+    track, support = _ring_geometry(tw, th, cx, cy, size, width)
+    if frac <= 0:
+        return track
+    cv = Canvas.__new__(Canvas)
+    cv.w, cv.h, cv.px = tw, th, bytearray(track)
+    radius = (size - width) / 2.0
+    edge = width / 2.0 + 0.5
+    end = frac * 2 * math.pi
+    ex, ey = radius * math.sin(end), -radius * math.cos(end)
+    for x, y, dx, dy, band, angle, start_cap in support:
+        arc = band
+        if frac < 1:
+            arc = max(start_cap, band * max(0.0, min(1.0, (end - angle) * radius + 0.5)))
+            if abs(dx - ex) < edge and abs(dy - ey) < edge:
+                arc = max(arc, min(1.0, edge - math.hypot(dx - ex, dy - ey)))
+        cv.blend(x, y, rgb, arc)
     return bytes(cv.px)
 
 
@@ -271,8 +280,8 @@ def render(items: List[Dict[str, Any]], scale: float = SCALES[0]) -> Tuple[int, 
     lw = logo[0] + gap if logo else 0
     w = math.ceil(2 * pad_x + lw + sum(widths) + gap * (len(items) - 1))
     h = math.ceil(2 * pad_y + col + 2 * s + lab_h)
-    cv = Canvas.plain(w, h)
-    cv.px = bytearray(_base(w, h, s))
+    cv = Canvas.__new__(Canvas)
+    cv.w, cv.h, cv.px = w, h, bytearray(_base(w, h, s))
     x = pad_x + lw
     for it, iw in zip(items, widths):
         # Ring and number are drawn once per value on a tile and copied in (the HUD changes

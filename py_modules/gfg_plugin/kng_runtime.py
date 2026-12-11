@@ -33,7 +33,12 @@ class SingleRisk:
         return cls(RiskModel(d["models"][0]),cal)
     def predict(self,h,w,target,cap,age):
         m=self.models[0]
-        y=m.decode(m.encode(h),action_features(w,target,cap,age))
+        action = action_features(w,target,cap,age)
+        if abs(action[1]) < 1e-8:
+            # The hold target is defined to have zero incremental effect.
+            y = [0.] * len(TARGETS)
+        else:
+            y = m.decode(m.encode(h),action)
         return dict(mean=y,max=y,min=y)
 
 def configured(settings):

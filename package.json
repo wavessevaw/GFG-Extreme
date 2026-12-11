@@ -1,6 +1,6 @@
 {
   "name": "gfg-extreme-plugin",
-  "version": "4.1.1-Lite",
+  "version": "4.1.2-Lite.test.1",
   "description": "GFG Extreme Lite: frame generation and TDP Governor",
   "type": "module",
   "scripts": {
