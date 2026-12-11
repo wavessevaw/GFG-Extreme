@@ -214,9 +214,9 @@ jobs:
           python - <<'PY'
           import zipfile,pathlib
           import subprocess
-          expected={"autopilot.py":"c3b5472ba943a41889f803c62f87a9461c85bcdc","governor_power.py":"b9408708a76000ffda6f1b75834a9487d40944c7","pilot.py":"bc162f006a47ade6dfe49ec57ee9d4a26996440a"}
-          for f, sha in expected.items():
-              assert subprocess.check_output(["git","hash-object",str(pathlib.Path("py_modules/gfg_plugin",f))],text=True).strip()==sha,f
+          for name in ("autopilot.py","governor_power.py","pilot.py"):
+              source=pathlib.Path("py_modules/gfg_plugin",name)
+              assert source.read_bytes()==(pathlib.Path("baseline/GFG-Extreme")/source).read_bytes(),name
           mods=list(pathlib.Path("bench").glob("*.spv"))
           assert len(mods)==6,mods
           b=pathlib.Path("runtime/bin/gamescope").read_bytes()
