@@ -1,0 +1,190 @@
+name: Pro efficiency candidate
+on:
+  push:
+    branches: [test/pro-efficiency]
+permissions:
+  contents: read
+env:
+  ENGINE_SHA: 678a7cc81f18610ab31f1fcf21e31d4328e943c4
+jobs:
+  runtime:
+    runs-on: ubuntu-24.04
+    container: archlinux:base-devel
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Install build toolchain
+        run: |
+          pacman -Syu --noconfirm --needed base-devel git meson ninja cmake glslang vulkan-headers \
+            wayland wayland-protocols libx11 libxcomposite libxdamage libxext libxfixes libxkbcommon \
+            libxmu libxrender libxres libxtst libxxf86vm libxcursor libxi libdrm libinput seatd sdl2 \
+            libdecor luajit libavif libcap pipewire libei hwdata lcms2 glm benchmark pixman \
+            vulkan-icd-loader xcb-util-errors xcb-util-wm xorg-xwayland libdisplay-info libliftoff \
+            licenses libsamplerate libpulse libxss libglvnd python patchelf curl zip
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: wavessevaw/GSF_Kedavra
+          ref: ${{ env.ENGINE_SHA }}
+          path: engine
+      - name: Build pinned Gamescope
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          pin=$(sed -n 's/^GAMESCOPE_COMMIT=//p' engine/kedavra/gamescope/apply.sh)
+          git init -q gamescope
+          git -C gamescope fetch -q --depth 1 https://github.com/ValveSoftware/gamescope.git "$pin"
+          git -C gamescope checkout -q FETCH_HEAD
+          git -C gamescope submodule update --init --depth 1 --recursive
+          sh engine/kedavra/gamescope/apply.sh gamescope
+          meson setup gamescope/build gamescope --prefix=/usr --buildtype=release -Dpipewire=enabled -Denable_openvr_support=false -Denable_tests=false -Denable_gamescope_wsi_layer=false
+          ninja -C gamescope/build -j2 src/gamescope src/gamescopectl
+      - name: Stage native SDL2 and license notices
+        run: |
+          mkdir -p sdl notices/licenses out
+          curl --fail --location --retry 3 -o sdl/native.deb 'https://deb.debian.org/debian/pool/main/libs/libsdl2/libsdl2-2.0-0_2.32.4+dfsg-1_amd64.deb'
+          (cd sdl && ar x native.deb && tar -xf data.tar.*)
+          SDL="$PWD/sdl/usr/lib/x86_64-linux-gnu/libSDL2-2.0.so.0"
+          echo "ee3ccdd9b5fead3ea6b55622df02b962ef7f0afd6dc193139e5b9c088f56a43f  $SDL" | sha256sum -c
+          echo "KFG_NATIVE_SDL2=$SDL" >> "$GITHUB_ENV"
+          cp gamescope/LICENSE notices/licenses/Gamescope
+          cp engine/LICENSE.md notices/licenses/GSF-Kedavra.md
+          cp engine/kedavra/shaders/THIRD_PARTY.md notices/licenses/
+          cp sdl/usr/share/doc/libsdl2-2.0-0/copyright notices/licenses/native-SDL2
+          # Container images exclude some documentation targeted by license symlinks.
+          # Include available license texts and retain a list of the unavailable targets.
+          (cd /usr/share/licenses && find -L . -type f -print0 | sort -z | tar --null -T - -chf -) | (mkdir -p notices/licenses/arch && tar -xf - -C notices/licenses/arch)
+          find -L /usr/share/licenses -type l | sort > notices/unresolved-system-license-links.txt
+          pacman -Q > notices/packages.txt
+      - name: Stage engine and extract embedded shaders
+        run: |
+          make -C engine/kedavra test-sched
+          g++ -std=c++17 -Iengine/kedavra/engine engine/kedavra/sched/test_post_targets.cpp -o /tmp/post && /tmp/post
+          g++ -std=c++17 -Iengine/kedavra/gamescope/src/kfg engine/kedavra/sched/test_plan_bindings.cpp -o /tmp/bind && /tmp/bind
+          version=4.1.1-Pro.test.1
+          sh engine/kedavra/gamescope/bundle.sh gamescope/build runtime "kedavra-$version"
+          cp -R notices runtime/share
+          mkdir -p bench
+          python3 tools/audit41/extract.py gamescope/build/src/gamescope.p runtime/bin/gamescope bench
+          tar -czf engine-input.tar.gz runtime bench
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dual-sr-runtime
+          path: engine-input.tar.gz
+  compare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: wavessevaw/GSF_Kedavra
+          ref: 096007f831df8c074d5260cf3c90fbba218bd2e5
+          path: reference
+      - uses: actions/checkout@v4
+        with:
+          repository: wavessevaw/GSF_Kedavra
+          ref: 678a7cc81f18610ab31f1fcf21e31d4328e943c4
+          path: optimized
+      - name: Install Vulkan software ICD and shader compiler
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq mesa-vulkan-drivers libvulkan-dev glslang-tools spirv-tools
+      - name: Build identical test harness with full precision HDR output dumps
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path("reference/kedavra/engine/kfg_vktest.c")
+          s=p.read_text()
+          key="\t\t\thdr_view(Gf, G, npx, transfer);"
+          assert s.count(key)==1
+          s=s.replace(key, """            const char *dump = getenv("KFG_HDR_DUMP");
+                      if (dump) {
+                          char file[1024];
+                          snprintf(file,sizeof(file),"%s/%s_%s_%d.f32",dump,kfg_transfer_names[transfer],s->name,pi);
+                          FILE *f=fopen(file,"wb");
+                          if (!f) abort();
+                          if (fwrite(Gf,sizeof(float),npx*4,f)!=npx*4) abort();
+                          fclose(f);
+                      }
+          """+key)
+          p.write_text(s)
+          PY
+          cc -O2 -std=c11 -Ireference/kedavra/engine reference/kedavra/engine/kfg_vktest.c reference/kedavra/engine/kfg_vk.c -lvulkan -lm -o /tmp/kfg_ab
+          mkdir -p evidence ref-spv opt-spv
+          for path in reference/kedavra/shaders/*.comp; do
+            name=$(basename "$path" .comp)
+            glslangValidator -V --target-env vulkan1.1 -Ireference/kedavra/shaders -o ref-spv/$name.spv reference/kedavra/shaders/$name.comp
+            glslangValidator -V --target-env vulkan1.1 -Ioptimized/kedavra/shaders -o opt-spv/$name.spv optimized/kedavra/shaders/$name.comp
+            spirv-val --target-env vulkan1.2 ref-spv/$name.spv
+            spirv-val --target-env vulkan1.2 opt-spv/$name.spv
+            case "$name" in kfg_me|kfg_stats|kfg_warp) ;; *) cmp ref-spv/$name.spv opt-spv/$name.spv ;; esac
+          done
+      - name: Run reference and candidate through SDR HDR and temporal scenes
+        run: |
+          set -o pipefail
+          for mode in ref opt; do
+            for case in normal lowbase; do
+              d="$PWD/$mode-$case"
+              mkdir -p "$d/frames" "$d/hard" "$d/hdr" "$d/sequence"
+              args=()
+              if [ "$case" = lowbase ]; then args+=(--lowbase); fi
+              KFG_HDR_DUMP="$d/hdr" /tmp/kfg_ab --spv "$mode-spv" --size 1280x800 --out "$d/frames" --json "evidence/$mode-$case.json" "${args[@]}" | tee "evidence/$mode-$case.log"
+              if [ "$case" = normal ]; then
+                for scene in h_lines_slow h_turn64 h_parallax; do
+                  KFG_HARD_FIELD=1 KFG_HARD_OUT="$d/hard" KFG_DETAIL_SEQUENCE_OUT="$d/sequence" /tmp/kfg_ab --spv "$mode-spv" --size 1280x800 --hard --scene "$scene" --json "evidence/$mode-$scene.json" | tee "evidence/$mode-$scene.log"
+                done
+              fi
+              (cd "$d" && find . -type f -print0 | sort -z | xargs -0 sha256sum) > "evidence/$mode-$case.sha256"
+              grep -q './hdr/.*.f32' "evidence/$mode-$case.sha256"
+              if [ "$case" = normal ]; then grep -q './hard/.*.f32' "evidence/$mode-$case.sha256"; grep -q './sequence/' "evidence/$mode-$case.sha256"; fi
+              rm -r "$d"
+            done
+          done
+          for case in normal lowbase; do cmp "evidence/ref-$case.sha256" "evidence/opt-$case.sha256"; done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Pro-frame-equivalence
+          path: evidence/
+
+  package:
+    needs: [runtime, compare]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: wavessevaw/GSF_Kedavra
+          ref: ${{ env.ENGINE_SHA }}
+          path: engine
+      - uses: actions/download-artifact@v4
+        with:
+          name: dual-sr-runtime
+      - name: Validate shipping package against released Pro
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y libvulkan-dev mesa-vulkan-drivers libegl1 libgles2 libgbm1 libpulse0 libpipewire-0.3-0 spirv-tools
+          gh release download v4.1.0-Pro --pattern '*.zip' --dir previous
+          tar -xzf engine-input.tar.gz
+          bash tools/audit41/build_bench.sh engine bench
+          for p in bench/*.spv; do spirv-val --target-env vulkan1.3 --scalar-block-layout "$p"; done
+          bash scripts/build_release.sh 4.1.1-Pro.test.1 "$PWD/runtime" out "$PWD/bench"
+          python3 tools/audit41/validate_zip.py out/*.zip previous/*.zip
+          unzip -q previous/*.zip 'GFG-Extreme/bench/*' 'GFG-Extreme/dist/index.js' 'GFG-Extreme/py_modules/gfg_plugin/governor.py' -d old
+          cmp old/GFG-Extreme/dist/index.js dist/index.js
+          cmp old/GFG-Extreme/py_modules/gfg_plugin/governor.py py_modules/gfg_plugin/governor.py
+          bench/kfg_posttest --spv bench
+          dd if=/dev/urandom of=input.rgba bs=2621440 count=1 status=none
+          for flags in '' '--no-blade' '--no-focus' '--no-focus --no-blade'; do
+            old/GFG-Extreme/bench/kfg_stacktest old/GFG-Extreme/bench $flags <input.rgba >ref.rgba
+            bench/kfg_stacktest bench $flags <input.rgba >new.rgba
+            test "$(stat -c %s new.rgba)" = 4096000
+            cmp ref.rgba new.rgba
+          done
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: GFG-Extreme-Pro-efficiency-Decky
+          path: out/

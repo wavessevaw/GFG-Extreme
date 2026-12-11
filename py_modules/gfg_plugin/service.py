@@ -376,9 +376,9 @@ class Service:
 
         gov.enabled = bool(data["power"]["enabled"])
         locked = req["phase"] in ("locked", "fixed") and confirmed
+        gs = gov.status()
         split_status: Dict[str, Any] = {}
         if self.split is not None:
-            gs = gov.status()
             split_status = self.split.tick({
                 "enabled": bool(data["power"]["split"]), "game": game, "app": f"app:{self.app}",
                 "steady": bool(locked and not boosting and gs.get("owned") and gov.settled() and not (self.gclock and (self.gclock.owned or getattr(getattr(self.gclock, "gpu", None), "phase", "idle") == "restore-pending"))),
@@ -386,7 +386,6 @@ class Service:
                 "sensors": sensors, "draw_w": gs.get("draw_w"), "tdp_w": gs.get("tdp_w")})
         gclock_status: Dict[str, Any] = {}
         if self.gclock is not None:
-            gs = gov.status()
             gclock_status = self.gclock.tick({
                 "enabled": bool(data["power"]["gpu_clock"]), "game": game, "app": f"app:{self.app}",
                 "steady": bool(locked and not boosting and gs.get("owned") and gov.settled()),
@@ -402,7 +401,7 @@ class Service:
             "pace_required": fresh and st.get("state") == "active" and not st.get("steam_ui"),
             "probe_active": bool((self.split and self.split.settling()) or (self.gclock and self.gclock.settling())),
             "over_budget": (rates or {}).get("over_budget", 0.0), "ring_miss": 0.0, "temp_c": temp,
-            "draw_w": gov.status().get("draw_w"),
+            "draw_w": gs.get("draw_w"),
             "ac": power.get("external_power"),
             "experiment": bool((self.optimizer and now < self.optimizer.settle) or (self.split and self.split.settling()) or (self.gclock and self.gclock.settling())),
             "benchmark_seed": bool(seed), "benchmark_applied": bool(seed),

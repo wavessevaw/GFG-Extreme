@@ -33,11 +33,11 @@ with tempfile.TemporaryDirectory() as work:
     shaders=list((plugin/"bench").glob("*.spv"))
     expected = {"copy", "reduce", "me", "stats", "select", "warp", "post", "smaa_edge",
                 "smaa_weight", "smaa_blend", "sr_inverse", "sr_merge"}
-    if paths.VERSION in ("4.1.0", "4.1.0-Pro") or paths.VERSION.startswith("4.1.1-blade."):
+    if paths.VERSION in ("4.1.0", "4.1.0-Pro", "4.1.1-Pro.test.1") or paths.VERSION.startswith("4.1.1-blade."):
         expected.add("sep6")
         assert all(key in binary for key in (b"sr_single_capable", b"sr_model_active", b"sr_reconstruction_frames", b"gpu_sr_us_last"))
         assert b"kfg_sr_light" not in binary
-        if paths.VERSION.startswith("4.1.1-blade.") or paths.VERSION == "4.1.0-Pro":
+        if paths.VERSION.startswith("4.1.1-blade.") or paths.VERSION in ("4.1.0-Pro", "4.1.1-Pro.test.1"):
             assert all(key in binary for key in (b"blade_path_reason", b"blade_applied", b"blade_active"))
     if paths.VERSION.startswith("4.1.1-dual."):
         expected.add("sep6")
