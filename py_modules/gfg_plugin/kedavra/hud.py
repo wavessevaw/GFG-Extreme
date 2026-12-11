@@ -111,11 +111,11 @@ class Canvas:
         self.px = bytearray(_panel(w, h, radius))
 
     @classmethod
-    def plain(cls, w: int, h: int) -> "Canvas":
+    def plain(cls, w: int, h: int, background: Optional[bytes] = None) -> "Canvas":
         """A tile filled with the panel colour, opaque everywhere."""
         cv = cls.__new__(cls)
         cv.w, cv.h = w, h
-        cv.px = bytearray(bytes((PANEL[2], PANEL[1], PANEL[0], 255)) * (w * h))
+        cv.px = bytearray(background if background is not None else bytes((PANEL[2], PANEL[1], PANEL[0], 255)) * (w * h))
         return cv
 
     def paste(self, x0: int, y0: int, w: int, h: int, px: bytes,
@@ -462,8 +462,7 @@ def _ring_tile(tw: int, th: int, cx: float, cy: float, size: float, width: float
 @lru_cache(maxsize=8)
 def _spans(w: int, h: int, s: float) -> List[Tuple[int, int]]:
     """The panel's opaque span on each row, for one HUD size."""
-    cv = Canvas.plain(w, h)
-    cv.px = bytearray(_base(w, h, s))
+    cv = Canvas.plain(w, h, _base(w, h, s))
     return [cv._span(y) for y in range(h)]
 
 
@@ -478,7 +477,7 @@ def _base(w: int, h: int, s: float) -> bytes:
     return bytes(cv.px)
 
 
-_TILES: Dict[str, bytes] = {}
+_TILES: Dict[tuple, bytes] = {}
 
 
 def render(st: Dict[str, Any], rates: Optional[Dict[str, float]], scale: float = SCALES[0],
@@ -491,8 +490,7 @@ def render(st: Dict[str, Any], rates: Optional[Dict[str, float]], scale: float =
     lw = logo[0] + gap if logo else 0
     w = math.ceil(2 * pad_x + lw + sum(widths) + gap * (len(items) - 1))
     h = math.ceil(2 * pad_y + col + 2 * s + lab_h)
-    cv = Canvas.plain(w, h)
-    cv.px = bytearray(_base(w, h, s))
+    cv = Canvas.plain(w, h, _base(w, h, s))
     x = pad_x + lw
     for it, iw in zip(items, widths):
         # Ring and number are drawn once per value on a tile and copied in (the HUD changes
@@ -502,8 +500,8 @@ def render(st: Dict[str, Any], rates: Optional[Dict[str, float]], scale: float =
         x1, y1 = min(w, math.ceil(x + iw) + 3), h
         tw, th = x1 - x0, y1 - y0
         it = {**it, "frac": ring_frac(it.get("frac"))}
-        key = json.dumps([it.get(k) for k in ("size", "w", "frac", "rgb", "style", "text", "sub", "label")]
-                         + [s, tw, th, x - x0, pad_y + col / 2.0 - y0], default=str)
+        key = (it["size"], it["w"], it["frac"], tuple(it["rgb"]), it["style"],
+               it["text"], it.get("sub"), it["label"], s, tw, th, x - x0, pad_y + col / 2.0 - y0)
         tile = _TILES.get(key)
         if tile is None:
             if len(_TILES) > 512:

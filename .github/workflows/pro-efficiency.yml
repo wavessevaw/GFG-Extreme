@@ -5,7 +5,7 @@ on:
 permissions:
   contents: read
 env:
-  ENGINE_SHA: 678a7cc81f18610ab31f1fcf21e31d4328e943c4
+  ENGINE_SHA: e7cd83a14cbe5c8c1959f634b6b13ed9f249ec78
 jobs:
   runtime:
     runs-on: ubuntu-24.04
@@ -61,6 +61,7 @@ jobs:
           make -C engine/kedavra test-sched
           g++ -std=c++17 -Iengine/kedavra/engine engine/kedavra/sched/test_post_targets.cpp -o /tmp/post && /tmp/post
           g++ -std=c++17 -Iengine/kedavra/gamescope/src/kfg engine/kedavra/sched/test_plan_bindings.cpp -o /tmp/bind && /tmp/bind
+          g++ -std=c++17 -Iengine/kedavra/gamescope/src/kfg engine/kedavra/sched/test_pro_hud_file.cpp -o /tmp/hud && /tmp/hud
           version=4.1.1-Pro.test.1
           sh engine/kedavra/gamescope/bundle.sh gamescope/build runtime "kedavra-$version"
           cp -R notices runtime/share
@@ -83,7 +84,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: wavessevaw/GSF_Kedavra
-          ref: 678a7cc81f18610ab31f1fcf21e31d4328e943c4
+          ref: e7cd83a14cbe5c8c1959f634b6b13ed9f249ec78
           path: optimized
       - name: Install Vulkan software ICD and shader compiler
         run: |
@@ -160,6 +161,18 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: dual-sr-runtime
+      - uses: actions/checkout@v4
+        with:
+          ref: d3ae33704808207742a37386b5d5113033c2372d
+          path: baseline
+      - name: Verify unchanged decisions and HUD pixels
+        run: |
+          for ref in baseline .; do
+            dir=$(mktemp -d)
+            python3 tools/pro_efficiency/control_replay.py "$ref" > "$dir/controller"
+            python3 tools/pro_efficiency/hud_replay.py "$ref" | jq -r .sha256 > "$dir/hud"
+            if [ "$ref" = baseline ]; then base="$dir"; else diff -r "$base" "$dir"; fi
+          done
       - name: Validate shipping package against released Pro
         run: |
           set -euo pipefail
