@@ -1,0 +1,19 @@
+device: llvmpipe (LLVM 20.1.2, 256 bits) (llvmpipe Mesa 25.2.8-0ubuntu0.24.04.5 (LLVM 20.1.2))
+  f1 field: 0% / 0% / 0% within 0.25/0.5/1 px, mean |ex| 17.45 |ey| 4.06
+  f1 flow L2: 0% / 0% / 0% within 0.25/0.5/1 px, mean |ex| 18.76 |ey| 6.69
+  f2 field: 0% / 0% / 0% within 0.25/0.5/1 px, mean |ex| 16.52 |ey| 3.31
+  f2 flow L2: 0% / 0% / 0% within 0.25/0.5/1 px, mean |ex| 16.87 |ey| 5.15
+  f3 field: 0% / 0% / 0% within 0.25/0.5/1 px, mean |ex| 16.64 |ey| 3.19
+  f3 flow L2: 0% / 0% / 0% within 0.25/0.5/1 px, mean |ex| 16.66 |ey| 4.72
+  f4 field: 0% / 0% / 0% within 0.25/0.5/1 px, mean |ex| 16.61 |ey| 3.18
+    top (0.5 px): (10.0,1.0) 2% (10.0,1.5) 2% (10.0,2.0) 2% (10.0,4.0) 1% (0.0,0.0) 1% (9.0,4.0) 0%  mean w 0.021
+  f4 flow L2: 0% / 0% / 0% within 0.25/0.5/1 px, mean |ex| 16.40 |ey| 4.83
+    top (0.5 px): (10.0,0.0) 6% (10.0,2.0) 5% (10.0,4.0) 3% (8.0,0.0) 2% (8.0,4.0) 1% (4.0,0.0) 1%  mean w -2.292
+  f5 field: 0% / 0% / 0% within 0.25/0.5/1 px, mean |ex| 16.39 |ey| 2.76
+  f5 flow L2: 0% / 0% / 0% within 0.25/0.5/1 px, mean |ex| 16.22 |ey| 4.12
+  f6 field: 0% / 0% / 0% within 0.25/0.5/1 px, mean |ex| 17.40 |ey| 3.44
+  f6 flow L2: 0% / 0% / 0% within 0.25/0.5/1 px, mean |ex| 17.85 |ey| 5.50
+  f7 field: 0% / 0% / 0% within 0.25/0.5/1 px, mean |ex| 16.32 |ey| 2.98
+  f7 flow L2: 0% / 0% / 0% within 0.25/0.5/1 px, mean |ex| 16.20 |ey| 4.66
+hard h_parallax    x3: psnr 19.20 dB (worst 14.17) errgrad 14.001 blk -0.0384 badblk 9.322% (max 12.961) temporal 13.952 lineflk 32.038 sharpflk 12.31%
+hard x3 mean: psnr 19.20 dB, badblk 9.322%, lineflk 32.038

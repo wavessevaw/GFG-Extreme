@@ -1,0 +1,11 @@
+{
+ "device": "llvmpipe (LLVM 20.1.2, 256 bits)",
+ "driver": "llvmpipe Mesa 25.2.8-0ubuntu0.24.04.5 (LLVM 20.1.2)",
+ "size": [1280, 800],
+ "scenes": [
+ ],
+ "hard": [
+  {"scene": "h_lines_slow", "mode": 3, "psnr": 28.365, "psnr_worst": 23.725, "errgrad": 8.6381, "blk": -0.00085, "severe4_pct": 0.08471, "severe4_max": 0.40781, "badblk_pct": 14.1293, "badblk_max": 20.9135, "temporal": 4.3447, "lineflk": 12.7435, "sharpflk_pct": 18.384},
+  {"scene": "h_lines_slow", "mode": 2, "psnr": 27.207, "psnr_worst": 25.210, "errgrad": 10.0850, "blk": 0.01864, "severe4_pct": 0.05647, "severe4_max": 0.13906, "badblk_pct": 16.8078, "badblk_max": 21.1271, "temporal": 4.9722, "lineflk": 14.1335, "sharpflk_pct": 29.554}
+ ]
+}

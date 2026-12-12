@@ -1,0 +1,5 @@
+clean kedavra-4.1.2-Lite.test.1
+clean kedavra-4.1.2-Lite.test.1
+upgrade kedavra-4.1.1-Lite
+upgrade kedavra-4.1.2-Lite.test.1
+upgrade kedavra-4.1.1-Lite

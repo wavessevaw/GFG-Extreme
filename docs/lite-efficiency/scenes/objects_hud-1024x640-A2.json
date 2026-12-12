@@ -1,0 +1,15 @@
+{
+ "device": "llvmpipe (LLVM 19.1.7, 256 bits)",
+ "driver": "llvmpipe Mesa 25.0.7-2+deb13u1 (LLVM 19.1.7)",
+ "size": [1024, 640],
+ "scenes": [
+  {"scene": "objects_hud", "dynamic": true, "cut_flag": 0, "bad_fraction": 0.0024, "phases": [
+   {"t": 0.333333, "psnr_gen": 34.384, "psnr_blend": 28.238, "psnr_dup": 27.332, "region_gen": 24.262, "region_blend": 19.436, "region_dup": 18.322, "mean_abs_vs_A": 1.586, "mean_abs_vs_B": 2.062, "hud_err": 0.000, "errgrad": 0.4148, "blk": -0.00329, "pass": true},
+   {"t": 0.666667, "psnr_gen": 34.329, "psnr_blend": 28.193, "psnr_dup": 27.275, "region_gen": 24.541, "region_blend": 19.480, "region_dup": 18.339, "mean_abs_vs_A": 2.024, "mean_abs_vs_B": 1.616, "hud_err": 0.000, "errgrad": 0.4165, "blk": 0.00394, "pass": true},
+   {"t": 0.500000, "psnr_gen": 34.365, "psnr_blend": 27.697, "psnr_dup": 26.266, "region_gen": 24.329, "region_blend": 19.088, "region_dup": 17.606, "mean_abs_vs_A": 1.871, "mean_abs_vs_B": 1.905, "hud_err": 0.000, "errgrad": 0.3499, "blk": -0.00398, "pass": true}
+  ]}
+ ],
+ "blockiness": {"errgrad": 0.3937, "blk": -0.00111, "outputs": 3},
+ "bench": {"reps": 61, "passes": [{"pass": "reduce", "median_ms": 0.7097, "mean_ms": 0.7145, "p95_ms": 0.7969, "p99_ms": 0.9095}, {"pass": "reduce", "median_ms": 0.1964, "mean_ms": 0.2130, "p95_ms": 0.2515, "p99_ms": 0.8632}, {"pass": "reduce", "median_ms": 0.1225, "mean_ms": 0.1273, "p95_ms": 0.1714, "p99_ms": 0.2183}, {"pass": "reduce", "median_ms": 0.0588, "mean_ms": 0.0660, "p95_ms": 0.1072, "p99_ms": 0.2209}, {"pass": "me", "median_ms": 2.8418, "mean_ms": 3.2789, "p95_ms": 5.4475, "p99_ms": 11.7254}, {"pass": "global", "median_ms": 0.5192, "mean_ms": 0.5276, "p95_ms": 0.6273, "p99_ms": 0.7226}, {"pass": "me", "median_ms": 2.6990, "mean_ms": 3.0558, "p95_ms": 5.0030, "p99_ms": 8.2807}, {"pass": "me", "median_ms": 3.4089, "mean_ms": 4.3891, "p95_ms": 8.9359, "p99_ms": 13.7179}, {"pass": "stats", "median_ms": 0.4651, "mean_ms": 0.4817, "p95_ms": 0.5573, "p99_ms": 0.6356}, {"pass": "select", "median_ms": 3.3478, "mean_ms": 3.9216, "p95_ms": 5.2777, "p99_ms": 17.5035}, {"pass": "repair", "median_ms": 0.8236, "mean_ms": 0.8647, "p95_ms": 1.0982, "p99_ms": 1.1552}, {"pass": "repair", "median_ms": 0.7497, "mean_ms": 0.8028, "p95_ms": 1.1321, "p99_ms": 1.3002}, {"pass": "g1:warp", "median_ms": 9.4944, "mean_ms": 10.4709, "p95_ms": 14.4562, "p99_ms": 33.0619}, {"pass": "g2:warp", "median_ms": 9.1236, "mean_ms": 9.6087, "p95_ms": 11.9023, "p99_ms": 18.9981}], "analysis_ms": 15.9424, "two_outputs_ms": 18.6180},
+ "failures": 0
+}

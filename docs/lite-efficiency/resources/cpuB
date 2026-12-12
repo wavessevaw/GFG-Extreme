@@ -1,0 +1,2 @@
+{"stage": "hud", "sha256": "f63c4032fa090af3cd3b3f21a447492f62eba1f64efb87d772a2fa0b12b78fc8", "median_us": 1930.707, "p95_us": 4144.51, "cpu_ms": 1009.084646}
+{"stage": "prediction", "sha256": "69155c4b3d08168bc20a27d569322139a8d2ae1b7f06543705b7c039971ad662", "median_us": 69.5145, "p95_us": 83.896, "cpu_ms": 23.58243}

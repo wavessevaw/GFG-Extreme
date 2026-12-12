@@ -1,0 +1,166 @@
+ac_compute_device_uuid's output is based on invalid pci bus info.
+/tmp/lite-package/bench/kfg_reduce.spv
+
+Compute Shader:
+*** SHADER STATS ***
+Driver pipeline hash: 11706381887914623959
+SGPRs: 128
+VGPRs: 16
+Spilled SGPRs: 0
+Spilled VGPRs: 0
+Code size: 1664
+LDS size: 0
+Scratch size: 0
+Subgroups per SIMD: 32
+Combined inputs: 0
+Combined outputs: 0
+Hash: 968217020
+Instructions: 281
+Copies: 19
+Branches: 27
+Latency: 1209
+Inverse Throughput: 76
+VMEM Clause: 7
+SMEM Clause: 10
+Pre-Sched SGPRs: 17
+Pre-Sched VGPRs: 13
+VALU: 172
+SALU: 28
+VMEM: 10
+SMEM: 13
+VOPD: 0
+********************
+
+
+/tmp/lite-package/bench/kfg_me.spv
+
+Compute Shader:
+*** SHADER STATS ***
+Driver pipeline hash: 794310340172825629
+SGPRs: 128
+VGPRs: 80
+Spilled SGPRs: 0
+Spilled VGPRs: 0
+Code size: 46948
+LDS size: 4608
+Scratch size: 0
+Subgroups per SIMD: 12
+Combined inputs: 0
+Combined outputs: 0
+Hash: 2857942149
+Instructions: 8010
+Copies: 344
+Branches: 202
+Latency: 48880
+Inverse Throughput: 15316
+VMEM Clause: 45
+SMEM Clause: 47
+Pre-Sched SGPRs: 38
+Pre-Sched VGPRs: 66
+VALU: 4453
+SALU: 602
+VMEM: 429
+SMEM: 79
+VOPD: 0
+********************
+
+
+/tmp/lite-package/bench/kfg_stats.spv
+
+Compute Shader:
+*** SHADER STATS ***
+Driver pipeline hash: 464855127604894722
+SGPRs: 128
+VGPRs: 40
+Spilled SGPRs: 0
+Spilled VGPRs: 0
+Code size: 14688
+LDS size: 25600
+Scratch size: 0
+Subgroups per SIMD: 12
+Combined inputs: 0
+Combined outputs: 0
+Hash: 2832724588
+Instructions: 2641
+Copies: 293
+Branches: 125
+Latency: 49241
+Inverse Throughput: 9848
+VMEM Clause: 18
+SMEM Clause: 21
+Pre-Sched SGPRs: 37
+Pre-Sched VGPRs: 28
+VALU: 1173
+SALU: 284
+VMEM: 22
+SMEM: 23
+VOPD: 0
+********************
+
+
+/tmp/lite-package/bench/kfg_select.spv
+
+Compute Shader:
+*** SHADER STATS ***
+Driver pipeline hash: 1726866134213846623
+SGPRs: 128
+VGPRs: 96
+Spilled SGPRs: 0
+Spilled VGPRs: 0
+Code size: 15500
+LDS size: 0
+Scratch size: 0
+Subgroups per SIMD: 10
+Combined inputs: 0
+Combined outputs: 0
+Hash: 336481946
+Instructions: 2766
+Copies: 93
+Branches: 115
+Latency: 6866
+Inverse Throughput: 1638
+VMEM Clause: 203
+SMEM Clause: 30
+Pre-Sched SGPRs: 50
+Pre-Sched VGPRs: 85
+VALU: 1573
+SALU: 390
+VMEM: 309
+SMEM: 73
+VOPD: 0
+********************
+
+
+/tmp/lite-package/bench/kfg_warp.spv
+
+Compute Shader:
+*** SHADER STATS ***
+Driver pipeline hash: 10081054993694008727
+SGPRs: 128
+VGPRs: 48
+Spilled SGPRs: 0
+Spilled VGPRs: 0
+Code size: 7660
+LDS size: 0
+Scratch size: 0
+Subgroups per SIMD: 20
+Combined inputs: 0
+Combined outputs: 0
+Hash: 864183171
+Instructions: 1460
+Copies: 100
+Branches: 46
+Latency: 8659
+Inverse Throughput: 866
+VMEM Clause: 49
+SMEM Clause: 28
+Pre-Sched SGPRs: 74
+Pre-Sched VGPRs: 47
+VALU: 990
+SALU: 196
+VMEM: 77
+SMEM: 46
+VOPD: 0
+********************
+
+

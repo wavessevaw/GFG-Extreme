@@ -1,0 +1,10 @@
+{
+ "device": "llvmpipe (LLVM 20.1.2, 256 bits)",
+ "driver": "llvmpipe Mesa 25.2.8-0ubuntu0.24.04.5 (LLVM 20.1.2)",
+ "size": [1280, 800],
+ "scenes": [
+ ],
+ "hard": [
+  {"scene": "h_turn64", "mode": 3, "psnr": 28.133, "psnr_worst": 27.090, "errgrad": 5.4335, "blk": 0.00689, "severe4_pct": 0.39431, "severe4_max": 0.69375, "badblk_pct": 4.6174, "badblk_max": 5.2618, "temporal": 5.2718, "lineflk": 10.7168, "sharpflk_pct": 12.346}
+ ]
+}
