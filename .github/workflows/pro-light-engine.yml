@@ -38,6 +38,14 @@ jobs:
           git -C gamescope checkout -q FETCH_HEAD
           git -C gamescope submodule update --init --depth 1 --recursive
           sh engine/kedavra/gamescope/apply.sh gamescope
+          # New libinput exposes a camera cover, outside the two switch
+          # events represented by pinned wlroots. Ignore only that event.
+          if grep -q LIBINPUT_SWITCH_CAMERA_LENS_COVER /usr/include/libinput.h; then
+            switch=gamescope/subprojects/wlroots/backend/libinput/switch.c
+            cat "$switch"
+            grep -q 'case LIBINPUT_SWITCH_LID:' "$switch"
+            sed -i '/case LIBINPUT_SWITCH_LID:/i\    case LIBINPUT_SWITCH_CAMERA_LENS_COVER: return;' "$switch"
+          fi
           meson setup gamescope/build gamescope --prefix=/usr --buildtype=release -Dpipewire=enabled -Denable_openvr_support=false -Denable_tests=false -Denable_gamescope_wsi_layer=false
           ninja -C gamescope/build -j2 src/gamescope src/gamescopectl
       - name: Stage native SDL2 and license notices
