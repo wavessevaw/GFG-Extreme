@@ -24,6 +24,7 @@ then width * height * 4 bytes BGRA; alpha 0 outside the panel. Width 0 hides the
 from __future__ import annotations
 
 import base64
+from collections import OrderedDict
 import json
 import math
 import os
@@ -452,10 +453,43 @@ def ring_frac(frac: Any) -> float:
     return round(max(0.0, min(1.0, float(frac))) * RING_STEPS) / RING_STEPS
 
 
-@lru_cache(maxsize=768)
-def _ring_tile(tw: int, th: int, cx: float, cy: float, size: float, width: float, frac: float, rgb: Rgb) -> bytes:
+@lru_cache(maxsize=8)
+def _track(tw, th, cx, cy, size, width):
+    """Fixed coverage and start cap of an opaque telemetry tile (not the benchmark)."""
     cv = Canvas.plain(tw, th)
-    cv.ring(cx, cy, size, width, frac, rgb)
+    r = (size - width) / 2.0
+    edge = width / 2.0 + 0.5
+    points = []
+    for y in range(max(0, math.floor(cy - size / 2) - 1), min(th, math.ceil(cy + size / 2) + 2)):
+        for x in range(max(0, math.floor(cx - size / 2) - 1), min(tw, math.ceil(cx + size / 2) + 2)):
+            dx, dy = x + 0.5 - cx, y + 0.5 - cy
+            band = min(1.0, edge - abs(math.hypot(dx, dy) - r))
+            if band <= 0:
+                continue
+            cv.blend(x, y, TRACK, band * TRACK_ALPHA)
+            start = min(1.0, edge - math.hypot(dx, dy + r))
+            points.append((x, y, dx, dy, band, math.atan2(dx, -dy) % math.tau, start))
+    return bytes(cv.px), tuple(points)
+
+
+@lru_cache(maxsize=128)
+def _ring_tile(tw: int, th: int, cx: float, cy: float, size: float, width: float, frac: float, rgb: Rgb) -> bytes:
+    track, points = _track(tw, th, cx, cy, size, width)
+    if frac <= 0:
+        return track
+    cv = Canvas.plain(tw, th, track)
+    r = (size - width) / 2.0
+    edge = width / 2.0 + 0.5
+    end = frac * 2 * math.pi
+    px, py = r * math.sin(end), -r * math.cos(end)
+    for x, y, dx, dy, band, angle, start in points:
+        arc = band
+        if frac < 1:
+            arc = max(start, band * min(1.0, (end - angle) * r + 0.5))
+            if abs(dx - px) < edge and abs(dy - py) < edge:
+                arc = max(arc, min(1.0, edge - math.hypot(dx - px, dy - py)))
+        if arc > 0:
+            cv.blend(x, y, rgb, arc)
     return bytes(cv.px)
 
 
@@ -477,7 +511,24 @@ def _base(w: int, h: int, s: float) -> bytes:
     return bytes(cv.px)
 
 
-_TILES: Dict[tuple, bytes] = {}
+_TILES = OrderedDict()
+
+
+@lru_cache(maxsize=48)
+def _tile_rows(w, h, s, x0, y0, tw, th):
+    """Precompute the exact clipping and byte offsets for a fixed HUD layout."""
+    spans = _spans(w, h, s)
+    rows = []
+    for row in range(th):
+        y = y0 + row
+        if 0 <= y < h:
+            a, b = spans[y]
+            lo, hi = max(x0, a), min(x0 + tw, b)
+            if lo < hi:
+                rows.append((slice((y*w + lo)*4, (y*w + hi)*4),
+                             slice((row*tw + lo-x0)*4, (row*tw + hi-x0)*4)))
+    return tuple(rows)
+
 
 
 def render(st: Dict[str, Any], rates: Optional[Dict[str, float]], scale: float = SCALES[0],
@@ -504,10 +555,13 @@ def render(st: Dict[str, Any], rates: Optional[Dict[str, float]], scale: float =
                it["text"], it.get("sub"), it["label"], s, tw, th, x - x0, pad_y + col / 2.0 - y0)
         tile = _TILES.get(key)
         if tile is None:
-            if len(_TILES) > 512:
-                _TILES.clear()
+            if len(_TILES) >= 192:
+                _TILES.popitem(last=False)
             tile = _TILES[key] = _item_tile(it, s, tw, th, x - x0, pad_y + col / 2.0 - y0, pad_y + col + 2 * s - y0)
-        cv.paste(x0, y0, tw, th, tile, _spans(w, h, s))
+        else:
+            _TILES.move_to_end(key)
+        for dest, source in _tile_rows(w, h, s, x0, y0, tw, th):
+            cv.px[dest] = tile[source]
         x += iw + gap
     return w, h, bytes(cv.px)
 
@@ -539,7 +593,7 @@ class Hud:
         self.path = path
         self.rates = Rates()
         self.seq = 0
-        self.last_key: Optional[str] = None
+        self.last_key: Optional[tuple] = None
         self.shown = False
         self.live: Dict[str, Any] = live_for({}, None)
 
@@ -553,7 +607,7 @@ class Hud:
         if not enabled or not fresh:
             if self.shown or self.last_key is None:
                 self.shown = False
-                self.last_key = ""
+                self.last_key = ()
                 return publish(self.path, 0, 0, b"", seq=self.seq)
             return True
         scale = scale_for(int(status.get("height") or 800))
@@ -567,7 +621,12 @@ class Hud:
             self.shown = True
             return publish(self.path,w,h,px,corner="centre",margin=0,seq=self.seq,input_mode=mode)
         items = items_for(status, rates) if extra is None else gfg_items(status, rates, extra, detail)
-        key = json.dumps([scale, corner, items], sort_keys=True, default=str)
+        # items are fresh dictionaries. Compare exactly the fields painted,
+        # including the header mode, and use the same fill steps as render().
+        mode = 1 if status.get("hud_input_version") == 1 else 0
+        key = (scale, corner, mode, tuple(
+            (it["size"], it["w"], ring_frac(it.get("frac")), tuple(it["rgb"]),
+             it["style"], it["text"], it.get("sub"), it["label"]) for it in items))
         if key == self.last_key:
             # Same picture: refresh the file time only, so Gamescope keeps showing it.
             try:
@@ -577,7 +636,7 @@ class Hud:
                 pass
         w, h, px = render(status, rates, scale, items)
         ok = publish(self.path, w, h, px, corner=corner, margin=round(12 * scale), seq=self.seq,
-                     input_mode=1 if status.get("hud_input_version") == 1 else 0)
+                     input_mode=mode)
         if ok:
             self.last_key = key
             self.shown = True

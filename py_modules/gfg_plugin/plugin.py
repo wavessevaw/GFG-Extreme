@@ -31,7 +31,7 @@ from .kedavra.install import Installer, bench
 from .legacy_cleanup import LegacyCleanup
 from .migration import Migration
 from .service import Service
-from .settings import Settings, profile_key
+from .settings import DEFAULT_PROFILE, Settings, profile_key
 from .split_control import SplitControl
 from .gpu_clock import GpuClock
 from .gpu_clock_control import GpuClockControl
@@ -210,10 +210,30 @@ class Plugin:
             self._host_cache = {"device": device_name(), "coexist": self.coexist.status()}
         return self._host_cache
 
+    async def get_sr_policy(self, apps) -> Dict[str, Any]:
+        """Read only the policy needed to undo existing Steam overrides."""
+        data = self.settings.data
+        profiles = {}
+        for app in apps:
+            key = f"app:{app}"
+            core = data["profiles"].get(key, {}).get("core") or {}
+            if "super_resolution" in core:
+                profiles[key] = {"core": {"super_resolution": core["super_resolution"]}}
+        return {"settings": {"engine": {"super_resolution": data["engine"]["super_resolution"]},
+                             "profiles": profiles}}
+
+    def _panel_info(self):
+        return self._host(), self._gate()
+
     async def get_state(self) -> Dict[str, Any]:
-        host = await self._worker(self._host)
+        now = time.monotonic()
+        if (self._host_cache and self._gate_cache and now - self._host_at < 5.0
+                and now - self._gate_at < 5.0):
+            host, gate = self._host_cache, self._gate_cache
+        else:
+            host, gate = await self._worker(self._panel_info)
         return {"version": paths.VERSION, "codename": paths.CODENAME, "live": self.state,
-                "gate": await self._worker(self._gate),
+                "gate": gate,
                 "device": host["device"],
                 "settings": self.settings.data, "profiles": self._profiles(),
                 "migration": self.migration_report, "coexist": host["coexist"],
@@ -221,8 +241,10 @@ class Plugin:
 
     def _profiles(self) -> Dict[str, Any]:
         app = (self.state or {}).get("app") or 0
-        key, _ = self.settings.profile_for(app)
-        return {"active": key, "game_key": profile_key(app), "names": {k: v["name"] for k, v in self.settings.data["profiles"].items()}}
+        profiles = self.settings.data["profiles"]
+        game_key = profile_key(app)
+        key = game_key if game_key and game_key in profiles else DEFAULT_PROFILE
+        return {"active": key, "game_key": game_key, "names": {k: v["name"] for k, v in profiles.items()}}
 
     async def set_blade(self, enabled: bool) -> Dict[str, Any]:
         if not isinstance(enabled, bool):

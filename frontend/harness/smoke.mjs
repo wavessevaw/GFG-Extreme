@@ -32,7 +32,7 @@ window.SteamClient = { Apps: {
   ToggleOverrideResolutionForInternalDisplay: id => { window.__steamCalls.push(["toggle", id]); window.__internal = !window.__internal; if (!window.__internal && window.__resetOnToggle) window.__resolution = "Default"; },
   RegisterForGameActionStart: cb => { window.__launch = cb; return {unregister: () => { window.__launch = null; }}; } } };
 window.__calls = []; window.__state = ${JSON.stringify(state)}; const __cat = ${JSON.stringify(catalog)};
-const backendCallable = (n) => async (...a) => { window.__calls.push([n, a]); return ({ get_state: () => structuredClone(window.__state), set_core: (key, tech, on) => {
+const backendCallable = (n) => async (...a) => { window.__calls.push([n, a]); return ({ get_state: () => structuredClone(window.__state), get_sr_policy: () => ({settings:structuredClone(window.__state.settings)}), set_core: (key, tech, on) => {
  const engine = window.__state.settings.engine, profile = window.__state.settings.profiles[key];
  if (tech === "focus" && !engine.super_resolution) profile.filters.focus = on;
  else if (tech === "focus") engine.sr_focus = on;
@@ -44,7 +44,11 @@ const backendCallable = (n) => async (...a) => { window.__calls.push([n, a]); re
 window.__toasts = [];
 window.__DECKY_SECRET_INTERNALS_DO_NOT_USE_OR_YOU_WILL_BE_FIRED_deckyLoaderAPIInit = { connect(version, name) {
   if (name !== ${JSON.stringify(registeredName)}) throw new Error("Unknown Decky RPC plugin: " + name);
-  return { _version: version, callable: backendCallable, toaster: { toast: t => window.__toasts.push(t) } };
+  return { _version: version, useQuickAccessVisible: () => {
+    const [visible, set] = window.React.useState(true);
+    window.__showPanel = set;
+    return visible;
+  }, callable: backendCallable, toaster: { toast: t => window.__toasts.push(t) } };
 } };`;
 const b = await chromium.launch({ args: ["--no-sandbox"], ...(process.env.GFG_CHROMIUM ? { executablePath: process.env.GFG_CHROMIUM } : {}) });
 const page = await b.newPage({ viewport: { width: 330, height: 1400 }, deviceScaleFactor: 2, hasTouch:true });
@@ -56,6 +60,17 @@ await page.addScriptTag({ content: rb.outputFiles[0].text });
 await page.addScriptTag({ content: mock + "\n" + app.outputFiles[0].text.replace(/^var GFGPlugin = /, "window.__P = ") });
 await page.evaluate(() => { const p = window.__P.default(); window.__plugin = p; window.__createRoot(document.getElementById("r")).render(p.content); });
 await page.waitForTimeout(500);
+const idleCalls = () => page.evaluate(() => window.__calls.filter(([n]) => ["get_state","get_sr_policy","get_catalog"].includes(n)).length);
+const beforeHide = await idleCalls();
+await page.evaluate(() => window.__showPanel?.(false));
+await page.waitForTimeout(4250);
+const hiddenCalls = await idleCalls() - beforeHide;
+console.log("Closed panel RPCs / 4.25s:", hiddenCalls);
+if (process.env.GFG_POLL_REFERENCE) { await b.close(); process.exit(0); }
+if (hiddenCalls) errors.push("Closed panel still polls the backend");
+await page.evaluate(() => window.__showPanel(true));
+await page.waitForTimeout(300);
+if (await idleCalls() !== beforeHide + 1) errors.push("Reopening must refresh the panel once");
 for (const [i, t] of ["Dash", "Graphics", "Engine", "Setup"].entries()) {
   await page.locator(".tab", { hasText: t }).first().click(); await page.waitForTimeout(300);
   if (outDir) await page.locator("#r").screenshot({ path: path.join(outDir, `ui-${i + 1}-${t.toLowerCase()}.png`) });
@@ -134,6 +149,7 @@ if (toasts < 2) errors.push(`Setup: ${toasts} toasts for Reinstall, want 2`);
 const launchCalls = await page.evaluate(async () => {
   window.__state.settings.engine.super_resolution = true;
   await new Promise(resolve => setTimeout(resolve, 1250));
+  window.__showPanel(false);
   window.__launch(1, "42", "LaunchApp");
   window.__launch(1, "42", "UpdateApp");
   window.__launch(1, "769", "LaunchApp");
@@ -147,6 +163,8 @@ const launchCalls = await page.evaluate(async () => {
   window.__state.settings.engine.super_resolution = false;
   await new Promise(resolve => setTimeout(resolve, 2200));
   if (window.__resolution !== "Default" || window.__internal) throw new Error("Restore failed");
+  if (!window.__calls.some(([n]) => n === "get_sr_policy")) throw new Error("Hidden recovery missing");
+  window.__showPanel(true);
   const beforeOffRun = window.__steamCalls.length;
   window.SteamClient.Apps.RunGame('42', '', 0, 0);
   await new Promise(resolve => setTimeout(resolve,150));

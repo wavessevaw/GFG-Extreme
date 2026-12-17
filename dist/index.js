@@ -181,6 +181,7 @@ var launchSettings;
 var restoreSteamResolution;
 var stateVersion = 0;
 var mutationsInFlight = 0;
+var policyRevision = 0;
 var srFor = (id, settings = launchSettings) => settings?.profiles?.["app:" + id]?.core?.super_resolution ?? settings?.engine?.super_resolution;
 var errs = { last: null, subs: /* @__PURE__ */ new Set() };
 var call = (name) => {
@@ -188,7 +189,10 @@ var call = (name) => {
   return async (...a) => {
     const mutation = ["set_core", "set_profile", "drop_game_profile", "set_section"].includes(name);
     const request = name === "get_state" || mutation ? ++stateVersion : 0;
-    if (mutation) mutationsInFlight++;
+    if (mutation) {
+      mutationsInFlight++;
+      policyRevision++;
+    }
     try {
       const r = await f(...a);
       if (mutation) {
@@ -206,11 +210,15 @@ var call = (name) => {
       errs.subs.forEach((g) => g());
       throw e;
     } finally {
-      if (mutation) mutationsInFlight--;
+      if (mutation) {
+        mutationsInFlight--;
+        policyRevision++;
+      }
     }
   };
 };
 var rpc = {
+  srPolicy: call("get_sr_policy"),
   core: call("set_core"),
   state: call("get_state"),
   catalog: call("get_catalog"),
@@ -844,7 +852,11 @@ function Gate({ g, set, version }) {
     h("div", { className: "small" }, "GFG Extreme Pro " + version.replace(/-Pro$/, ""))
   );
 }
+var keepPanel = typeof api.useQuickAccessVisible === "function";
+var useVisible = keepPanel ? api.useQuickAccessVisible : () => true;
 function Content() {
+  const visible = useVisible();
+  const catalog = R.useRef(null);
   const [s, setS] = useState(null);
   const [cat, setCat] = useState(null);
   const [tab, setTab] = useState(0);
@@ -859,17 +871,36 @@ function Content() {
     }
   }, []);
   useEffect(() => {
-    load();
-    rpc.catalog().then(setCat).catch(() => {
-    });
-    const t = setInterval(load, 1e3);
-    const f = () => bump((x) => x + 1);
-    errs.subs.add(f);
-    return () => {
-      clearInterval(t);
-      errs.subs.delete(f);
+    if (!visible) return;
+    let active = true;
+    let pending = false;
+    const poll = async () => {
+      if (pending) return;
+      pending = true;
+      try {
+        await load();
+      } finally {
+        pending = false;
+      }
     };
-  }, []);
+    poll();
+    if (!catalog.current) catalog.current = rpc.catalog().catch(() => {
+      catalog.current = null;
+      return null;
+    });
+    catalog.current.then((c) => {
+      if (active && c) setCat(c);
+    });
+    const timer = setInterval(poll, 1e3);
+    const refresh = () => bump((x) => x + 1);
+    errs.subs.add(refresh);
+    return () => {
+      active = false;
+      latest.current++;
+      clearInterval(timer);
+      errs.subs.delete(refresh);
+    };
+  }, [visible, load]);
   const set = async (f) => {
     try {
       await f();
@@ -922,9 +953,23 @@ function installSteamResolution() {
   let syncing = false;
   let rerun = false;
   let reportVersion = 0;
+  let timer;
+  const armRecovery = () => {
+    clearTimeout(timer);
+    if (!disposed && ledgerReady && (journal.size || errs.last?.name === "Steam resolution")) {
+      timer = setTimeout(async () => {
+        try {
+          await restoreDisabled();
+        } finally {
+          armRecovery();
+        }
+      }, 2e3);
+    }
+  };
   const report = (error) => {
     reportVersion++;
     errs.last = { name: "Steam resolution", message: String(error?.message || error) };
+    armRecovery();
     errs.subs.forEach((g) => g());
   };
   const key = () => account ? "gfg.sr2.resolution." + account : "";
@@ -933,6 +978,7 @@ function installSteamResolution() {
   const save = () => {
     if (!ledgerReady || !account) throw new Error("Steam account journal unavailable");
     window.localStorage.setItem(key(), JSON.stringify(Array.from(journal.entries())));
+    armRecovery();
   };
   const changeAccount = (user) => {
     if (disposed) return;
@@ -943,6 +989,7 @@ function installSteamResolution() {
     prepared.clear();
     account = next;
     ledgerReady = false;
+    clearTimeout(timer);
     if (!/^\d+$/.test(next)) return;
     try {
       for (const [id, old] of JSON.parse(window.localStorage.getItem(key()) || "[]")) {
@@ -951,6 +998,7 @@ function installSteamResolution() {
         journal.set(id, old);
       }
       ledgerReady = true;
+      armRecovery();
     } catch (e) {
       journal.clear();
       report(e);
@@ -1180,12 +1228,13 @@ function installSteamResolution() {
       } else await restore(true, s?.settings);
     })().catch(report);
   });
-  const restore = (disabledOnly = false, settings = launchSettings) => {
+  const restore = (disabledOnly = false, settings = launchSettings, scope = null) => {
     if (restoring) return restoring;
     if (disabledOnly && ![...journal.keys(), ...inflight.keys()].some((id) => srFor(id, settings) === false)) return Promise.resolve();
     restoring = (async () => {
       await Promise.allSettled(Array.from(inflight.values()));
       for (const id of journal.keys()) {
+        if (scope && !scope.has(id)) continue;
         if (disabledOnly && srFor(id, settings) !== false) continue;
         try {
           await restoreOne(id);
@@ -1213,12 +1262,16 @@ function installSteamResolution() {
       return;
     }
     syncing = true;
+    const generation = epoch;
+    const revision = policyRevision;
     const reports = reportVersion;
     try {
-      const s = await deadline(rpc.state(), 1500);
-      if (!s?.settings) return;
-      const settings = launchSettings || s.settings;
-      if (journal.size || inflight.size) await restore(true, settings);
+      const ids = [...journal.keys(), ...inflight.keys()];
+      const s = await deadline(explicit ? rpc.state() : rpc.srPolicy(ids), 1500);
+      if (disposed || generation !== epoch || !s?.settings) return;
+      if (!explicit && (revision !== policyRevision || mutationsInFlight)) return;
+      const settings = explicit ? launchSettings || s.settings : s.settings;
+      if (journal.size || inflight.size) await restore(true, settings, explicit ? null : new Set(ids));
       if (!rerun && reports === reportVersion && errs.last?.name === "Steam resolution") {
         errs.last = null;
         errs.subs.forEach((g) => g());
@@ -1234,7 +1287,7 @@ function installSteamResolution() {
     }
   };
   const requestSync = async (activeApp = 0) => {
-    await restoreDisabled(true);
+    if (journal.size || inflight.size) await restoreDisabled(true);
     if (!activeApp || disposed || !ledgerReady || mutationsInFlight) return;
     try {
       const current = await deadline(rpc.state(), 1500);
@@ -1245,12 +1298,11 @@ function installSteamResolution() {
     }
   };
   restoreSteamResolution = requestSync;
-  const timer = setInterval(restoreDisabled, 2e3);
-  restoreDisabled();
+  if (journal.size) restoreDisabled();
   return () => {
     disposed = true;
     if (restoreSteamResolution === requestSync) restoreSteamResolution = void 0;
-    clearInterval(timer);
+    clearTimeout(timer);
     sub?.unregister?.();
     accountSub?.unregister?.();
     if (hooked && apps.RunGame === wrapped) apps.RunGame = original;
@@ -1262,7 +1314,7 @@ var app_default = definePlugin(() => {
   return {
     name: "GFG Extreme Pro",
     titleView: h("div", { className: window.DFL.staticClasses.Title }, "GFG \xB7 EXTREME"),
-    alwaysRender: true,
+    alwaysRender: keepPanel,
     content: h(Content, null),
     icon: h(Icon, null),
     onDismount() {

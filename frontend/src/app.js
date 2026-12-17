@@ -13,13 +13,14 @@ let launchSettings;
 let restoreSteamResolution;
 let stateVersion = 0;
 let mutationsInFlight = 0;
+let policyRevision = 0;
 const srFor = (id, settings = launchSettings) =>
   settings?.profiles?.["app:" + id]?.core?.super_resolution ?? settings?.engine?.super_resolution;
 const errs = { last: null, subs: new Set() };
 const call = (name) => { const f = callable(name); return async (...a) => {
   const mutation = ["set_core","set_profile","drop_game_profile","set_section"].includes(name);
   const request = name === "get_state" || mutation ? ++stateVersion : 0;
-  if (mutation) mutationsInFlight++;
+  if (mutation) { mutationsInFlight++; policyRevision++; }
   try { const r = await f(...a);
     // Invalidate all requests started before a committed mutation. The next
     // authoritative state read must not be overwritten by a pre-OFF snapshot.
@@ -27,8 +28,9 @@ const call = (name) => { const f = callable(name); return async (...a) => {
     if (request === stateVersion && name === "get_state" && r?.settings) launchSettings = r.settings;
     if (errs.last && errs.last.name === name) { errs.last = null; errs.subs.forEach((g) => g()); } return r; }
   catch (e) { errs.last = { name, message: String((e && e.message) || e) }; errs.subs.forEach((g) => g()); throw e; }
-  finally { if (mutation) mutationsInFlight--; } }; };
+  finally { if (mutation) { mutationsInFlight--; policyRevision++; } } }; };
 const rpc = {
+  srPolicy: call("get_sr_policy"),
   core: call("set_core"), state: call("get_state"), catalog: call("get_catalog"), setProfile: call("set_profile"), dropGame: call("drop_game_profile"),
   srLaunch: call("sr_launch"), setSection: call("set_section"), install: call("engine_install"), uninstall: call("engine_uninstall"), reboot: call("reboot"),
   diagnose: call("diagnose"), bench: call("run_bench"), report: call("save_report"), startCapture: call("start_capture"),
@@ -451,7 +453,13 @@ function Gate({ g, set, version }) {
 }
 
 // ---------------------------------------------------------------- root
+// Decky can keep a hidden panel mounted. Launch hooks have their own
+// lifetime and must still work when the panel has never been opened.
+const keepPanel = typeof api.useQuickAccessVisible === "function";
+const useVisible = keepPanel ? api.useQuickAccessVisible : () => true;
 function Content() {
+  const visible = useVisible();
+  const catalog = R.useRef(null);
   const [s, setS] = useState(null);
   const [cat, setCat] = useState(null);
   const [tab, setTab] = useState(0);
@@ -464,7 +472,31 @@ function Content() {
       if (request === latest.current) setS(state);
     } catch (e) { /* rpc reports the operation in the panel. */ }
   }, []);
-  useEffect(() => { load(); rpc.catalog().then(setCat).catch(() => {}); const t = setInterval(load, 1000); const f = () => bump((x) => x + 1); errs.subs.add(f); return () => { clearInterval(t); errs.subs.delete(f); }; }, []);
+  useEffect(() => {
+    if (!visible) return;
+    let active = true;
+    let pending = false;
+    const poll = async () => {
+      if (pending) return;
+      pending = true;
+      try { await load(); } finally { pending = false; }
+    };
+    poll();
+    if (!catalog.current) catalog.current = rpc.catalog().catch(() => {
+      catalog.current = null;
+      return null;
+    });
+    catalog.current.then(c => { if (active && c) setCat(c); });
+    const timer = setInterval(poll, 1000);
+    const refresh = () => bump(x => x + 1);
+    errs.subs.add(refresh);
+    return () => {
+      active = false;
+      latest.current++;
+      clearInterval(timer);
+      errs.subs.delete(refresh);
+    };
+  }, [visible, load]);
   const set = async (f) => { try { await f(); } catch (e) {} load(); };
   const step = (d) => setTab((t) => (t + d + TABS.length) % TABS.length);
   const GB = (window.DFL && window.DFL.GamepadButton) || {};
@@ -498,13 +530,23 @@ function installSteamResolution() {
   let syncing = false;
   let rerun = false;
   let reportVersion = 0;
-  const report = (error) => { reportVersion++; errs.last = { name: "Steam resolution", message: String(error?.message || error) }; errs.subs.forEach(g => g()); };
+  let timer;
+  const armRecovery = () => {
+    clearTimeout(timer);
+    if (!disposed && ledgerReady && (journal.size || errs.last?.name === "Steam resolution")) {
+      timer = setTimeout(async () => {
+        try { await restoreDisabled(); } finally { armRecovery(); }
+      }, 2000);
+    }
+  };
+  const report = (error) => { reportVersion++; errs.last = { name: "Steam resolution", message: String(error?.message || error) }; armRecovery(); errs.subs.forEach(g => g()); };
   const key = () => account ? "gfg.sr2.resolution." + account : "";
   let epoch = 0;
   let ledgerReady = false;
   const save = () => {
     if (!ledgerReady || !account) throw new Error("Steam account journal unavailable");
     window.localStorage.setItem(key(), JSON.stringify(Array.from(journal.entries())));
+    armRecovery();
   };
   const changeAccount = user => {
     if (disposed) return;
@@ -515,6 +557,7 @@ function installSteamResolution() {
     prepared.clear();
     account = next;
     ledgerReady = false;
+    clearTimeout(timer);
     if (!/^\d+$/.test(next)) return;
     try {
       for (const [id, old] of JSON.parse(window.localStorage.getItem(key()) || "[]")) {
@@ -523,6 +566,7 @@ function installSteamResolution() {
         journal.set(id, old);
       }
       ledgerReady = true;
+      armRecovery();
     } catch (e) { journal.clear(); report(e); }
   };
   changeAccount(window.App?.m_CurrentUser);
@@ -714,12 +758,15 @@ function installSteamResolution() {
       } else await restore(true, s?.settings);
     })().catch(report);
   });
-  const restore = (disabledOnly = false, settings = launchSettings) => {
+  const restore = (disabledOnly = false, settings = launchSettings, scope = null) => {
     if (restoring) return restoring;
     if (disabledOnly && ![...journal.keys(), ...inflight.keys()].some(id => srFor(id, settings) === false)) return Promise.resolve();
     restoring = (async () => {
       await Promise.allSettled(Array.from(inflight.values()));
       for (const id of journal.keys()) {
+        // An app launched while recovery was awaiting its policy was not
+        // in that snapshot. Never infer its preference from the default.
+        if (scope && !scope.has(id)) continue;
         if (disabledOnly && srFor(id, settings) !== false) continue;
         try { await restoreOne(id); } catch (e) { report(e); }
       }
@@ -739,12 +786,18 @@ function installSteamResolution() {
       return;
     }
     syncing = true;
+    const generation = epoch;
+    const revision = policyRevision;
     const reports = reportVersion;
     try {
-      const s = await deadline(rpc.state(), 1500);
-      if (!s?.settings) return;
-      const settings = launchSettings || s.settings;
-      if (journal.size || inflight.size) await restore(true, settings);
+      // Only a live launch may authorize a new override. Recovery needs
+      // the SR switch for journalled apps, never telemetry or host probes.
+      const ids = [...journal.keys(), ...inflight.keys()];
+      const s = await deadline(explicit ? rpc.state() : rpc.srPolicy(ids), 1500);
+      if (disposed || generation !== epoch || !s?.settings) return;
+      if (!explicit && (revision !== policyRevision || mutationsInFlight)) return;
+      const settings = explicit ? (launchSettings || s.settings) : s.settings;
+      if (journal.size || inflight.size) await restore(true, settings, explicit ? null : new Set(ids));
       // Recovery only. A timer must never create a new Steam override.
       if (!rerun && reports === reportVersion && errs.last?.name === "Steam resolution") {
         errs.last = null;
@@ -760,7 +813,7 @@ function installSteamResolution() {
     }
   };
   const requestSync = async (activeApp=0) => {
-    await restoreDisabled(true);
+    if (journal.size || inflight.size) await restoreDisabled(true);
     if (!activeApp || disposed || !ledgerReady || mutationsInFlight) return;
     try {
       const current = await deadline(rpc.state(), 1500);
@@ -772,12 +825,11 @@ function installSteamResolution() {
     } catch (e) { report(e); }
   };
   restoreSteamResolution = requestSync;
-  const timer = setInterval(restoreDisabled, 2000);
-  restoreDisabled();
+  if (journal.size) restoreDisabled();
   return () => {
     disposed = true;
     if (restoreSteamResolution === requestSync) restoreSteamResolution = void 0;
-    clearInterval(timer);
+    clearTimeout(timer);
     sub?.unregister?.();
     accountSub?.unregister?.();
     if (hooked && apps.RunGame === wrapped) apps.RunGame = original;
@@ -790,7 +842,7 @@ export default definePlugin(() => {
   return {
   name: "GFG Extreme Pro",
   titleView: h("div", { className: window.DFL.staticClasses.Title }, "GFG · EXTREME"),
-  alwaysRender: true,
+  alwaysRender: keepPanel,
   content: h(Content, null),
   icon: h(Icon, null),
   onDismount() { disposeSteamResolution(); },
