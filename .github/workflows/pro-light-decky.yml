@@ -1,0 +1,96 @@
+name: Pro Test 3 Decky
+on:
+  push:
+    branches: [test/pro-411-light]
+    paths-ignore:
+      - 'docs/**'
+      - '.github/workflows/pro-light-engine.yml'
+permissions:
+  actions: read
+  contents: read
+env:
+  NATIVE_RUN: '50066381227'
+  NATIVE_COMMIT: a83de0fef2a5f601556640641c62c3bdcecabc0a
+jobs:
+  package:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/checkout@v4
+        with:
+          ref: 7632f3e960318d48b0528478d3acbb3be3318102
+          path: previous
+      - name: Verify native provenance and unchanged harness
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          test "$(gh run view "$NATIVE_RUN" --json headSha,conclusion --jq '.headSha + ":" + .conclusion')" = "$NATIVE_COMMIT:success"
+          git diff --exit-code "$NATIVE_COMMIT" HEAD -- .github/workflows/pro-light-engine.yml tools/audit41/stack.c tools/audit41/build_bench.sh
+          (cd previous/test-builds && sha256sum -c SHA256SUMS.txt)
+          unzip -q previous/test-builds/*Pro_test_2.zip -d "$RUNNER_TEMP/base"
+      - uses: actions/download-artifact@v4
+        with:
+          name: pro3-engine
+          run-id: ${{ env.NATIVE_RUN }}
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: pro3-bench
+          run-id: ${{ env.NATIVE_RUN }}
+          github-token: ${{ github.token }}
+      - name: Rebuild UI and compare controller replays
+        run: |
+          npm ci
+          npm run build
+          git diff --exit-code dist/index.js
+          git worktree add --detach "$RUNNER_TEMP/control" e463c5eeb7974f653259176c3af52ff9398ffd46
+          for ref in "$RUNNER_TEMP/control" .; do
+            d=$(mktemp -d)
+            python3 tools/pro_efficiency/control_replay.py "$ref" > "$d/controller"
+            for t in hud_load hud_replay; do
+              python3 "tools/pro_efficiency/$t.py" "$ref" | jq -r .sha256 > "$d/$t"
+            done
+            if [ "$ref" = . ]; then diff -r "$base" "$d"; else base="$d"; fi
+          done
+      - name: Test engine, install and update from Test 2
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y libegl1 libgles2 libgbm1 libpulse0 libpipewire-0.3-0 mesa-vulkan-drivers python3-numpy python3-pil
+          tar -xzf engine-input.tar.gz
+          tar -xzf bench.tar.gz
+          bash scripts/build_release.sh 4.1.1-Pro.test.3 "$PWD/runtime" out "$PWD/bench"
+          python3 tools/audit41/validate_zip.py out/*.zip previous/test-builds/*Pro_test_2.zip
+          /usr/bin/python3 tools/pro_efficiency/focus_blade.py "$RUNNER_TEMP/base/GFG-Extreme/bench" bench
+          unzip -q out/*.zip -d "$RUNNER_TEMP/final"
+          npx playwright-core install --with-deps chromium
+          GFG_PACKAGE_ROOT="$RUNNER_TEMP/final/GFG-Extreme" npm run test:frontend
+      - uses: actions/upload-artifact@v4
+        with:
+          name: GFG-Extreme-Pro-Test-3-Decky
+          path: out/
+
+  test-download:
+    if: github.ref == 'refs/heads/test/pro-411-light'
+    needs: package
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: GFG-Extreme-Pro-Test-3-Decky
+          path: test-builds
+      - name: Keep the verified Decky ZIP on an isolated test branch only
+        run: |
+          cd test-builds
+          sha256sum -c SHA256SUMS.txt
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -f -- GFG-Extreme-v4_1_1-Pro_test_3.zip SHA256SUMS.txt
+          git commit -m 'Provide tested Pro Test 3 Decky ZIP [skip ci]'
+          git push origin HEAD:refs/heads/test/pro-411-light-qa
