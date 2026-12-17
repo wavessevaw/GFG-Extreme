@@ -1,0 +1,101 @@
+name: Pro Test 3 native engine
+on:
+  push:
+    branches: [test/pro-411-light]
+    paths: ['.github/workflows/pro-light-engine.yml', 'tools/audit41/stack.c', 'tools/audit41/build_bench.sh']
+permissions:
+  contents: read
+env:
+  ENGINE_SHA: 84b30e8b8c74b2c45d8b1a951df67885e5ae5a89
+jobs:
+  runtime:
+    runs-on: ubuntu-24.04
+    container: archlinux:base-devel
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Install build toolchain
+        run: |
+          pacman -Syu --noconfirm --needed base-devel git meson ninja cmake glslang vulkan-headers \
+            wayland wayland-protocols libx11 libxcomposite libxdamage libxext libxfixes libxkbcommon \
+            libxmu libxrender libxres libxtst libxxf86vm libxcursor libxi libdrm libinput seatd sdl2 \
+            libdecor luajit libavif libcap pipewire libei hwdata lcms2 glm benchmark pixman \
+            vulkan-icd-loader xcb-util-errors xcb-util-wm xorg-xwayland libdisplay-info libliftoff \
+            licenses libsamplerate libpulse libxss libglvnd python patchelf curl zip
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: wavessevaw/GSF_Kedavra
+          ref: ${{ env.ENGINE_SHA }}
+          path: engine
+      - name: Build pinned Gamescope
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          pin=$(sed -n 's/^GAMESCOPE_COMMIT=//p' engine/kedavra/gamescope/apply.sh)
+          git init -q gamescope
+          git -C gamescope fetch -q --depth 1 https://github.com/ValveSoftware/gamescope.git "$pin"
+          git -C gamescope checkout -q FETCH_HEAD
+          git -C gamescope submodule update --init --depth 1 --recursive
+          sh engine/kedavra/gamescope/apply.sh gamescope
+          meson setup gamescope/build gamescope --prefix=/usr --buildtype=release -Dpipewire=enabled -Denable_openvr_support=false -Denable_tests=false -Denable_gamescope_wsi_layer=false
+          ninja -C gamescope/build -j2 src/gamescope src/gamescopectl
+      - name: Stage native SDL2 and license notices
+        run: |
+          mkdir -p sdl notices/licenses out
+          curl --fail --location --retry 3 -o sdl/native.deb 'https://deb.debian.org/debian/pool/main/libs/libsdl2/libsdl2-2.0-0_2.32.4+dfsg-1_amd64.deb'
+          (cd sdl && ar x native.deb && tar -xf data.tar.*)
+          SDL="$PWD/sdl/usr/lib/x86_64-linux-gnu/libSDL2-2.0.so.0"
+          echo "ee3ccdd9b5fead3ea6b55622df02b962ef7f0afd6dc193139e5b9c088f56a43f  $SDL" | sha256sum -c
+          echo "KFG_NATIVE_SDL2=$SDL" >> "$GITHUB_ENV"
+          cp gamescope/LICENSE notices/licenses/Gamescope
+          cp engine/LICENSE.md notices/licenses/GSF-Kedavra.md
+          cp engine/kedavra/shaders/THIRD_PARTY.md notices/licenses/
+          cp sdl/usr/share/doc/libsdl2-2.0-0/copyright notices/licenses/native-SDL2
+          # Container images exclude some documentation targeted by license symlinks.
+          # Include available license texts and retain a list of the unavailable targets.
+          (cd /usr/share/licenses && find -L . -type f -print0 | sort -z | tar --null -T - -chf -) | (mkdir -p notices/licenses/arch && tar -xf - -C notices/licenses/arch)
+          find -L /usr/share/licenses -type l | sort > notices/unresolved-system-license-links.txt
+          pacman -Q > notices/packages.txt
+      - name: Stage engine and extract embedded shaders
+        run: |
+          make -C engine/kedavra test-sched
+          g++ -std=c++17 -Iengine/kedavra/engine engine/kedavra/sched/test_post_targets.cpp -o /tmp/post && /tmp/post
+          g++ -std=c++17 -Iengine/kedavra/gamescope/src/kfg engine/kedavra/sched/test_plan_bindings.cpp -o /tmp/bind && /tmp/bind
+          g++ -std=c++17 -Iengine/kedavra/gamescope/src/kfg engine/kedavra/sched/test_pro_hud_file.cpp -o /tmp/hud && /tmp/hud
+          version=4.1.1-Pro.test.3
+          sh engine/kedavra/gamescope/bundle.sh gamescope/build runtime "kedavra-$version"
+          cp -R notices runtime/share
+          mkdir -p bench
+          python3 tools/audit41/extract.py gamescope/build/src/gamescope.p runtime/bin/gamescope bench
+          tar -czf engine-input.tar.gz runtime bench
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pro3-engine
+          path: engine-input.tar.gz
+
+  bench:
+    needs: runtime
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: wavessevaw/GSF_Kedavra
+          ref: ${{ env.ENGINE_SHA }}
+          path: engine
+      - uses: actions/download-artifact@v4
+        with:
+          name: pro3-engine
+      - run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y libvulkan-dev mesa-vulkan-drivers spirv-tools
+          tar -xzf engine-input.tar.gz
+          bash tools/audit41/build_bench.sh engine bench
+          for p in bench/*.spv; do spirv-val --target-env vulkan1.3 --scalar-block-layout "$p"; done
+          bench/kfg_posttest --spv bench
+          tar -czf bench.tar.gz bench
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pro3-bench
+          path: bench.tar.gz

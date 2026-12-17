@@ -12,21 +12,25 @@ static int compare_ms(const void *a, const void *b)
 
 int main(int argc, char **argv)
 {
-    enum { W = 1024, H = 640, X = 1280, Y = 800 };
-    static uint8_t input[W * H * 4], output[X * Y * 4];
+    enum { X = 1280, Y = 800 };
+    static uint8_t input[X * Y * 4], output[X * Y * 4];
     kfg_vk vk;
     sr4_test_env env = {0};
-    bool bench = false, reference = false, use_focus = true, use_blade = true, blade_cycle = false;
+    bool bench = false, native = false, use_focus = true, use_blade = true, blade_cycle = false;
     for (int i = 2; i < argc; ++i) {
         if (!strcmp(argv[i], "--benchmark")) bench = true;
         else if (!strcmp(argv[i], "--audit-reference")) return 2;
-        else if (!strcmp(argv[i], "--light")) reference = false;
+        else if (!strcmp(argv[i], "--light")) native = false;
+        else if (!strcmp(argv[i], "--native")) native = true;
         else if (!strcmp(argv[i], "--blade-cycle")) blade_cycle = true;
         else if (!strcmp(argv[i], "--no-focus")) use_focus = false;
         else if (!strcmp(argv[i], "--no-blade")) use_blade = false;
         else return 2;
     }
-    if (blade_cycle && (bench || !use_blade)) return 2;
+    if (blade_cycle && (bench || !use_blade || (native && !use_focus))) return 2;
+    if (native && (bench || (!use_focus && !use_blade))) return 2;
+    const unsigned W = native ? X : 1024, H = native ? Y : 640;
+    const size_t input_size = W * H * 4;
     if (argc < 2 || kfg_vk_init(&vk, argv[1], 0)) return 1;
     VkFormat fmt = kfg_vk_format(KFG_FORMAT_RGBA8);
     for (unsigned i = 0; i < 3; ++i)
@@ -38,15 +42,20 @@ int main(int argc, char **argv)
     kfg_image_ref scaled = kfg_ref(KFG_ROLE_COLOR, 1, 0);
     kfg_image_ref focused = kfg_ref(KFG_ROLE_COLOR, 2, 0);
     kfg_image_ref final = kfg_ref(KFG_ROLE_OUTPUT, 0, 0);
-    kfg_pass *sr = kfg_plan_add(&plan, reference ? KFG_SHADER_SR_MERGE : KFG_SHADER_SEP6,
-                                use_focus || use_blade ? scaled : final, "SR");
-    sr->slots[0] = input_ref;
-    sr->nslots = 1;
-    sr->params.src_size[0] = W; sr->params.src_size[1] = H;
-    sr->params.dst_size[0] = X; sr->params.dst_size[1] = Y;
-    sr->params.level = 9; sr->params.flags = 3 | (2 << 8);
-    sr->groups[0] = X / (reference ? 20 : 10); sr->groups[1] = Y / 20;
-    const char *names[4] = {"sr"};
+    const char *names[4] = {0};
+    if (native) {
+        scaled = input_ref;
+    } else {
+        names[0] = "sr";
+        kfg_pass *sr = kfg_plan_add(&plan, KFG_SHADER_SEP6,
+                                    use_focus || use_blade ? scaled : final, "SR");
+        sr->slots[0] = input_ref;
+        sr->nslots = 1;
+        sr->params.src_size[0] = W; sr->params.src_size[1] = H;
+        sr->params.dst_size[0] = X; sr->params.dst_size[1] = Y;
+        sr->params.level = 9; sr->params.flags = 3 | (2 << 8);
+        sr->groups[0] = X / 10; sr->groups[1] = Y / 20;
+    }
     if (use_focus) {
         kfg_post_cfg cfg;
         char error[128];
@@ -63,7 +72,7 @@ int main(int argc, char **argv)
         names[plan.n] = "blade";
         kfg_pass *blade = kfg_post_pass(&plan, KFG_SHADER_POST, final, "Blade", X, Y);
         blade->slots[0] = use_focus ? focused : scaled; blade->nslots = 1;
-        blade->params.level = 7; blade->params.flags = 1 | (use_focus ? 2 : 0);
+        blade->params.level = 7; blade->params.flags = (native ? 0 : 1) | (use_focus ? 2 : 0);
     }
     names[plan.n] = "stack";
     kfg_plan bypass=plan;
@@ -79,7 +88,7 @@ int main(int argc, char **argv)
                 input[i*4] = 45 + c; input[i*4+1] = 66 + c;
                 input[i*4+2] = 33 + c; input[i*4+3] = 255;
             }
-        } else if ((bytes = fread(input, 1, sizeof(input), stdin)) != sizeof(input)) {
+        } else if ((bytes = fread(input, 1, input_size, stdin)) != input_size) {
             break;
         }
         const kfg_plan *active = blade_cycle && !(frame&1u) ? &bypass : &plan;
