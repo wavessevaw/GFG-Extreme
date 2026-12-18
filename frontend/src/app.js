@@ -106,7 +106,7 @@ function Dash({ s, act, busy }) {
     : h(Ring, { ...({ side: { size: 112, stroke: 7 }, classic: { size: 176, stroke: 9 }, compact: { size: 128, stroke: 7 } }[layout]), frac: (fps || 0) / refresh, label: fmt(fps), sub: real !== null ? Math.round(real) + " REAL" : "" });
   const status = h("div", { className: "st" },
     h("h3", null, h("b", null, multText(refresh, point, eng)), point ? ` · ${point} FPS` : ""),
-    h("p", null, head, h("br"), live.game ? `${gameName(live.app)} · ${(OBJ[live.objective] || [live.objective])[0]}` : body),
+    h("p", null, head, h("br"), live.game ? `${s.title} · ${(OBJ[live.objective] || [live.objective])[0]}` : body),
     h("div", { className: "phase" }, PHASES.map((p) => h("span", { key: p, className: p === ph ? "on" : "" }, p))));
   const cap=num(sen.cpu_cap_khz), max=num(sen.cpu_max_khz);
   const cpuGhz=cap!==null&&max!==null&&cap<max?(cap/1e6).toFixed(1):null;
@@ -138,17 +138,48 @@ function Dash({ s, act, busy }) {
     h(Card,{cls:"hud-card"},h(Row,{k:"HUD",first:true},h(Tog,{on:s.hud===true,disabled:busy,onChange:v=>act("set_hud",v)}))));
 }
 
-function Gate({g,act,busy}) {
+function Gate({g,act,busy,version}) {
   const reboot=g.state==="reboot";
   const tiles=(a,b)=>h("div",{className:"steps"},h("div",{className:"st "+a},h("b",null,"1"),"Install"),h("div",{className:"st "+b},h("b",null,"2"),"Reboot"),h("div",{className:"st"},h("b",null,"3"),"Play"));
   const label=reboot?"Reboot now":g.replace?"Replace engine":g.state==="failed"?"Try again":g.update?"Update engine":"Install engine";
-  return h("div",{className:"card hero col gate"},h("img",{className:"wolf",src:LOGO}),h("div",{className:"gh"},reboot?"Reboot to start the engine":g.replace?"Replace the KEDAVRA engine":"Install the KEDAVRA engine"),h("div",{className:"gp"},reboot?"Installed. Gamescope KEDAVRA starts with the next boot.":g.replace?"Replace the previous engine and reboot once.":"Install the generation-only engine, then reboot."),tiles(reboot?"done":"on",reboot?"on":""),h(Focusable,{className:"btn red",label,disabled:busy,onClick:()=>act(reboot?"reboot":"engine_install")},busy?"Applying…":label),g.error&&!g.error.includes("Remove the Pro engine from Setup")?h("div",{className:"note bad"},g.error):null,h("div",{className:"small"},"GFG Extreme 4.1.1"));
+  return h("div",{className:"card hero col gate"},h("img",{className:"wolf",src:LOGO}),h("div",{className:"gh"},reboot?"Reboot to start the engine":g.replace?"Replace the KEDAVRA engine":"Install the KEDAVRA engine"),h("div",{className:"gp"},reboot?"Installed. Gamescope KEDAVRA starts with the next boot.":g.replace?"Replace the previous engine and reboot once.":"Install the generation-only engine, then reboot."),tiles(reboot?"done":"on",reboot?"on":""),h(Focusable,{className:"btn red",label,disabled:busy,onClick:()=>act(reboot?"reboot":"engine_install")},busy?"Applying…":label),g.error&&!g.error.includes("Remove the Pro engine from Setup")?h("div",{className:"note bad"},g.error):null,h("div",{className:"small"},"GFG Extreme " + version));
+}
+// Keep the panel unmounted when Decky allows it. Some versions also
+// retain a mounted view across QAM transitions.
+const useVisible = typeof api.useQuickAccessVisible === "function" ? api.useQuickAccessVisible : () => true;
+function sameView(a,b) {
+ if (Object.is(a,b)) return true;
+ if (!a || !b || typeof a !== "object" || typeof b !== "object") return false;
+ const keys=Object.keys(a);
+ return keys.length===Object.keys(b).length && keys.every(k=>sameView(a[k],b[k]));
 }
 function Content(){
  const [s,setS]=useState(null),[error,setError]=useState(""),[busy,setBusy]=useState(false);
  const lock=useRef(false),seq=useRef(0);
- async function read(){const id=++seq.current;try{const next=await rpc.get_state();if(id===seq.current){setS(next);setError("")}}catch(e){if(id===seq.current)setError(String(e?.message||e))}}
- useEffect(()=>{read();const t=setInterval(()=>{if(!lock.current)read()},1000);return()=>{clearInterval(t);seq.current++}},[]);
+ const visible=useVisible();
+ async function read(){
+  const id=++seq.current;
+  try {
+   const next=await rpc.get_state(true);
+   if(id!==seq.current)return;
+   // Steam can publish the title after the first valid game snapshot.
+   const view={...next,title:next.live?.game?gameName(next.live.app):""};
+   setS(previous=>sameView(previous,view)?previous:view);
+   setError("");
+  } catch(e) { if(id===seq.current)setError(String(e?.message||e)); }
+ }
+ useEffect(()=>{
+  if(!visible)return;
+  let pending=false;
+  async function poll(){
+   if(pending||lock.current)return;
+   pending=true;
+   try { await read(); } finally { pending=false; }
+  }
+  poll();
+  const timer=setInterval(poll,1000);
+  return()=>{clearInterval(timer);seq.current++};
+ },[visible]);
  async function act(name,...args){
   if(lock.current)return;lock.current=true;seq.current++;setBusy(true);setError("");
   try{const r=await rpc[name](...args);if(r?.ok===false)throw Error(r.error||"Operation failed");await read()}
@@ -158,7 +189,7 @@ function Content(){
  return h(Focusable,{className:"gfg"},h(Style),
   h("div",{className:"top"},h("div",{className:"brand"},h("img",{src:LOGO}),"GFG ·",h("b",null,"EXTREME")),h("div",{className:"chip"},h("i"),s?.live?.dock?"Dock":s?.device||"Steam Deck")),
   error?h("div",{className:"err",role:"alert"},error):null,
-  !s?(error?h(Focusable,{className:"btn",label:"Retry",onClick:read},"Retry"):h("div",{className:"sub"},"Loading…")):s.gate?.state!=="ready"?h(Gate,{g:s.gate||{},act,busy}):h(Dash,{s,act,busy}));
+  !s?(error?h(Focusable,{className:"btn",label:"Retry",onClick:read},"Retry"):h("div",{className:"sub"},"Loading…")):s.gate?.state!=="ready"?h(Gate,{g:s.gate||{},act,busy,version:s.version}):h(Dash,{s,act,busy}));
 }
 const Icon=()=>h("img",{src:LOGO,width:20,height:20});
 export default definePlugin(()=>({name:"GFG Extreme Lite",titleView:h("div",{className:window.DFL?.staticClasses?.Title},"GFG · EXTREME"),alwaysRender:false,content:h(Content),icon:h(Icon)}));

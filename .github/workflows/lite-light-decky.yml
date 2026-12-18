@@ -1,0 +1,84 @@
+name: Lite Test 2 Decky
+on:
+  push:
+    branches: [test/lite-412-light]
+    paths-ignore: ['docs/**']
+permissions:
+  actions: read
+  contents: read
+jobs:
+  package:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          ref: bb35ebc3a98438f40ba3b080bb13df14fc8e538a
+          path: previous
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Verify the exact Lite Test 1 runtime and network source
+        run: |
+          cd previous/test-builds
+          echo '79a73139e83b178e56bef2c0442f86c0a5b2edf0299cf974f957d39a11a91bea  GFG-Extreme-v4_1_2-Lite_test_1.zip' | sha256sum -c -
+          unzip -q GFG-Extreme-v4_1_2-Lite_test_1.zip -d "$RUNNER_TEMP/base"
+          cp "$RUNNER_TEMP/base/GFG-Extreme/py_modules/gfg_plugin/data/kng-single.json" "$GITHUB_WORKSPACE/py_modules/gfg_plugin/data/"
+      - name: Rebuild UI and compare controller and HUD replays
+        env:
+          GFG_EXPERIMENTAL_KNG: '1'
+        run: |
+          npm ci
+          npm run build
+          git diff --exit-code dist/index.js
+          python3 -m unittest discover -s tests -p test_kng_integration.py
+          for ref in "$RUNNER_TEMP/base/GFG-Extreme" .; do
+            d=$(mktemp -d)
+            python3 tools/lite_efficiency/control_io.py "$ref" > "$d/controller"
+            python3 tools/lite_efficiency/hud_exact.py "$ref" > "$d/arcs"
+            for t in hud_load replay; do
+              python3 "tools/lite_efficiency/$t.py" "$ref" | jq -r .sha256 > "$d/$t"
+            done
+            if [ "$ref" = . ]; then diff -r "$base" "$d"; else base="$d"; fi
+          done
+        shell: bash
+      - name: Reproduce ZIP, test installation, engine and packaged dashboard
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y libegl1 libgles2 libgbm1 libpulse0 libpipewire-0.3-0
+          for dir in out out2; do
+            bash scripts/build_lite.sh "$RUNNER_TEMP/base/GFG-Extreme/runtime" "$dir"
+          done
+          cmp out/*.zip out2/*.zip
+          unzip -q out/*.zip -d "$RUNNER_TEMP/final"
+          python3 tools/lite_efficiency/verify_test2.py "$RUNNER_TEMP/base/GFG-Extreme" "$RUNNER_TEMP/final/GFG-Extreme"
+          npx playwright-core install --with-deps chromium
+          GFG_PACKAGE_ROOT="$RUNNER_TEMP/final/GFG-Extreme" npm run test:frontend
+      - uses: actions/upload-artifact@v4
+        with:
+          name: GFG-Extreme-Lite-Test-2-Decky
+          path: out/
+
+  test-download:
+    if: github.ref == 'refs/heads/test/lite-412-light'
+    needs: package
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: GFG-Extreme-Lite-Test-2-Decky
+          path: test-builds
+      - name: Keep the verified Decky ZIP on an isolated test branch only
+        run: |
+          cd test-builds
+          sha256sum -c SHA256SUMS.txt
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -f -- GFG-Extreme-v4_1_2-Lite_test_2.zip SHA256SUMS.txt
+          git commit -m 'Provide tested Lite Test 2 Decky ZIP [skip ci]'
+          git push origin HEAD:refs/heads/test/lite-412-light-qa

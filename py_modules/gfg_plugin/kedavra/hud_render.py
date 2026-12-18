@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import base64
+import sys
+from bisect import bisect_left, bisect_right
 import json
 import math
 import zlib
@@ -72,6 +74,27 @@ def _digit_mid(style: str) -> float:
     return g["y0"] + g["h"] / 2.0
 
 
+def _word(rgb):
+    return int.from_bytes(bytes((*reversed(rgb), 255)), sys.byteorder)
+
+
+_PANEL_WORD = _word(PANEL)
+
+
+@lru_cache(maxsize=4)
+def _ink(rgb):
+    # Match blend's arithmetic and rounding on the opaque background.
+    return tuple(_word(tuple(round(b + (c - b) * (a / 255.0))
+                             for c, b in zip(rgb, PANEL))) for a in range(256))
+
+
+@lru_cache(maxsize=384)
+def _glyph(encoded, width, rgb):
+    ink = _ink(rgb)
+    return tuple((i % width, i // width, ink[a], a / 255.0)
+                 for i, a in enumerate(_coverage(encoded)) if a)
+
+
 class Canvas:
     """BGRA pixels on an opaque rounded panel; alpha 0 outside it."""
 
@@ -138,15 +161,19 @@ class Canvas:
         space = font["glyphs"][" "]
         # Whole-pixel pen steps: small letters keep even gaps instead of jittering by rounding.
         x = float(round(cx - self.text_width(text, style) / 2.0))
+        pixels = memoryview(self.px).cast("I")
         for ch in text:
             g = font["glyphs"].get(ch, space)
-            cov = _coverage(g["a"])
             gx, gy = round(x + g["x0"]), round(top + g["y0"])
-            for row in range(g["h"]):
-                for col in range(g["w"]):
-                    a = cov[row * g["w"] + col]
-                    if a:
-                        self.blend(gx + col, gy + row, rgb, a / 255.0)
+            for col, row, ink, alpha in _glyph(g["a"], g["w"], rgb):
+                px, py = gx + col, gy + row
+                if 0 <= px < self.w and 0 <= py < self.h:
+                    idx = py * self.w + px
+                    if pixels[idx] == _PANEL_WORD:
+                        pixels[idx] = ink
+                    else:
+                        # Antialiasing can overlap another glyph or the ring.
+                        self.blend(px, py, rgb, alpha)
             x += _advance(font, g)
 
 
@@ -225,27 +252,60 @@ def _ring_geometry(tw, th, cx, cy, size, width):
             angle = math.atan2(dx, -dy) % (2 * math.pi)
             start_cap = max(0.0, min(1.0, edge - math.hypot(dx, dy + radius)))
             support.append((x, y, dx, dy, band, angle, start_cap))
-    return bytes(cv.px), support
+    support.sort(key=lambda point: point[5])
+    return (bytes(cv.px), tuple(support), tuple(p[5] for p in support),
+            tuple(y * tw + x for x, y, *_ in support))
 
 
-@lru_cache(maxsize=128)
+@lru_cache(maxsize=12)
+def _arc_images(tw, th, cx, cy, size, width, rgb):
+    """Fixed pixels on either side of the moving end of a clockwise arc."""
+    track, support, _, _ = _ring_geometry(tw, th, cx, cy, size, width)
+    cap, filled = Canvas.plain(tw, th), Canvas.plain(tw, th)
+    cap.px[:], filled.px[:] = track, track
+    for x, y, _, _, band, _, start in support:
+        cap.blend(x, y, rgb, start)
+        filled.blend(x, y, rgb, band)
+    return bytes(cap.px), bytes(filled.px)
+
+
+@lru_cache(maxsize=48)
 def _ring_tile(tw: int, th: int, cx: float, cy: float, size: float, width: float, frac: float, rgb: Rgb) -> bytes:
-    track, support = _ring_geometry(tw, th, cx, cy, size, width)
+    track, support, angles, offsets = _ring_geometry(tw, th, cx, cy, size, width)
     if frac <= 0:
         return track
-    cv = Canvas.__new__(Canvas)
-    cv.w, cv.h, cv.px = tw, th, bytearray(track)
+    cap, filled = _arc_images(tw, th, cx, cy, size, width, rgb)
+    if frac >= 1:
+        return filled
     radius = (size - width) / 2.0
     edge = width / 2.0 + 0.5
     end = frac * 2 * math.pi
     ex, ey = radius * math.sin(end), -radius * math.cos(end)
-    for x, y, dx, dy, band, angle, start_cap in support:
-        arc = band
-        if frac < 1:
-            arc = max(start_cap, band * max(0.0, min(1.0, (end - angle) * radius + 0.5)))
-            if abs(dx - ex) < edge and abs(dy - ey) < edge:
-                arc = max(arc, min(1.0, edge - math.hypot(dx - ex, dy - ey)))
-        cv.blend(x, y, rgb, arc)
+    split = bisect_left(angles, end)
+    # Copy the nearer complete image and replace only the shorter arc.
+    if split <= len(offsets) // 2:
+        base, other, indices = cap, filled, offsets[:split]
+    else:
+        base, other, indices = filled, cap, offsets[split:]
+    cv = Canvas.__new__(Canvas)
+    cv.w, cv.h, cv.px = tw, th, bytearray(base)
+    pixels, source = memoryview(cv.px).cast("I"), memoryview(other).cast("I")
+    for idx in indices:
+        pixels[idx] = source[idx]
+    # The round end has radius edge. Rays outside asin(edge/radius)
+    # cannot touch it. Include the half-pixel transition and wrap at 12.
+    margin = max(math.asin(edge / radius), 0.5 / radius) + 1e-10 if radius > edge else math.tau
+    original = memoryview(track).cast("I")
+    for angle in (end, end - math.tau, end + math.tau):
+        if angle + margin < 0 or angle - margin > math.tau:
+            continue
+        lo, hi = bisect_left(angles, angle - margin), bisect_right(angles, angle + margin)
+        for x, y, dx, dy, band, theta, start in support[lo:hi]:
+            arc = max(start, band * max(0.0, min(1.0, (end - theta) * radius + 0.5)),
+                      min(1.0, edge - math.hypot(dx - ex, dy - ey)))
+            idx = y * tw + x
+            pixels[idx] = original[idx]
+            cv.blend(x, y, rgb, arc)
     return bytes(cv.px)
 
 
@@ -272,6 +332,23 @@ def _base(w: int, h: int, s: float) -> bytes:
 _TILES: OrderedDict = OrderedDict()
 
 
+@lru_cache(maxsize=48)
+def _tile_rows(w, h, s, x0, y0, tw, th):
+    """Precompute the exact clipping and byte offsets for a fixed HUD layout."""
+    spans = _spans(w, h, s)
+    rows = []
+    for row in range(th):
+        y = y0 + row
+        if 0 <= y < h:
+            a, b = spans[y]
+            lo, hi = max(x0, a), min(x0 + tw, b)
+            if lo < hi:
+                rows.append((slice((y*w + lo)*4, (y*w + hi)*4),
+                             slice((row*tw + lo-x0)*4, (row*tw + hi-x0)*4)))
+    return tuple(rows)
+
+
+
 def render(items: List[Dict[str, Any]], scale: float = SCALES[0]) -> Tuple[int, int, bytes]:
     s = scale
     pad_x, pad_y, gap, col, lab_h = 8 * s, 6 * s, 7 * s, 54 * s, 11 * s
@@ -295,12 +372,13 @@ def render(items: List[Dict[str, Any]], scale: float = SCALES[0]) -> Tuple[int, 
                it.get("sub"), it["label"], s, tw, th, x-x0, pad_y+col/2.0-y0)
         tile = _TILES.get(key)
         if tile is None:
-            if len(_TILES) >= 128:
+            if len(_TILES) >= 72:
                 _TILES.popitem(last=False)
             tile = _TILES[key] = _item_tile(it, s, tw, th, x - x0, pad_y + col / 2.0 - y0, pad_y + col + 2 * s - y0)
         else:
             _TILES.move_to_end(key)
-        cv.paste(x0, y0, tw, th, tile, _spans(w, h, s))
+        for dest, source in _tile_rows(w, h, s, x0, y0, tw, th):
+            cv.px[dest] = tile[source]
         x += iw + gap
     return w, h, bytes(cv.px)
 

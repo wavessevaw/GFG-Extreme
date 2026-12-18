@@ -32,6 +32,28 @@ from .user_files import ensure_dir, home_owner, write_json_atomic
 PLUGIN_DIR = Path(__file__).resolve().parent.parent.parent
 
 
+# Only values consumed by Dash. Keep the full diagnostic RPC and service
+# snapshot intact, including governor history and energy measurements.
+_DASH_FIELDS = {
+    "engine": ("state", "multiplier", "transfer"),
+    "live": ("fps", "real", "pace"),
+    "pilot": ("phase", "reason", "point"),
+    "policy": ("state",),
+    "governor": ("tdp_w", "observed_tdp_w", "ceiling_w"),
+    "sensors": ("temp_c", "fan_rpm", "cpu_top_core_pct", "gpu_busy_pct",
+                "cpu_cap_khz", "cpu_max_khz"),
+}
+
+
+def _dash_view(snapshot):
+    view = {k: snapshot[k] for k in ("game", "app", "refresh", "dock", "objective") if k in snapshot}
+    for section, keys in _DASH_FIELDS.items():
+        values = snapshot.get(section)
+        if isinstance(values, dict):
+            view[section] = {k: values[k] for k in keys if k in values}
+    return view
+
+
 class Plugin:
     async def _main(self) -> None:
         self.home = Path(decky.DECKY_USER_HOME)
@@ -189,13 +211,13 @@ class Plugin:
         result = self._gate_cache
         return result if result and 0 <= now - self._gate_at < 5.0 else None
 
-    async def get_state(self):
+    async def get_state(self, panel=False):
         gate = self._cached_gate(time.monotonic())
         if gate is None:
             async with self.lock:
                 gate = await self._worker(self._gate)
         return {"version": paths.VERSION, "device": self.device, "mode": self.settings.data["mode"], "hud": self.settings.data["hud"],
-                "gate": gate, "live": self.state}
+                "gate": gate, "live": _dash_view(self.state) if panel is True else self.state}
 
     async def set_mode(self, mode):
         async with self.lock:

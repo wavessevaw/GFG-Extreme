@@ -17,6 +17,7 @@ uninstall, which disables the shared engine; GFG then offers "Reinstall engine".
 from __future__ import annotations
 
 import json
+import os
 import shutil
 import time
 from pathlib import Path
@@ -50,6 +51,10 @@ def find_standalone(home: Path) -> List[Dict[str, Any]]:
     return out
 
 
+def _identity(st):
+    return st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns, st.st_ctime_ns
+
+
 class Coexistence:
     def __init__(self, home: Path, var_root: Path = Path("/var/lib/kedavra"),
                  owner: Optional[Tuple[int, int]] = None, version: str = "") -> None:
@@ -57,6 +62,7 @@ class Coexistence:
         self.var = Path(var_root)
         self.owner = owner
         self.version = version
+        self._manifests = {}
         self.standalone_settings = self.home / ".local/share/kedavra/settings.json"
 
     def engine_owner(self) -> Optional[str]:
@@ -73,8 +79,35 @@ class Coexistence:
             pass
 
     def control_error(self) -> str:
-        for plugin in find_standalone(self.home):
-            if not (Path(plugin["dir"]) / "py_modules/kedavra_controller.py").is_file():
+        # No TTL on compatibility: discover additions/removals on *every*
+        # check. Cache only the parsed identity of the exact manifest.
+        current = {}
+        plugins = self.home / "homebrew" / "plugins"
+        try:
+            with os.scandir(plugins) as entries:
+                for entry in entries:
+                    try:
+                        if not entry.is_dir():
+                            continue
+                        manifest = os.path.join(entry.path, "plugin.json")
+                        identity = _identity(os.stat(manifest))
+                        cached = self._manifests.get(manifest)
+                        if cached is None or cached[0] != identity:
+                            with open(manifest, encoding="utf-8") as file:
+                                identity = _identity(os.fstat(file.fileno()))
+                                data = json.load(file)
+                                if not isinstance(data, dict):
+                                    continue
+                                cached = identity, data.get("name") in STANDALONE_NAMES
+                        current[manifest] = cached
+                    except (OSError, ValueError):
+                        continue
+        except OSError:
+            self._manifests = {}
+            return ""
+        self._manifests = current
+        for manifest, (_, standalone) in current.items():
+            if standalone and not (Path(manifest).parent / "py_modules/kedavra_controller.py").is_file():
                 return "Update installed standalone Kedavra to companion 1.6.1. Its older controller cannot share Gamescope safely."
         return ""
 

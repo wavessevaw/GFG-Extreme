@@ -17,7 +17,12 @@ export TZ=UTC LC_ALL=C
 epoch=$(git -C "$root" show -s --format=%ct HEAD)
 find "$p" -exec touch -h -d "@$epoch" {} +
 version=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["version"])' "$p/package.json")
+if [[ "$version" == 4.1.2-Lite.test.2 ]]; then
+    [[ $(cat "$p/runtime/VERSION") == kedavra-4.1.2-Lite.test.1 ]] || { echo "Expected the validated Lite Test 1 runtime" >&2; exit 1; }
+    (cd "$p" && echo '90fefab92eeba4ace03d326b9eaf53682b4adbaec4bcaf350d9d4a25186ec59d  py_modules/gfg_plugin/data/kng-single.json' | sha256sum -c -)
+fi
 name="GFG-Extreme-v${version//./_}.zip"
 mkdir -p "$out"; out="$(realpath "$out")"
-(cd "$tmp" && find GFG-Extreme -print | sort | zip -q -X -y "$out/$name" -@)
+(cd "$tmp" && find GFG-Extreme -print | sort | zip -q -X -y "$tmp/package.zip" -@)
+mv "$tmp/package.zip" "$out/$name"
 (cd "$out" && sha256sum "$name" > SHA256SUMS.txt && cat SHA256SUMS.txt)
