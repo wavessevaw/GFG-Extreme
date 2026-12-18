@@ -4,18 +4,18 @@
 
 <img src="docs/img/logo.png" alt="GFG Extreme" width="144">
 
-# GFG EXTREME 4.1.1
+# GFG EXTREME 4.1.2
 
 
 **MOST POWERFUL DECKY PLUGIN EVER.**
 
 Compositor-Native Frame Generation · Intelligent APU Control · Super Resolution · Kedavra Focus & Blade
 
-[![Скачать 4.1.0 Pro](https://img.shields.io/badge/%D0%A1%D0%BA%D0%B0%D1%87%D0%B0%D1%82%D1%8C-4.1.0%20PRO-fb0d00?style=for-the-badge)](https://github.com/wavessevaw/GFG-Extreme/releases/download/v4.1.0-Pro/GFG-Extreme-v4_1_0-Pro.zip) [![Скачать 4.1.1 Lite](https://img.shields.io/badge/%D0%A1%D0%BA%D0%B0%D1%87%D0%B0%D1%82%D1%8C-4.1.1%20LITE-52a849?style=for-the-badge)](https://github.com/wavessevaw/GFG-Extreme/releases/download/v4.1.1-Lite/GFG-Extreme-v4_1_1-Lite.zip)
+[![Скачать 4.1.1 Pro](https://img.shields.io/badge/%D0%A1%D0%BA%D0%B0%D1%87%D0%B0%D1%82%D1%8C-4.1.1%20PRO-fb0d00?style=for-the-badge)](https://github.com/wavessevaw/GFG-Extreme/releases/download/v4.1.1-Pro/GFG-Extreme-v4_1_1-Pro.zip) [![Скачать 4.1.2 Lite](https://img.shields.io/badge/%D0%A1%D0%BA%D0%B0%D1%87%D0%B0%D1%82%D1%8C-4.1.2%20LITE-52a849?style=for-the-badge)](https://github.com/wavessevaw/GFG-Extreme/releases/download/v4.1.2-Lite/GFG-Extreme-v4_1_2-Lite.zip)
 
-Релизы: [Pro](https://github.com/wavessevaw/GFG-Extreme/releases/tag/v4.1.0-Pro) · [Lite](https://github.com/wavessevaw/GFG-Extreme/releases/tag/v4.1.1-Lite) · [Версии](#редакции) · [Установка](#установка) · [Kedavra](#02--gsf-kedavra) · [Super Resolution](#super-resolution) · [Blade](#kedavra-blade) · [Autopilot](#04--gfg-autopilot) · [Режимы](#06--performance-modes) · [HUD](#08--observability)
+Релизы: [Pro](https://github.com/wavessevaw/GFG-Extreme/releases/tag/v4.1.1-Pro) · [Lite](https://github.com/wavessevaw/GFG-Extreme/releases/tag/v4.1.2-Lite) · [Версии](#редакции) · [Установка](#установка) · [Kedavra](#02--gsf-kedavra) · [Super Resolution](#super-resolution) · [Blade](#kedavra-blade) · [Autopilot](#04--gfg-autopilot) · [Режимы](#06--performance-modes) · [HUD](#08--observability)
 
-[![Release](https://img.shields.io/badge/release-4.1.1-fb0d00?style=flat-square)](https://github.com/wavessevaw/GFG-Extreme/releases)
+[![Release](https://img.shields.io/badge/release-4.1.2-fb0d00?style=flat-square)](https://github.com/wavessevaw/GFG-Extreme/releases)
 [![Downloads](https://img.shields.io/github/downloads/wavessevaw/GFG-Extreme/total?style=flat-square&color=20242e)](https://github.com/wavessevaw/GFG-Extreme/releases)
 [![Steam Deck](https://img.shields.io/badge/Steam%20Deck-OLED%20%7C%20LCD-20242e?style=flat-square)](#установка)
 [![Decky](https://img.shields.io/badge/Decky%20Loader-plugin-20242e?style=flat-square)](https://github.com/SteamDeckHomebrew/decky-loader)
@@ -26,13 +26,13 @@ Compositor-Native Frame Generation · Intelligent APU Control · Super Resolutio
 
 <img src="docs/img/card-overview.png" alt="GFG Extreme interface: Dash, Graphics, Engine and Setup tabs (earlier version)" width="900">
 
-<sub>Иллюстрация интерфейса предыдущей версии на примерных данных. В Pro 4.1.0 блок Kedavra Core расположен на Dash; в Lite сохранён оригинальный Dash с зелёным акцентом. Это не замер игры.</sub>
+<sub>Иллюстрация интерфейса предыдущей версии на примерных данных. В Pro 4.1.1 блок Kedavra Core расположен на Dash; в Lite сохранён оригинальный Dash с зелёным акцентом. Это не замер игры.</sub>
 
 
 <table>
 <tr>
 <td width="33%" align="center"><b>GSF KEDAVRA</b><br><sub>Своя генерация кадров внутри Gamescope. Автоматический выбор рабочей точки; до ×3 в Lite, до ×3.75 в Pro при разрешении. SDR и HDR.</sub></td>
-<td width="33%" align="center"><b>AUTOPILOT</b><br><sub>Адаптивная база FPS и TDP. В Lite 4.1.1 разделены цели экономии Battery и производительности Autopilot.</sub></td>
+<td width="33%" align="center"><b>AUTOPILOT</b><br><sub>Адаптивная база FPS и TDP. В Lite 4.1.2 разделены цели экономии Battery и производительности Autopilot.</sub></td>
 <td width="33%" align="center"><b>ОДИН ZIP</b><br><sub>Ставится из Decky. Сам ставит свой Gamescope и сам откатывается.</sub></td>
 </tr>
 </table>
@@ -45,7 +45,7 @@ Compositor-Native Frame Generation · Intelligent APU Control · Super Resolutio
 
 ### A FUNDAMENTAL SHIFT IN STEAM DECK PERFORMANCE.
 
-GFG Extreme объединяет собственный движок кадровой генерации GSF Kedavra и систему управления производительностью GFG Autopilot / Governor. Актуальные редакции — 4.1.0 Pro и 4.1.1 Lite. В Pro доступны специализированная Super Resolution, Kedavra Focus и Kedavra Blade; в Lite 4.1.1 переработано управление TDP и дополнительно оптимизирована генерация кадров.
+GFG Extreme объединяет собственный движок кадровой генерации GSF Kedavra и систему управления производительностью GFG Autopilot / Governor. Актуальные редакции — 4.1.1 Pro и 4.1.2 Lite. В Pro доступны специализированная Super Resolution, Kedavra Focus и Kedavra Blade; в Lite 4.1.2 переработано управление TDP и дополнительно оптимизирована генерация кадров.
 
 В Pro рендеринг игры, генерация кадров, пространственная реконструкция, предъявление кадров и оптимизация энергопотребления — части одной системы. Super Resolution снижает запрашиваемое разрешение рендеринга и реконструирует изображение, а кадровая генерация увеличивает частоту предъявления. Эти функции решают разные задачи и могут работать независимо.
 
@@ -55,7 +55,7 @@ Lossless Scaling и сторонние слои генерации не нужн
 
 **ДО 90 FPS В STEAMOS GAMING MODE.** Генерация работает на уровне композитора для нативных игр, эмуляторов (shadPS4, RPCS3, PCSX2, Dolphin, Cemu, PPSSPP, DuckStation и других) и потокового изображения, включая Xbox Remote Play (Greenlight), PlayStation Remote Play (Chiaki) и Moonlight. На OLED источник с устойчивыми 30 FPS может выводиться на экран с 90 FPS через Kedavra ×3.
 
-Полный набор технологий Pro 4.1.0 включает пять взаимодополняющих направлений:
+Полный набор технологий Pro 4.1.1 включает пять взаимодополняющих направлений:
 
 **FRAME RECONSTRUCTION**
 Собственный Vulkan Compute pipeline для оценки движения и создания промежуточных изображений.
@@ -80,7 +80,7 @@ Lossless Scaling и сторонние слои генерации не нужн
 
 Начиная с 4.1.0 доступны две самостоятельные редакции, каждая со своим нативным движком GSF Kedavra.
 
-| Возможности | Pro 4.1.0 | Lite 4.1.1 |
+| Возможности | Pro 4.1.1 | Lite 4.1.2 |
 |---|---|---|
 | Кадровая генерация SDR/HDR, PACE и Governor | Да | Да |
 | Режимы Quality, Balance, Battery, Autopilot | Да | Да |
@@ -90,15 +90,15 @@ Lossless Scaling и сторонние слои генерации не нужн
 | Бенчмарк, Boost, Power Split, управление частотой GPU | Да | — |
 | Интерфейс и HUD | Полный интерфейс, расширенный HUD | Оригинальный Dash с зелёным акцентом, HUD FPS/TDP |
 
-Lite предназначена для кадровой генерации и автоматического управления TDP без дополнительных средств обработки изображения. Неиспользуемые компоненты удалены из движка и плагина, а не просто скрыты в интерфейсе. Оптимизированы привязки текстур Vulkan, обработка телеметрии, системный опрос и отрисовка HUD. В Lite 4.1.1 дополнительно оптимизированы оценка движения, выбор векторов, повторные вычисления шейдеров и обращения к памяти GPU с сохранением алгоритмов реконструкции кадров. Governor подтверждает снижение TDP по выходному и нативному FPS и сохраняет медиану устойчивого TDP отдельно по играм и режимам. Фактический выигрыш зависит от нагрузки игры и устройства.
+Lite предназначена для кадровой генерации и автоматического управления TDP без дополнительных средств обработки изображения. Неиспользуемые компоненты удалены из движка и плагина, а не просто скрыты в интерфейсе. Оптимизированы привязки текстур Vulkan, обработка телеметрии, системный опрос и отрисовка HUD. В Lite 4.1.2 дополнительно оптимизированы оценка движения, выбор векторов, повторные вычисления шейдеров и обращения к памяти GPU с сохранением алгоритмов реконструкции кадров. Governor подтверждает снижение TDP по выходному и нативному FPS и сохраняет медиану устойчивого TDP отдельно по играм и режимам. Фактический выигрыш зависит от нагрузки игры и устройства.
 
-Разделы ниже описывают полную архитектуру Pro 4.1.0, если отдельно не указана Lite 4.1.1. В Lite доступны перечисленные выше общие функции генерации, PACE, Governor и четырёх режимов с обновлёнными алгоритмами Battery и Autopilot.
+Разделы ниже описывают полную архитектуру Pro 4.1.1, если отдельно не указана Lite 4.1.2. В Lite доступны перечисленные выше общие функции генерации, PACE, Governor и четырёх режимов с обновлёнными алгоритмами Battery и Autopilot.
 
 ---
 
 ## Установка
 
-1. Скачайте ZIP-архив выбранной редакции: [4.1.0 Pro](https://github.com/wavessevaw/GFG-Extreme/releases/download/v4.1.0-Pro/GFG-Extreme-v4_1_0-Pro.zip) или [4.1.1 Lite](https://github.com/wavessevaw/GFG-Extreme/releases/download/v4.1.1-Lite/GFG-Extreme-v4_1_1-Lite.zip).
+1. Скачайте ZIP-архив выбранной редакции: [4.1.1 Pro](https://github.com/wavessevaw/GFG-Extreme/releases/download/v4.1.1-Pro/GFG-Extreme-v4_1_1-Pro.zip) или [4.1.2 Lite](https://github.com/wavessevaw/GFG-Extreme/releases/download/v4.1.2-Lite/GFG-Extreme-v4_1_2-Lite.zip).
 2. В Decky Loader: **Settings → Developer → Install Plugin from ZIP**, выберите файл.
 3. Откройте GFG Extreme. При первой установке выберите **Install engine**, затем **Reboot now**. При обновлении Pro выполните **Setup → Engine Install → Reinstall**; в Lite установка и замена движка доступны непосредственно на Dash. Перезагрузите устройство для запуска соответствующего Gamescope Kedavra.
 4. Запустите игру и выберите режим на вкладке **Dash**. Больше ничего настраивать не нужно: ни параметров запуска, ни скриптов в Desktop Mode.
@@ -162,7 +162,7 @@ GSF Kedavra — собственный графический движок GFG E
 
 С 3.3.1 (GSF Kedavra 1.4.3) поворот камеры идёт единой картинкой: движение камеры описывается проективным преобразованием плоскости (точным движением картинки при повороте), и каждый сгенерированный кадр показывает камеру, повёрнутую ровно на свою долю угла, и поворот идёт цельно и плавно по всему экрану. Тест движка, поворот до 10° за кадр: 25,35 → 27,56 дБ, ошибка от кадра к кадру 8,70 → 5,18.
 
-Каждая редакция включает соответствующий движок GSF Kedavra: [Pro 4.1.0](https://github.com/wavessevaw/GSF_Kedavra/tree/096007f831df8c074d5260cf3c90fbba218bd2e5) и [Lite 4.1.1](https://github.com/wavessevaw/GSF_Kedavra/tree/c15a15e422a6738f43a36275c7e5952e71fb0120). При 60 Гц (включая 59,94 Гц с округлением до 60) автоматическая FG целится в 30 реальных FPS / ×2 во всех режимах, включая Battery и док. Off сохраняется; Boost уступает этой политике. При включении Boost незавершённая проверка снижения TDP безопасно прерывается.
+Каждая редакция включает соответствующий движок GSF Kedavra: [Pro 4.1.1](https://github.com/wavessevaw/GSF_Kedavra/tree/501dbd126ad321862baa6f4fc71fd1433c303e47) и [Lite 4.1.2](https://github.com/wavessevaw/GSF_Kedavra/tree/885989424d041cae0859bdac1477e7e4e97516a7). При 60 Гц (включая 59,94 Гц с округлением до 60) автоматическая FG целится в 30 реальных FPS / ×2 во всех режимах, включая Battery и док. Off сохраняется; Boost уступает этой политике. При включении Boost незавершённая проверка снижения TDP безопасно прерывается.
 
 **Processing pipeline**
 
@@ -360,7 +360,7 @@ Governor стремится использовать минимально нео
 
 **Adaptive power search.** В Battery и Autopilot Governor периодически проверяет возможность снизить TDP на 1 Вт относительно подтверждённой рабочей точки. Для проверки требуется достаточная телеметрия FPS и PACE. При существенной или устойчивой просадке мощность быстро возвращается к последнему подтверждённому уровню; неудачные попытки увеличивают интервал повторной проверки в заданных пределах. Неудачная или частичная запись TDP требует восстановления до следующего эксперимента. Тепловая защита и внешнее управление имеют приоритет. Pilot не принимает экспериментальную точку за устойчивую. Quality и Balanced сохраняют свои стратегии.
 
-**Lite 4.1.1 — Kedavra Governor.** В портативном режиме на 90 Гц Battery ориентируется на 30 нативных FPS и 88–90 выходных FPS с генерацией ×3. Autopilot адаптивно выбирает устойчивую базу 30–45 FPS с приоритетом нативной производительности и умеренной экономией TDP (до 3 Вт от пользовательского лимита). Оба режима продолжают обратимые пробы по 1 Вт с разными интервалами, подтверждают снижение по нативному и выходному FPS и восстанавливают мощность при неудачной пробе. Медиана устойчивого TDP сохраняется отдельно для каждой игры, режима и кадровой точки и используется как старт следующей сессии без остановки дальнейшей оптимизации.
+**Lite 4.1.2 — Kedavra Governor.** В портативном режиме на 90 Гц Battery ориентируется на 30 нативных FPS и 88–90 выходных FPS с генерацией ×3. Autopilot адаптивно выбирает устойчивую базу 30–45 FPS с приоритетом нативной производительности и умеренной экономией TDP (до 3 Вт от пользовательского лимита). Оба режима продолжают обратимые пробы по 1 Вт с разными интервалами, подтверждают снижение по нативному и выходному FPS и восстанавливают мощность при неудачной пробе. Медиана устойчивого TDP сохраняется отдельно для каждой игры, режима и кадровой точки и используется как старт следующей сессии без остановки дальнейшей оптимизации.
 
 **Распределение мощности между CPU и GPU**
 
@@ -381,7 +381,7 @@ Governor контролирует TDP. Power Split и потолок часто�
 
 Доступен в **Engine → Resource Optimizer**. GFG измеряет системное давление CPU и активность допустимых служб, отображает CPU и дисковый ввод-вывод. Может временно снизить вес CPU проверенных процессов Baloo/Syncthing, ограничить продолжительную индексацию Baloo и отложить поддерживаемые плановые копии Borg/restic. Изменения условны и обратимы; неподдерживаемые службы не затрагиваются. Массовое завершение процессов не используется.
 
-[Resource Manager — technical notes](https://github.com/wavessevaw/GFG-Extreme/blob/v4.1.0-Pro/RESOURCE_OPTIMIZER.md)
+[Resource Manager — technical notes](https://github.com/wavessevaw/GFG-Extreme/blob/v4.1.1-Pro/RESOURCE_OPTIMIZER.md)
 
 ---
 
@@ -440,10 +440,10 @@ Kedavra исполняет согласованную политику кадр�
 
 Один и тот же целевой Output FPS может достигаться разными сочетаниями оригинальной частоты и множителя, но выбор учитывает их фактическую стоимость и качество.
 
-GFG запоминает рабочие точки игры и историю замеров. В Pro подходящая сохранённая точка или принятый бенчмарк могут служить стартом следующей сессии. Lite 4.1.1 использует медиану устойчивого TDP предыдущей сессии для соответствующей игры, режима и кадровой точки с проверкой текущей нагрузки и условий безопасности. На 60 Гц автоматическая FG целится в 30 реальных FPS / ×2 во всех четырёх режимах.
+GFG запоминает рабочие точки игры и историю замеров. В Pro подходящая сохранённая точка или принятый бенчмарк могут служить стартом следующей сессии. Lite 4.1.2 использует медиану устойчивого TDP предыдущей сессии для соответствующей игры, режима и кадровой точки с проверкой текущей нагрузки и условий безопасности. На 60 Гц автоматическая FG целится в 30 реальных FPS / ×2 во всех четырёх режимах.
 
 * **Лёгкие игры**: модель может предпочесть ×2 в Balanced, Quality и Autopilot; Battery в Lite сохраняет цель 30 FPS на 90 Гц. Фактическая нагрузка может изменить классификацию.
-* **Тяжёлые игры**: могут стартовать с доступного потолка мощности, если нет подходящей сохранённой точки. Lite 4.1.1 может использовать проверенную медиану сессии, Pro также поддерживает принятые точки бенчмарка.
+* **Тяжёлые игры**: могут стартовать с доступного потолка мощности, если нет подходящей сохранённой точки. Lite 4.1.2 может использовать проверенную медиану сессии, Pro также поддерживает принятые точки бенчмарка.
 * **Док (TV)**: с внешним геймпадом важна задержка, поэтому выше ×3 там не идёт ни один режим. Высокий TDP на TV допустим, температура всё равно под контролем.
 * **Steam Deck LCD**: 60 Гц или собственная частота разлоченной панели (например 75 Гц).
 
@@ -643,7 +643,7 @@ SEP6 — единственная активируемая модель спец
 
 <p align="center"><img src="docs/img/card-ring-sizes.png" alt="Tap the ring: Side, Classic, Compact, Arc" width="900"></p>
 
-GFG Extreme Pro 4.1.0 — единая система кадровой генерации, пространственной реконструкции и управления производительностью через Decky Loader. Один zip, устанавливается из Decky, без скриптов в Desktop Mode.
+GFG Extreme Pro 4.1.1 — единая система кадровой генерации, пространственной реконструкции и управления производительностью через Decky Loader. Один zip, устанавливается из Decky, без скриптов в Desktop Mode.
 
 Kedavra интегрируется на уровне Gamescope, поэтому в штатном Gaming Mode генерация не требует отдельной команды запуска для каждой игры.
 
@@ -740,7 +740,7 @@ Lite 4.1.1 прошла backend- и интеграционные тесты, 4 0
 * Platform: Steam Deck / SteamOS
 * License: GPL-3.0-or-later, с соблюдением лицензий используемых компонентов
 
-README описывает актуальную архитектуру и возможности GFG Extreme 4.1.0 Pro и 4.1.1 Lite.
+README описывает актуальную архитектуру и возможности GFG Extreme 4.1.1 Pro и 4.1.2 Lite.
 
 ---
 
@@ -748,6 +748,6 @@ README описывает актуальную архитектуру и воз�
 
 <img src="docs/img/logo.png" alt="GFG Extreme" width="56">
 
-<sub>GFG EXTREME 4.1.1 · POWERED BY GSF KEDAVRA · Сделано для Steam Deck · GPL-3.0-or-later</sub>
+<sub>GFG EXTREME 4.1.2 · POWERED BY GSF KEDAVRA · Сделано для Steam Deck · GPL-3.0-or-later</sub>
 
 </div>
