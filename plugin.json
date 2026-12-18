@@ -15,6 +15,6 @@
       "steam-deck",
       "gfg-extreme"
     ],
-    "description": "GFG Extreme Lite 4.1.2: compositor-native frame generation and TDP Governor."
+    "description": "GFG Extreme Lite 4.1.3 Predictive 1 (experimental): causal frame extrapolation and TDP Governor."
   }
 }

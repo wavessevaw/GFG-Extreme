@@ -63,6 +63,24 @@ class LiteHudTest(unittest.TestCase):
         live=live_for(st,rates)
         self.assertIsNone(live["fps"])
         self.assertIsNone(live["output_lower"])
+    def test_prediction_never_invents_output_during_gap(self):
+        from gfg_plugin.rates import live_for
+        with tempfile.TemporaryDirectory() as tmp:
+            now=[0.0]
+            h=Hud(Path(tmp)/"hud.raw",lambda:now[0])
+            snap=snapshot()
+            snap["engine"].update(predictive=True,state="active",refresh_ns=1e9/90)
+            h.tick(True,snap)
+            snap["live"]["fps"]=None
+            now[0]+=1.1
+            h.tick(True,snap)
+            self.assertEqual(h.key[1][0]["text"],"-")
+            snap["live"]=live_for(snap["engine"],dict(sources=30,flip_real=30,flip_gen=0,
+                flip_unknown=0,flip_repeat=60,flip_missed=0,flip_uneven=0))
+            now[0]+=1.1
+            h.tick(True,snap)
+            self.assertEqual(h.key[1][0]["text"],"30")
+
     def test_hud_short_gap_keeps_only_last_measured_fps(self):
         with tempfile.TemporaryDirectory() as tmp:
             now=[0.0]

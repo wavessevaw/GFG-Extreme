@@ -17,7 +17,7 @@ export TZ=UTC LC_ALL=C
 epoch=$(git -C "$root" show -s --format=%ct HEAD)
 find "$p" -exec touch -h -d "@$epoch" {} +
 version=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["version"])' "$p/package.json")
-if [[ "$version" == 4.1.2-Lite.test.3 || "$version" == 4.1.2-Lite ]]; then
+if [[ "$version" == 4.1.3-Lite.predictive.1 || "$version" == 4.1.2-Lite.test.3 || "$version" == 4.1.2-Lite ]]; then
     [[ $(cat "$p/runtime/VERSION") == "kedavra-$version" ]] || { echo "Expected the matching Lite runtime" >&2; exit 1; }
     (cd "$p" && echo '90fefab92eeba4ace03d326b9eaf53682b4adbaec4bcaf350d9d4a25186ec59d  py_modules/gfg_plugin/data/kng-single.json' | sha256sum -c -)
 fi

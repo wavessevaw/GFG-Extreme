@@ -65,14 +65,14 @@ class Hud:
         # Display only: retain last measured FPS for at most three
         # seconds across short telemetry gaps, never across sessions.
         # A measured zero is valid and must not be hidden.
-        ctx=(snapshot.get("app"),snapshot.get("refresh"),e.get("state"))
+        ctx=(snapshot.get("app"),snapshot.get("refresh"),e.get("state"),e.get("predictive"))
         if ctx!=self.fps_context:
             self.fps_cache=None;self.fps_at=-1e9;self.fps_context=ctx
         live=snapshot.get("live") or {}
         fps=_num(live.get("fps"))
         if fps is not None:
             self.fps_cache=fps;self.fps_at=now
-        elif self.fps_cache is not None and now-self.fps_at<=3.0:
+        elif not e.get("predictive") and self.fps_cache is not None and now-self.fps_at<=3.0:
             snapshot={**snapshot,"live":{**live,"fps":self.fps_cache}}
         items=items_for(snapshot)
         key=(scale,items)

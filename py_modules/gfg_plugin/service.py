@@ -380,6 +380,9 @@ class Service:
     @staticmethod
     def _engine_view(st: Dict[str, Any]) -> Dict[str, Any]:
         keys = ("lite_capable","flip_real","flip_gen","flip_repeat","flip_cut","flip_unknown","flip_missed","flip_uneven","over_budget","degrade","ring_miss","bypass","source_late","engine","fresh","state","multiplier","cap_fps","base_fps","auto","auto_floor","gpu_us_avg","gpu_analysis_us_avg","analysis_pairs","last_problem","steam_ui","width","height","output_height","message","transfer","hdr_enabled")
+        keys += ("predictive","predict_samples","predict_us_sum","predict_us_last",
+                 "predict_late","predict_cut","predict_quiet","predict_span",
+                 "predict_pressure","predict_skipped","predict_cooldown")
         return {k: st.get(k) for k in keys if k in st}
 
     def _sample_stable_power(self,now,sample,g,req,refresh,dock):
