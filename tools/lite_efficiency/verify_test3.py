@@ -26,7 +26,7 @@ changed = {p for p in a if a[p] != b[p]}
 stable = json.loads((final / "package.json").read_text())["version"] == "4.1.2-Lite"
 expected = {"package.json", "py_modules/gfg_plugin/paths.py"}
 if stable:
-    expected.add("plugin.json")
+    expected.update({"plugin.json", "dist/index.js"})
 assert changed == expected, changed
 for path in changed:
     assert (source / path).read_bytes() == (final / path).read_bytes(), path

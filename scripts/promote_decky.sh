@@ -33,11 +33,11 @@ with zipfile.ZipFile(original) as a, zipfile.ZipFile(release) as b:
     assert set(a.namelist()) == set(b.namelist())
     root = 'GFG-Extreme/'
     changes = {p[len(root):] for p in a.namelist() if a.read(p) != b.read(p)}
-    assert changes == {'package.json','plugin.json','py_modules/gfg_plugin/paths.py','runtime/VERSION'}, changes
+    assert changes == {'package.json','plugin.json','dist/index.js','py_modules/gfg_plugin/paths.py','runtime/VERSION'}, changes
     assert b.read(root+'runtime/VERSION').decode().strip() == 'kedavra-'+version
     assert json.loads(b.read(root+'package.json'))['version'] == version
     assert b.read(root+'py_modules/gfg_plugin/paths.py') == a.read(root+'py_modules/gfg_plugin/paths.py').replace(b'4.1.2-Lite.test.3',version.encode())
-    for file in ('package.json','plugin.json'):
+    for file in ('package.json','plugin.json','dist/index.js'):
         assert b.read(root+file) == a.read(root+file).replace(b'4.1.2-Lite.test.3',version.encode()).replace(b'Lite 4.1.1:', b'Lite 4.1.2:')
     for p in a.namelist():
         assert (a.getinfo(p).external_attr >> 16) & 0o111 == (b.getinfo(p).external_attr >> 16) & 0o111, p

@@ -31,7 +31,7 @@ jobs:
           sudo apt-get install -y libegl1 libgles2 libgbm1 libpulse0 libpipewire-0.3-0
           npm ci
           npm run build
-          git diff --exit-code dist/index.js
+          git diff --exit-code plugin.json dist/index.js
           GFG_EXPERIMENTAL_KNG=0 GFG_EXPERIMENTAL_HPCG=0 python3 -m unittest discover -s tests -p 'test_*.py'
           bash scripts/promote_decky.sh candidate/test-builds/GFG-Extreme-v4_1_2-Lite_test_3.zip out
           unzip -q out/GFG-Extreme-v4_1_2-Lite.zip -d "$RUNNER_TEMP/installed"
