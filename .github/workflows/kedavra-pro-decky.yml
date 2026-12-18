@@ -1,0 +1,108 @@
+name: Pro Test 4 latency Decky
+on:
+  push:
+    branches: [test/pro-411-latency]
+    paths-ignore: ['docs/**', '.github/workflows/kfg-latency-engine.yml']
+permissions:
+  actions: read
+  contents: read
+env:
+  NATIVE_RUN: '50202037975'
+  NATIVE_COMMIT: 7a2bdc25937c1eb386cbdb7a051c0dd3aa9d3dec
+  ENGINE_SHA: 501dbd126ad321862baa6f4fc71fd1433c303e47
+jobs:
+  package:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/checkout@v4
+        with:
+          ref: 3cbcfc291a7a2efb7174a977b1ca74f762520f14
+          path: previous
+      - uses: actions/checkout@v4
+        with:
+          repository: wavessevaw/GSF_Kedavra
+          ref: ${{ env.ENGINE_SHA }}
+          path: engine
+      - name: Verify native provenance and control ZIP
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          test "$(gh run view "$NATIVE_RUN" --json headSha,conclusion --jq '.headSha + ":" + .conclusion')" = "$NATIVE_COMMIT:success"
+          git diff --exit-code "$NATIVE_COMMIT" HEAD -- .github/workflows/kfg-latency-engine.yml tools/audit41/stack.c tools/audit41/build_bench.sh
+          (cd previous/test-builds && echo "b098a7e5e602570eed774f4ba7632d0b9faff3332554eed17a074b8057dab705  GFG-Extreme-v4_1_1-Pro_test_3.zip" | sha256sum -c -)
+          unzip -q previous/test-builds/GFG-Extreme-v4_1_1-Pro_test_3.zip -d "$RUNNER_TEMP/base"
+          echo "BASE=$RUNNER_TEMP/base/GFG-Extreme" >> "$GITHUB_ENV"
+      - uses: actions/download-artifact@v4
+        with:
+          name: pro4-engine
+          run-id: ${{ env.NATIVE_RUN }}
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: pro4-bench
+          run-id: ${{ env.NATIVE_RUN }}
+          github-token: ${{ github.token }}
+      - name: Rebuild UI, preflight native engine and verify package
+        shell: bash
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y libegl1 libgles2 libgbm1 libpulse0 libpipewire-0.3-0 libvulkan-dev mesa-vulkan-drivers spirv-tools
+          npm ci
+          npm run build
+          git diff --exit-code dist/index.js
+          cmp dist/index.js "$BASE/dist/index.js"
+          tar -xzf engine-input.tar.gz
+          for p in bench/*.spv; do spirv-val --target-env vulkan1.3 --scalar-block-layout "$p"; done
+          grep -aFq analysis_before_wait runtime/bin/gamescope
+          test "$(cat runtime/VERSION)" = kedavra-4.1.1-Pro.test.4
+          tar -xzf bench.tar.gz
+          cp -a "$BASE/bench" reference
+          for shader in post sep6 sr_inverse sr_merge smaa_edge smaa_blend smaa_weight; do
+            cmp "bench/kfg_$shader.spv" "reference/kfg_$shader.spv"
+          done
+          bash scripts/build_release.sh 4.1.1-Pro.test.4 "$PWD/runtime" out "$PWD/bench"
+          python3 tools/audit41/validate_zip.py out/*.zip previous/test-builds/GFG-Extreme-v4_1_1-Pro_test_3.zip
+          unzip -q out/*.zip -d "$RUNNER_TEMP/new"
+          python3 tools/kfg_latency/stack_compare.py reference bench
+          npx playwright-core install --with-deps chromium
+          GFG_PACKAGE_ROOT="$RUNNER_TEMP/new/GFG-Extreme" npm run test:frontend
+      - name: Compare exact embedded FG shaders on SDR, temporal sequences, PQ and scRGB
+        shell: bash
+        run: |
+          python3 tools/kfg_latency/equal.py engine reference bench proof odd normal hard
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pro4-frame-checks
+          path: proof/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: GFG-Extreme-Pro-Test-4-Decky
+          path: out/
+
+  test-download:
+    if: github.ref == 'refs/heads/test/pro-411-latency'
+    needs: package
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: GFG-Extreme-Pro-Test-4-Decky
+          path: test-builds
+      - name: Keep the verified Decky ZIP on an isolated test branch only
+        run: |
+          cd test-builds
+          sha256sum -c SHA256SUMS.txt
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -f -- GFG-Extreme-v4_1_1-Pro_test_4.zip SHA256SUMS.txt
+          git commit -m 'Provide tested Pro Test 4 Decky ZIP [skip ci]'
+          git push origin HEAD:refs/heads/test/pro-411-latency-qa
