@@ -1,0 +1,77 @@
+name: Publish GFG Extreme 4.1.2 Lite
+on:
+  push:
+    branches: [release/4.1.2-lite]
+    paths: ['.github/workflows/publish-lite-412.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          ref: 5809457c3823252d4f099135cff6c0a83ce85110
+          path: candidate
+      - name: Confirm the tested commit and successful QA
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          test "$(gh run view 50202644639 --json headSha,conclusion --jq '.headSha + ":" + .conclusion')" = "f198146d43dbd67ee008b719361c4be49b715937:success"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Regression tests and stable package
+        shell: bash
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y libegl1 libgles2 libgbm1 libpulse0 libpipewire-0.3-0
+          npm ci
+          npm run build
+          git diff --exit-code dist/index.js
+          GFG_EXPERIMENTAL_KNG=0 GFG_EXPERIMENTAL_HPCG=0 python3 -m unittest discover -s tests -p 'test_*.py'
+          bash scripts/promote_decky.sh candidate/test-builds/GFG-Extreme-v4_1_2-Lite_test_3.zip out
+          unzip -q out/GFG-Extreme-v4_1_2-Lite.zip -d "$RUNNER_TEMP/installed"
+          npx playwright-core install --with-deps chromium
+          GFG_PACKAGE_ROOT="$RUNNER_TEMP/installed/GFG-Extreme" npm run test:frontend
+      - uses: actions/upload-artifact@v4
+        with:
+          name: stable-decky
+          path: out/
+  publish:
+    needs: verify
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: stable-decky
+          path: out
+      - name: Publish new stable tag and verify both assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: v4.1.2-Lite
+        shell: bash
+        run: |
+          (cd out && sha256sum -c SHA256SUMS.txt)
+          if gh release view "$TAG" >/dev/null 2>&1; then exit 1; fi
+          existing=$(git ls-remote origin "refs/tags/$TAG" | cut -f1)
+          if [[ -z "$existing" ]]; then
+            git tag "$TAG" "$GITHUB_SHA"
+            git push origin "refs/tags/$TAG"
+          else
+            test "$existing" = "$GITHUB_SHA"
+          fi
+          gh release create "$TAG" --verify-tag --title "GFG Extreme 4.1.2 Lite" --notes-file RELEASE_DESCRIPTION_V4_1_2_LITE.md --draft --latest=false out/GFG-Extreme-v4_1_2-Lite.zip out/SHA256SUMS.txt
+          gh release download "$TAG" -D verify
+          (cd verify && sha256sum -c SHA256SUMS.txt)
+          cmp verify/GFG-Extreme-v4_1_2-Lite.zip out/GFG-Extreme-v4_1_2-Lite.zip
+          cmp verify/SHA256SUMS.txt out/SHA256SUMS.txt
+          gh release edit "$TAG" --draft=false --prerelease=false --latest=false
+          gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" | jq -e '.draft==false and .prerelease==false and ([.assets[].name]|sort)==["GFG-Extreme-v4_1_2-Lite.zip","SHA256SUMS.txt"]'

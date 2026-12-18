@@ -23,13 +23,18 @@ def plugin_only(files):
 a,b = plugin_only(old),plugin_only(new)
 assert a.keys() == b.keys()
 changed = {p for p in a if a[p] != b[p]}
-assert changed == {"package.json","py_modules/gfg_plugin/paths.py"}, changed
+stable = json.loads((final / "package.json").read_text())["version"] == "4.1.2-Lite"
+expected = {"package.json", "py_modules/gfg_plugin/paths.py"}
+if stable:
+    expected.add("plugin.json")
+assert changed == expected, changed
 for path in changed:
     assert (source / path).read_bytes() == (final / path).read_bytes(), path
-assert old["runtime/bin/gamescope"] != new["runtime/bin/gamescope"]
+assert (old["runtime/bin/gamescope"] == new["runtime/bin/gamescope"]) == stable
 assert b"analysis_before_wait" in (final/"runtime/bin/gamescope").read_bytes()
 assert json.loads((final / "plugin.json").read_text())["name"] == "GFG Extreme Lite"
-assert json.loads((final / "package.json").read_text())["version"] == "4.1.2-Lite.test.3"
+version = "4.1.2-Lite" if stable else "4.1.2-Lite.test.3"
+assert json.loads((final / "package.json").read_text())["version"] == version
 assert "py_modules/gfg_plugin/data/kng-single.json" in new
 sys.path.insert(0, str(final / "py_modules"))
 from gfg_plugin.engine_gate import gate
@@ -53,8 +58,8 @@ with tempfile.TemporaryDirectory() as work:
     app.target.parent.mkdir(parents=True)
     app.target.write_text("stock")
     v = app.bundled_version()
-    assert paths.VERSION == "4.1.2-Lite.test.3"
-    assert v == "kedavra-4.1.2-Lite.test.3"
+    assert paths.VERSION == version
+    assert v == "kedavra-" + version
     assert gate(None, v, False, "now", {})["state"] == "install"
     prev = Installer(base, sandbox / "home", root=sandbox / "system", run=run)
     prev.install()
