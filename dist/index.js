@@ -2,7 +2,7 @@
 // @ts-ignore
 
 // Prevents it from being duplicated in output.
-const manifest = {"name":"GFG Extreme Lite","author":"Eugenio Segala","flags":["root"],"api_version":1,"publish":{"tags":["frame-generation","framegen","gamescope","kedavra","tdp","steam-deck","gfg-extreme"],"description":"GFG Extreme Lite 4.1.3 Predictive 2 (experimental): hybrid frame generation and TDP Governor."}};
+const manifest = {"name":"GFG Extreme Lite","author":"Eugenio Segala","flags":["root"],"api_version":1,"publish":{"tags":["frame-generation","framegen","gamescope","kedavra","tdp","steam-deck","gfg-extreme"],"description":"GFG Extreme Lite 4.1.3 Predictive 3 (experimental): hybrid frame generation and TDP Governor."}};
 const API_VERSION = 2;
 const internalAPIConnection = window.__DECKY_SECRET_INTERNALS_DO_NOT_USE_OR_YOU_WILL_BE_FIRED_deckyLoaderAPIInit;
 // Initialize
