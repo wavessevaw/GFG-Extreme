@@ -1,7 +1,7 @@
 name: Predictive 2 Decky
 on:
   push:
-    branches: [experiment/predictive-2]
+    branches: [experiment/predictive-2-disabled]
     paths-ignore: ['docs/**', '.github/workflows/predictive-engine.yml']
 permissions:
   actions: read
