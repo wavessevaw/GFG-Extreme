@@ -6,7 +6,7 @@ on:
 permissions:
   contents: read
 env:
-  ENGINE_SHA: 779b92dacf61e036ee4a826bdfa1e7c7f3d60e7c
+  ENGINE_SHA: 59f2bba3dd78c8ec0ef4bc91eb9d5ec13ad154f2
 jobs:
   runtime:
     runs-on: ubuntu-24.04
@@ -80,7 +80,7 @@ jobs:
           c++ -std=c++17 -O2 -Iengine/kedavra/sched -Iengine/kedavra/gamescope/src/kfg engine/kedavra/sched/test_forecast.cpp -o /tmp/pfg && /tmp/pfg
           version=4.1.3-Lite.predictive.2
           sh engine/kedavra/gamescope/bundle.sh gamescope/build runtime "kedavra-$version"
-          grep -aFq predict_bridge runtime/bin/gamescope
+          grep -aFq predict_queued_settle runtime/bin/gamescope
           cp -R notices runtime/share
           mkdir -p bench
           python3 tools/audit41/extract.py gamescope/build/src/gamescope.p runtime/bin/gamescope bench
