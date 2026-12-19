@@ -1,15 +1,15 @@
-name: Predictive 1 Decky
+name: Predictive 2 Decky
 on:
   push:
-    branches: [experiment/predictive-1]
+    branches: [experiment/predictive-2]
     paths-ignore: ['docs/**', '.github/workflows/predictive-engine.yml']
 permissions:
   actions: read
   contents: read
 env:
-  NATIVE_RUN: '50315605852'
-  NATIVE_COMMIT: 822c2cf7b78324e43f18c4bae6a5eff54214fc23
-  ENGINE_SHA: ba53e6d94bdc7f4ffee51c3e6207239c474577f2
+  NATIVE_RUN: '50424619412'
+  NATIVE_COMMIT: 9aafba6543a215f551f5d1a28171428c17527c8e
+  ENGINE_SHA: 59f2bba3dd78c8ec0ef4bc91eb9d5ec13ad154f2
 jobs:
   package:
     runs-on: ubuntu-24.04
@@ -48,8 +48,8 @@ jobs:
           git diff --exit-code dist/index.js
           tar -xzf engine-input.tar.gz
           for p in bench/*.spv; do spirv-val --target-env vulkan1.3 --scalar-block-layout "$p"; done
-          grep -aFq predict_samples runtime/bin/gamescope
-          test "$(cat runtime/VERSION)" = kedavra-4.1.3-Lite.predictive.1
+          grep -aFq predict_queued_settle runtime/bin/gamescope
+          test "$(cat runtime/VERSION)" = kedavra-4.1.3-Lite.predictive.2
           cp "$BASE/py_modules/gfg_plugin/data/kng-single.json" py_modules/gfg_plugin/data/
           GFG_EXPERIMENTAL_KNG=1 python3 -m unittest discover -s tests -p test_kng_integration.py
           bash scripts/build_lite.sh "$PWD/runtime" out
@@ -57,7 +57,7 @@ jobs:
           python3 tools/lite_efficiency/verify_predictive.py "$BASE" "$RUNNER_TEMP/new/GFG-Extreme"
           npx playwright-core install --with-deps chromium
           GFG_PACKAGE_ROOT="$RUNNER_TEMP/new/GFG-Extreme" npm run test:frontend
-      - name: Require causal SDR output and PQ / scRGB regressions on the packaged shaders
+      - name: Check reticle, pan-stop, causal fallback and PQ / scRGB regressions on the packaged shaders
         run: |
           p=engine/kedavra
           bash "$p/predictive/build.sh" "$RUNNER_TEMP"
@@ -66,13 +66,16 @@ jobs:
           test -f "$VK_ICD_FILENAMES"
           python3 tools/predictive/causal.py "$RUNNER_TEMP/replay" bench
           "$RUNNER_TEMP/hdr" bench
+          python3 -m venv "$RUNNER_TEMP/qa-python"
+          "$RUNNER_TEMP/qa-python/bin/pip" install numpy
+          "$RUNNER_TEMP/qa-python/bin/python" "$p/predictive/regression.py" "$RUNNER_TEMP" bench
       - uses: actions/upload-artifact@v4
         with:
-          name: GFG-Extreme-Predictive-1-Decky
+          name: GFG-Extreme-Predictive-2-Decky
           path: out/
 
   test-download:
-    if: github.ref == 'refs/heads/experiment/predictive-1'
+    if: github.ref == 'refs/heads/experiment/predictive-2'
     needs: package
     runs-on: ubuntu-24.04
     permissions:
@@ -82,7 +85,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
-          name: GFG-Extreme-Predictive-1-Decky
+          name: GFG-Extreme-Predictive-2-Decky
           path: test-builds
       - name: Keep the verified Decky ZIP on an isolated test branch only
         run: |
@@ -90,6 +93,6 @@ jobs:
           sha256sum -c SHA256SUMS.txt
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add -f -- GFG-Extreme-v4_1_3-Lite_predictive_1.zip SHA256SUMS.txt
-          git commit -m 'Provide experimental Predictive 1 Decky ZIP [skip ci]'
-          git push origin HEAD:refs/heads/experiment/predictive-1-qa
+          git add -f -- GFG-Extreme-v4_1_3-Lite_predictive_2.zip SHA256SUMS.txt
+          git commit -m 'Provide experimental Predictive 2 Decky ZIP [skip ci]'
+          git push origin HEAD:refs/heads/experiment/predictive-2-qa

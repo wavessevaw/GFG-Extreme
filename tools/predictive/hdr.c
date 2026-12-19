@@ -38,6 +38,37 @@ static int check(kfg_vk *v, int transfer) {
             if(same!=(k!=0) || (!k && i && !memcmp(out,prev,sizeof out)))return 8;
             memcpy(prev,out,sizeof out);
         }
+        // Correct against an arriving endpoint. Also exercise the exact
+        // change witness used by the DRM path. Never sample its own target.
+        if(k!=2){
+            render(&SCENES[scenes[k]],2,W,H,input);
+            to_hdr(input,ref,W*H,transfer);
+            if(transfer==KFG_TRANSFER_SCRGB && k==1)ref[0]=-0.5f;
+            if(upload_hdr(v,&e.color[2],ref,staging))return 11;
+            for(int j=0;j<3;j++){
+                if(j==2) {
+                    kfg_predict_analyze(&p,W,H,1,2,1,1,&tune);
+                    if(execute(&e,&p))return 12;
+                    kfg_settle_output(&p,W,H,1,2,2.f/3,transfer);
+                } else kfg_bridge_output(&p,W,H,1,2,j?.5f:1.f/3,1.f,transfer);
+                if(execute(&e,&p)||kfg_vk_download_rgba16f(v,&e.output,out))return 13;
+                for(int q=0;q<N;q++)if(!isfinite(out[q]))return 14;
+                if((memcmp(out,ref,sizeof out)==0)!=(k==1))return 15;
+                p.n=0;
+                kfg_pass *x=kfg_plan_add(&p,KFG_SHADER_STATS,kfg_ref(KFG_ROLE_STATS,0,0),"witness");
+                x->slots[0]=kfg_ref(KFG_ROLE_OUTPUT,0,0);
+                x->slots[1]=kfg_ref(KFG_ROLE_COLOR,1,0);
+                x->slots[2]=kfg_ref(KFG_ROLE_COLOR,2,0);
+                x->nslots=3;
+                x->params.flags=KFG_FLAG_WITNESS;
+                x->params.full_size[0]=W;x->params.full_size[1]=H;
+                x->params.dst_size[0]=x->params.dst_size[1]=1;
+                x->groups[0]=x->groups[1]=1;
+                if(execute(&e,&p)||kfg_vk_download_rgba16f(v,&e.stats[0],stats))return 16;
+                if(stats[3]!=1.f||stats[0]!=(k==0?1.f:0.f)||stats[1]!=(k==0?1.f:0.f))return 17;
+            }
+            printf("PASS %s %s bridge, settle, witness\n",kfg_transfer_names[transfer],SCENES[scenes[k]].name);
+        }
         printf("PASS %s %s, 3 horizons\n",kfg_transfer_names[transfer],SCENES[scenes[k]].name);
     }
     engine_destroy(&e);return 0;

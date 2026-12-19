@@ -25,13 +25,15 @@ assert a.keys() == b.keys()
 changed = {p for p in a if a[p] != b[p]}
 expected = {"package.json","plugin.json","dist/index.js","py_modules/gfg_plugin/paths.py",
             "py_modules/gfg_plugin/lite_hud.py","py_modules/gfg_plugin/service.py"}
+if json.loads((base/"package.json").read_text())["version"] == "4.1.3-Lite.predictive.1":
+    expected.remove("py_modules/gfg_plugin/lite_hud.py")
 assert changed == expected, changed
 for path in changed:
     assert (source / path).read_bytes() == (final / path).read_bytes(), path
 assert old["runtime/bin/gamescope"] != new["runtime/bin/gamescope"]
-assert b"predict_late" in (final/"runtime/bin/gamescope").read_bytes()
+assert b"predict_bridge" in (final/"runtime/bin/gamescope").read_bytes()
 assert json.loads((final / "plugin.json").read_text())["name"] == "GFG Extreme Lite"
-version = "4.1.3-Lite.predictive.1"
+version = "4.1.3-Lite.predictive.2"
 assert json.loads((final / "package.json").read_text())["version"] == version
 assert "py_modules/gfg_plugin/data/kng-single.json" in new
 sys.path.insert(0, str(final / "py_modules"))
@@ -68,6 +70,6 @@ with tempfile.TemporaryDirectory() as work:
         assert app.target.read_text() == "stock"
         assert not (app.var / "runtime.new").exists()
     prev.install()
-    assert prev.installed_version() == "kedavra-4.1.2-Lite"
+    assert prev.installed_version() == "kedavra-" + json.loads((base/"package.json").read_text())["version"]
     assert app.target.read_text() == "stock"
 print("PASS", len(new), "files, new Gamescope, identical KNG, sandbox install, update and rollback")
