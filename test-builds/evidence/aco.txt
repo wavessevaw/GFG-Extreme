@@ -1,0 +1,6 @@
+p3f-stats.log VGPRs: 40 Spilled VGPRs: 0 LDS size: 25600 Scratch size: 0 Subgroups per SIMD: 12 Instructions: 3280 VMEM: 30
+p3f-select.log VGPRs: 48 Spilled VGPRs: 0 LDS size: 512 Scratch size: 0 Subgroups per SIMD: 20 Instructions: 1563 VMEM: 140
+p3f-warp.log VGPRs: 40 Spilled VGPRs: 0 LDS size: 0 Scratch size: 0 Subgroups per SIMD: 24 Instructions: 1372 VMEM: 69
+p4i-stats.log VGPRs: 64 Spilled VGPRs: 0 LDS size: 25600 Scratch size: 0 Subgroups per SIMD: 12 Instructions: 3720 VMEM: 37
+p4i-select.log VGPRs: 48 Spilled VGPRs: 0 LDS size: 512 Scratch size: 0 Subgroups per SIMD: 20 Instructions: 2837 VMEM: 166
+p4i-warp.log VGPRs: 40 Spilled VGPRs: 0 LDS size: 0 Scratch size: 0 Subgroups per SIMD: 24 Instructions: 1991 VMEM: 94
