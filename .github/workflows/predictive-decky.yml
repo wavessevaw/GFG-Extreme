@@ -1,15 +1,15 @@
 name: Predictive 2 Decky
 on:
   push:
-    branches: [experiment/predictive-2-disabled]
+    branches: [experiment/predictive-2]
     paths-ignore: ['docs/**', '.github/workflows/predictive-engine.yml']
 permissions:
   actions: read
   contents: read
 env:
-  NATIVE_RUN: '50424619412'
-  NATIVE_COMMIT: 9aafba6543a215f551f5d1a28171428c17527c8e
-  ENGINE_SHA: 59f2bba3dd78c8ec0ef4bc91eb9d5ec13ad154f2
+  NATIVE_RUN: '50425255045'
+  NATIVE_COMMIT: a358640e03172fdb15ec0f4d4be7df3e8843f55a
+  ENGINE_SHA: a1ce58b39bd85db7536ee7d481abab52ed9b0ad2
 jobs:
   package:
     runs-on: ubuntu-24.04
