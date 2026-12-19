@@ -1,12 +1,12 @@
-name: Predictive 2 native engine
+name: Predictive 3 native engine
 on:
   push:
-    branches: [experiment/predictive-2]
+    branches: [experiment/predictive-3]
     paths: ['.github/workflows/predictive-engine.yml']
 permissions:
   contents: read
 env:
-  ENGINE_SHA: a1ce58b39bd85db7536ee7d481abab52ed9b0ad2
+  ENGINE_SHA: dc9b54b364686a421231a560fa35abce3f919f7f
 jobs:
   runtime:
     runs-on: ubuntu-24.04
@@ -78,7 +78,7 @@ jobs:
           c++ -std=c++17 -O2 -Iengine/kedavra/gamescope/src/kfg engine/kedavra/sched/test_lite_plan_bindings.cpp -o /tmp/lite-plan-bindings
           /tmp/lite-plan-bindings
           c++ -std=c++17 -O2 -Iengine/kedavra/sched -Iengine/kedavra/gamescope/src/kfg engine/kedavra/sched/test_forecast.cpp -o /tmp/pfg && /tmp/pfg
-          version=4.1.3-Lite.predictive.2
+          version=4.1.3-Lite.predictive.3
           sh engine/kedavra/gamescope/bundle.sh gamescope/build runtime "kedavra-$version"
           grep -aFq predict_queued_settle runtime/bin/gamescope
           cp -R notices runtime/share
