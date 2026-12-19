@@ -26,9 +26,9 @@ changed = {p for p in a if a[p] != b[p]}
 expected = {"package.json","plugin.json","dist/index.js","py_modules/gfg_plugin/paths.py",
             "py_modules/gfg_plugin/lite_hud.py","py_modules/gfg_plugin/service.py"}
 previous_version = json.loads((base/"package.json").read_text())["version"]
-if previous_version in ("4.1.3-Lite.predictive.1", "4.1.3-Lite.predictive.2"):
+if previous_version in ("4.1.3-Lite.predictive.1", "4.1.3-Lite.predictive.2", "4.1.3-Lite.predictive.3"):
     expected.remove("py_modules/gfg_plugin/lite_hud.py")
-if previous_version == "4.1.3-Lite.predictive.2":
+if previous_version in ("4.1.3-Lite.predictive.2", "4.1.3-Lite.predictive.3"):
     expected.remove("py_modules/gfg_plugin/service.py")
 assert changed == expected, changed
 for path in changed:
@@ -36,7 +36,7 @@ for path in changed:
 assert old["runtime/bin/gamescope"] != new["runtime/bin/gamescope"]
 assert b"predict_bridge" in (final/"runtime/bin/gamescope").read_bytes()
 assert json.loads((final / "plugin.json").read_text())["name"] == "GFG Extreme Lite"
-version = "4.1.3-Lite.predictive.3"
+version = "4.1.3-Lite.predictive.4"
 assert json.loads((final / "package.json").read_text())["version"] == version
 assert "py_modules/gfg_plugin/data/kng-single.json" in new
 sys.path.insert(0, str(final / "py_modules"))

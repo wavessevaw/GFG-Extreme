@@ -1,9 +1,9 @@
-name: Predictive 3 Decky
+name: Predictive 4 Decky
 on:
   workflow_dispatch:
     inputs:
       native_run:
-        description: 'Successful pinned Predictive 3 native engine run ID'
+        description: 'Successful pinned Predictive 4 native engine run ID'
         type: string
         required: true
 permissions:
@@ -11,8 +11,8 @@ permissions:
   contents: read
 env:
   NATIVE_RUN: ${{ inputs.native_run }}
-  NATIVE_COMMIT: 880d671b9c765d8f6069bf4377c6e73718f3a5c1
-  ENGINE_SHA: dc9b54b364686a421231a560fa35abce3f919f7f
+  NATIVE_COMMIT: fd1f8ae9ed36cf10885bb046a81dd957691893cb
+  ENGINE_SHA: a4497a257e3235977073ea3aa455092f1f38af81
 jobs:
   package:
     runs-on: ubuntu-24.04
@@ -53,7 +53,7 @@ jobs:
           tar -xzf engine-input.tar.gz
           for p in bench/*.spv; do spirv-val --target-env vulkan1.3 --scalar-block-layout "$p"; done
           grep -aFq predict_queued_settle runtime/bin/gamescope
-          test "$(cat runtime/VERSION)" = kedavra-4.1.3-Lite.predictive.3
+          test "$(cat runtime/VERSION)" = kedavra-4.1.3-Lite.predictive.4
           cp "$BASE/py_modules/gfg_plugin/data/kng-single.json" py_modules/gfg_plugin/data/
           GFG_EXPERIMENTAL_KNG=1 python3 -m unittest discover -s tests -p test_kng_integration.py
           bash scripts/build_lite.sh "$PWD/runtime" out
