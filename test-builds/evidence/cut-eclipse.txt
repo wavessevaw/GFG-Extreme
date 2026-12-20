@@ -1,0 +1,8 @@
+eclipse cut 2 [0.0]
+eclipse black 2 [0.0]
+eclipse stop 2 [0.0]
+eclipse move 2 [87.6014]
+eclipse cut 3 [0.0, 0.0]
+eclipse black 3 [0.0, 0.0]
+eclipse stop 3 [0.0, 0.0]
+eclipse move 3 [88.555, 89.1717]

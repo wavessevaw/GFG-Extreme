@@ -1,0 +1,20 @@
+test_cached_gate_poll_does_not_dispatch_worker (test_lite_startup.LiteStartupTest.test_cached_gate_poll_does_not_dispatch_worker) ... ok
+test_cold_start_and_legacy_settings (test_lite_startup.LiteStartupTest.test_cold_start_and_legacy_settings) ... ok
+test_control_error_stops_generation_and_hud_error_is_isolated (test_lite_startup.LiteStartupTest.test_control_error_stops_generation_and_hud_error_is_isolated) ... hud: hud fault
+ok
+test_health_worker_checks_later_trials (test_lite_startup.LiteStartupTest.test_health_worker_checks_later_trials) ... ok
+test_ceiling_never_follows_telemetry_down (test_eclipse.EclipseTests.test_ceiling_never_follows_telemetry_down) ... ok
+test_conflict_invalid_or_old_engine_never_writes (test_eclipse.EclipseTests.test_conflict_invalid_or_old_engine_never_writes) ... ok
+test_pause_has_labeled_short_lived_reading_and_cannot_leak_across_games (test_eclipse.EclipseTests.test_pause_has_labeled_short_lived_reading_and_cannot_leak_across_games) ... ok
+test_shared_runtime_exclusion (test_eclipse.EclipseTests.test_shared_runtime_exclusion) ... ok
+test_switch_while_ack_pending_and_release (test_eclipse.EclipseTests.test_switch_while_ack_pending_and_release) ... ok
+test_aggregate_diagnostics_only (test_input_assist.AssistTest.test_aggregate_diagnostics_only) ... ok
+test_control_uses_separate_typed_channel (test_input_assist.AssistTest.test_control_uses_separate_typed_channel) ... ok
+test_existing_settings_default_on_and_rollback (test_input_assist.AssistTest.test_existing_settings_default_on_and_rollback) ... ok
+test_no_repeated_ipc_and_no_write_to_legacy_engine (test_input_assist.AssistTest.test_no_repeated_ipc_and_no_write_to_legacy_engine) ... ok
+
+----------------------------------------------------------------------
+Ran 13 tests in 0.422s
+
+OK
+Packaged modules, Decky stub. PASS

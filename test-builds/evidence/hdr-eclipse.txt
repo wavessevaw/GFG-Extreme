@@ -1,0 +1,22 @@
+Long pair 0
+PASS pq fast_pan bridge, settle, witness
+PASS pq fast_pan, 3 horizons
+PASS pq static bridge, settle, witness
+PASS pq static, 3 horizons
+PASS pq scene_cut, 3 horizons
+PASS scrgb fast_pan bridge, settle, witness
+PASS scrgb fast_pan, 3 horizons
+PASS scrgb static bridge, settle, witness
+PASS scrgb static, 3 horizons
+PASS scrgb scene_cut, 3 horizons
+Long pair 1
+PASS pq fast_pan bridge, settle, witness
+PASS pq fast_pan, 3 horizons
+PASS pq static bridge, settle, witness
+PASS pq static, 3 horizons
+PASS pq scene_cut, 3 horizons
+PASS scrgb fast_pan bridge, settle, witness
+PASS scrgb fast_pan, 3 horizons
+PASS scrgb static bridge, settle, witness
+PASS scrgb static, 3 horizons
+PASS scrgb scene_cut, 3 horizons

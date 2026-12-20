@@ -1,0 +1,1 @@
+PASS: Eclipse ring, native FPS, activation, HUD, input assist and replacement gate

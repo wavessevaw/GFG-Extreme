@@ -1,0 +1,6 @@
+PASS fast_pan 2 before EOF
+PASS fast_pan 3 before EOF
+PASS static 2 before EOF
+PASS static 3 before EOF
+PASS scene_cut 2 before EOF
+PASS scene_cut 3 before EOF

@@ -1,0 +1,6 @@
+eclipse 4 orbit rendered 14 damaged 0 trail 0
+eclipse 4 strafe rendered 14 damaged 0 trail 0
+eclipse 4 brake rendered 10 damaged 0 trail 0
+eclipse 5 orbit rendered 15 damaged 0 trail 0
+eclipse 5 strafe rendered 15 damaged 0 trail 0
+eclipse 5 brake rendered 15 damaged 0 trail 0

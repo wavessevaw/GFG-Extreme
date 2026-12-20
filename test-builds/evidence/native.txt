@@ -1,0 +1,7 @@
+6dd654ae564fb22d73fcf16e86172648101e50d40f31fde99317910078b8f433  GFG-Eclipse/runtime/bin/gamescope
+kfg_warp.spv 1
+kfg_me.spv 1
+kfg_select.spv 1
+kfg_stats.spv 1
+kfg_copy.spv 1
+kfg_reduce.spv 1

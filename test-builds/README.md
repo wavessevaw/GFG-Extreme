@@ -1,5 +1,7 @@
 # GFG Eclipse · Test 1
 
+[Результаты сравнений с Predictive 5 и проверки Input Assist](evidence/README.md)
+
 **Самостоятельная экспериментальная сборка для Decky Loader и Steam Deck OLED.** В этом каталоге лежат [установочный ZIP](./GFG-Eclipse-Test-1.zip) и [SHA-256](./SHA256SUMS.txt). [Инструкция на русском](../README.ru.md) · [English guide](../README.md)
 
 1. Отключите генерацию в старом плагине, дождитесь возврата TDP и удалите предыдущий GFG или отдельный GSF Kedavra через Decky. Перезагрузитесь. Движок у них общий.

@@ -1,0 +1,10 @@
+p5-1 VGPRs: 40 Spilled VGPRs: 0 LDS size: 0 Scratch size: 0 Subgroups per SIMD: 24 Instructions: 1755 VMEM: 86
+p5-2 VGPRs: 48 Spilled VGPRs: 0 LDS size: 0 Scratch size: 0 Subgroups per SIMD: 20 Instructions: 2264 VMEM: 106
+p5-3 VGPRs: 40 Spilled VGPRs: 0 LDS size: 0 Scratch size: 0 Subgroups per SIMD: 24 Instructions: 1757 VMEM: 87
+p5-4 VGPRs: 40 Spilled VGPRs: 0 LDS size: 0 Scratch size: 0 Subgroups per SIMD: 24 Instructions: 1284 VMEM: 59
+p5-5 VGPRs: 32 Spilled VGPRs: 0 LDS size: 0 Scratch size: 0 Subgroups per SIMD: 32 Instructions: 792 VMEM: 45
+eclipse-1 VGPRs: 48 Spilled VGPRs: 0 LDS size: 0 Scratch size: 0 Subgroups per SIMD: 20 Instructions: 2167 VMEM: 121
+eclipse-2 VGPRs: 56 Spilled VGPRs: 0 LDS size: 0 Scratch size: 0 Subgroups per SIMD: 18 Instructions: 2944 VMEM: 154
+eclipse-3 VGPRs: 48 Spilled VGPRs: 0 LDS size: 0 Scratch size: 0 Subgroups per SIMD: 20 Instructions: 2180 VMEM: 122
+eclipse-4 VGPRs: 48 Spilled VGPRs: 0 LDS size: 0 Scratch size: 0 Subgroups per SIMD: 20 Instructions: 1714 VMEM: 93
+eclipse-5 VGPRs: 48 Spilled VGPRs: 0 LDS size: 0 Scratch size: 0 Subgroups per SIMD: 20 Instructions: 1260 VMEM: 79
