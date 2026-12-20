@@ -1,12 +1,12 @@
-name: Predictive 5 native engine
+name: Eclipse native engine
 on:
   push:
-    branches: [experiment/predictive-5]
+    branches: [experiment/eclipse]
     paths: ['.github/workflows/predictive-engine.yml']
 permissions:
   contents: read
 env:
-  ENGINE_SHA: 791a0b24f3c513df6d80db276128af9f583701d8
+  ENGINE_SHA: 6ee229f16766a80c60dc778c529a84df0503e23e
 jobs:
   runtime:
     runs-on: ubuntu-24.04
@@ -78,7 +78,8 @@ jobs:
           c++ -std=c++17 -O2 -Iengine/kedavra/gamescope/src/kfg engine/kedavra/sched/test_lite_plan_bindings.cpp -o /tmp/lite-plan-bindings
           /tmp/lite-plan-bindings
           c++ -std=c++17 -O2 -Iengine/kedavra/sched -Iengine/kedavra/gamescope/src/kfg engine/kedavra/sched/test_forecast.cpp -o /tmp/pfg && /tmp/pfg
-          version=4.1.3-Lite.predictive.5
+          c++ -std=c++20 -O3 -ffast-math -fno-exceptions -Iengine/kedavra/gamescope/src/kfg engine/kedavra/sched/test_intent.cpp -pthread -ludev -o /tmp/intent && /tmp/intent
+          version=1.0.0-eclipse.1
           sh engine/kedavra/gamescope/bundle.sh gamescope/build runtime "kedavra-$version"
           grep -aFq predictive_version runtime/bin/gamescope
           cp -R notices runtime/share
