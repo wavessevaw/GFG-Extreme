@@ -1,0 +1,12 @@
+p4 4 orbit rendered 14 damaged 0 trail 0
+p5 4 orbit rendered 14 damaged 0 trail 0
+p4 4 strafe rendered 14 damaged 0 trail 0
+p5 4 strafe rendered 14 damaged 0 trail 0
+p4 4 brake rendered 10 damaged 0 trail 0
+p5 4 brake rendered 10 damaged 0 trail 0
+p4 5 orbit rendered 15 damaged 0 trail 0
+p5 5 orbit rendered 15 damaged 0 trail 0
+p4 5 strafe rendered 15 damaged 0 trail 0
+p5 5 strafe rendered 15 damaged 0 trail 0
+p4 5 brake rendered 15 damaged 0 trail 0
+p5 5 brake rendered 15 damaged 0 trail 0

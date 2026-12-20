@@ -1,0 +1,20 @@
+test_actual_service_routes_and_restores (test_predictive_battery.Battery.test_actual_service_routes_and_restores) ... ok
+test_context_switch_aborts_a_probe (test_predictive_battery.Battery.test_context_switch_aborts_a_probe) ... ok
+test_count_pressure_within_one_context (test_predictive_battery.Battery.test_count_pressure_within_one_context) ... ok
+test_display_recovery_needs_pressure (test_predictive_battery.Battery.test_display_recovery_needs_pressure) ... ok
+test_dropped_draw_does_not_hide_a_power_bound_load (test_predictive_battery.Battery.test_dropped_draw_does_not_hide_a_power_bound_load) ... ok
+test_heavy_game_keeps_reserve (test_predictive_battery.Battery.test_heavy_game_keeps_reserve) ... ok
+test_hot_limit_and_steam_ownership (test_predictive_battery.Battery.test_hot_limit_and_steam_ownership) ... ok
+test_hot_start_keeps_thermal_steps_without_profile_collapse (test_predictive_battery.Battery.test_hot_start_keeps_thermal_steps_without_profile_collapse) ... ok
+test_missing_and_pressure_cannot_authorize_savings (test_predictive_battery.Battery.test_missing_and_pressure_cannot_authorize_savings) ... ok
+test_missing_thermal_sensor_does_not_apply_seven_watt_profile (test_predictive_battery.Battery.test_missing_thermal_sensor_does_not_apply_seven_watt_profile) ... ok
+test_native_crash_rolls_back_even_when_ninety_is_displayed (test_predictive_battery.Battery.test_native_crash_rolls_back_even_when_ninety_is_displayed) ... ok
+test_previously_learned_nine_is_only_a_hint (test_predictive_battery.Battery.test_previously_learned_nine_is_only_a_hint) ... ok
+test_recovery_with_confirmed_native_deficit (test_predictive_battery.Battery.test_recovery_with_confirmed_native_deficit) ... ok
+test_single_hitch_after_acceptance (test_predictive_battery.Battery.test_single_hitch_after_acceptance) ... ok
+test_spare_light_game_has_sixteen_clean_samples (test_predictive_battery.Battery.test_spare_light_game_has_sixteen_clean_samples) ... ok
+
+----------------------------------------------------------------------
+Ran 15 tests in 0.047s
+
+OK

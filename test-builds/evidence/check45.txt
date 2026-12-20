@@ -1,0 +1,2 @@
+PASS synthetic 22.5 170 slots mae bad32 temporal grid ghost missing repeat
+PASS Freedoom 22.5 194 slots temporal grid repeat

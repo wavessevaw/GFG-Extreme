@@ -1,0 +1,48 @@
+orbit ghost 686.0 56.455
+orbit missing 0.0 0.0
+orbit mae_g 8.749 4.747
+orbit flicker_g 19.791 9.719
+orbit grid32 41742.909 11073.727
+orbit repeats 0.0 0.0
+strafe ghost 5023.545 3012.909
+strafe missing 3962.909 2899.636
+strafe mae_g 9.255 5.92
+strafe flicker_g 17.635 9.372
+strafe grid32 38768.364 12637.818
+strafe repeats 0.0 0.0
+accelerate ghost 2862.909 1506.818
+accelerate missing 1425.545 1879.273
+accelerate mae_g 18.993 6.361
+accelerate flicker_g 38.035 10.017
+accelerate grid32 89298.364 12096.727
+accelerate repeats 0.091 0.0
+whip ghost 3215.545 110.364
+whip missing 0.0 0.0
+whip mae_g 16.342 7.636
+whip flicker_g 38.093 16.553
+whip grid32 83236.273 27257.455
+whip repeats 0.0 0.0
+slow ghost 755.364 387.364
+slow missing 565.636 400.455
+slow mae_g 5.373 4.085
+slow flicker_g 11.41 8.797
+slow grid32 17259.091 5840.818
+slow repeats 0.0 0.0
+reverse ghost 910.182 78.455
+reverse missing 0.0 0.0
+reverse mae_g 10.221 6.346
+reverse flicker_g 23.243 14.073
+reverse grid32 52471.091 23130.636
+reverse repeats 0.0 0.0
+track ghost 6462.0 3993.273
+track missing 5253.636 3824.364
+track mae_g 11.826 11.756
+track flicker_g 20.137 20.185
+track grid32 53181.909 53825.818
+track repeats 0.0 0.0
+PASS stop 2
+PASS black 2
+PASS cut 2
+PASS stop 3
+PASS black 3
+PASS cut 3

@@ -1,0 +1,14 @@
+py_modules/gfg_plugin/data/kng-single.json: OK
+4e9af0ba9a8804242230f73791496c93302b89a44eb481e84df9e43d33396304  GFG-Extreme-v4_1_3-Lite_predictive_5.zip
+No errors detected in compressed data of ../pfg5/out/GFG-Extreme-v4_1_3-Lite_predictive_5.zip.
+PASS 519 files, new Gamescope, identical KNG, sandbox install, update, rollback and uninstall
+control hint 9 W, first limit 9.0
+first reduction at sample 4
+input 20 output 90, samples to restore 2
+input 22.5 output 90, samples to restore 2
+input 25 output 90, samples to restore 12
+predictive hint 9 W, first limit 15
+first reduction at sample 16
+input 20 output 90, samples to restore 1
+input 22.5 output 90, samples to restore 1
+input 25 output 90, samples to restore 1

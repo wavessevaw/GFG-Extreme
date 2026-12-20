@@ -1,0 +1,5 @@
+90Hz cap=24 real=1439 gen=3955 repeat=6 bridge=1079 settle=2876 project=0
+90Hz cap=30 real=1800 gen=3596 repeat=4 bridge=1798 settle=1798 project=0
+90Hz cap=35 real=2099 gen=3297 repeat=4 bridge=1199 settle=2098 project=0
+90Hz cap=40 real=2399 gen=2997 repeat=4 bridge=599 settle=2398 project=0
+90Hz cap=45 real=2700 gen=2698 repeat=2 bridge=2698 settle=0 project=0

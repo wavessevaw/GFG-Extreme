@@ -1,0 +1,2 @@
+{"mode": "bridge", "m": 2, "pan": [24], "stop": [0], "off_target_ink": 0, "damaged_sight": 0}
+{"mode": "bridge", "m": 3, "pan": [24, 48], "stop": [0, 0], "off_target_ink": 0, "damaged_sight": 0}
