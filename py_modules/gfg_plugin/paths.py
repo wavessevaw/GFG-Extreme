@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-VERSION = "1.0.0-eclipse.1"
+VERSION = "1.0.0"
 CODENAME = ""
 
 # Eclipse data, separate from the stable editions. Owned by the desktop user.

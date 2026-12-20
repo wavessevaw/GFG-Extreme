@@ -99,7 +99,7 @@ class Coexistence:
                                 if not isinstance(data, dict):
                                     continue
                                 other = data.get("name")
-                                if self.version.startswith("1.0.0-eclipse.") and other in (
+                                if self.version and other in (
                                         "GFG Extreme", "GFG Extreme Pro", "GFG Extreme Lite", *STANDALONE_NAMES):
                                     return f"Remove {other} from Decky and reboot before using Eclipse."
                                 cached = identity, other in STANDALONE_NAMES

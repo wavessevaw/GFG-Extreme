@@ -1,0 +1,6 @@
+active-45- all 37 adjusted 1 changed 1 MAEoff/on temporalOff/On dot_error [ 7.37423  7.36201 12.51202 12.4791   0.     ]
+active-45- P 9 adjusted 0 changed 0 MAEoff/on temporalOff/On dot_error [8.41417 8.41417 8.66067 8.66067 0.     ]
+active-45- B 9 adjusted 1 changed 1 MAEoff/on temporalOff/On dot_error [ 9.16927  9.11903 15.29012 15.23903  0.     ]
+active-45- S 6 adjusted 0 changed 0 MAEoff/on temporalOff/On dot_error [10.94097 10.94097 15.39142 15.2651   0.     ]
+active-90- all 43 adjusted 2 changed 2 MAEoff/on temporalOff/On dot_error [2.93319 2.92533 5.88145 5.86567 0.     ]
+active-90- B 15 adjusted 2 changed 2 MAEoff/on temporalOff/On dot_error [5.22748 5.20495 5.24061 5.21799 0.     ]

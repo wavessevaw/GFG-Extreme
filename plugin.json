@@ -14,6 +14,6 @@
       "steam-deck",
       "gfg-extreme"
     ],
-    "description": "Experimental hybrid frame generation with optional stick timing. Power limits stay with SteamOS."
+    "description": "Hybrid interpolation and short extrapolation in Gamescope with automatic Kedavra Pulse camera timing and an in-game HUD. SteamOS manages power."
   }
 }

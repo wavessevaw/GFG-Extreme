@@ -15,7 +15,7 @@ class Rates:
     """Per-second rates from consecutive engine status snapshots (cumulative counters)."""
 
     KEYS = ("flips", "sources", "real", "gen", "repeat")
-    OPTIONAL = ("unsupported", "degrade", "over_budget", "ring_miss", "predict_pressure", "predict_project", "predict_late")
+    OPTIONAL = ("unsupported", "degrade", "over_budget", "ring_miss", "predict_pressure", "predict_project", "predict_bridge", "predict_settle", "predict_late")
     PRESENTED = ("flip_real", "flip_gen", "flip_repeat", "flip_unknown", "flip_missed", "flip_uneven", "flip_cut")
 
     def __init__(self) -> None:
@@ -82,7 +82,13 @@ def live_for(st: Dict[str, Any], rates: Optional[Dict[str, float]]) -> Dict[str,
                    unknown <= min(5., refresh_hz*.06))
         lower = new if known or partial else None
         upper = new+unknown if known or partial else None
-        return {"fps": lower, "real": real, "output_lower":lower,
+        # Path counters are decisions in this measurement interval. Only
+        # confirmed flips contribute to the output rate.
+        paths = {}
+        if st.get("predictive_version") == 7:
+            paths = {"interpolating": rates.get("predict_bridge",0) + rates.get("predict_settle",0) > 0,
+                     "extrapolating": rates.get("predict_project",0) > 0}
+        return {**paths, "fps": lower, "real": real, "output_lower":lower,
                 "output_upper":upper, "output_unknown":unknown,
                 "pace": min(new, max(0., presented-rates["flip_uneven"])) / expected if known else None,
                 "gen_share": rates["flip_gen"]/presented if known else None,

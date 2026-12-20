@@ -26,9 +26,9 @@ PLUGIN_DIR = Path(__file__).resolve().parent.parent.parent
 # Only values consumed by Dash. Keep the full diagnostic RPC and service
 # snapshot intact, including presentation and timing counters.
 _DASH_FIELDS = {
-    "engine": ("state", "multiplier", "transfer", "input_assist", "input_source",
+    "engine": ("state", "steam_ui", "multiplier", "transfer", "pulse_turns", "input_source", "predict_project", "predict_bridge", "predict_settle",
                "input_confidence", "input_braked", "input_retimed", "predict_delay_slots", "predict_cooldown"),
-    "live": ("fps", "real", "pace", "paused"),
+    "live": ("fps", "real", "pace", "paused", "interpolating", "extrapolating"),
     "pilot": ("phase", "reason", "point"),
     "policy": ("state", "message"),
     "governor": ("tdp_w", "observed_tdp_w", "ceiling_w"),
@@ -121,7 +121,7 @@ class Plugin:
                     self.hud.hide()
                 raise
             try:
-                self.hud.tick(self.settings.data["hud"], state)
+                self.hud.tick(True, state)
             except Exception as error:
                 # Presentation failures are isolated from the presentation clock.
                 self.hud.hide()
@@ -207,8 +207,7 @@ class Plugin:
         if gate is None:
             async with self.lock:
                 gate = await self._worker(self._gate)
-        return {"version": paths.VERSION, "device": self.device, "mode": self.settings.data["mode"], "hud": self.settings.data["hud"],
-                "input_assist": self.settings.data.get("input_assist", True),
+        return {"version": paths.VERSION, "device": self.device, "mode": self.settings.data["mode"], "hud": True,
                 "gate": gate, "live": _dash_view(self.state) if panel is True else self.state}
 
     async def set_mode(self, mode):
@@ -222,22 +221,6 @@ class Plugin:
                 if (await self._worker(self._gate)).get("state") == "ready":
                     await self._worker(self.service.stop)
             return {"ok": True, "mode": mode}
-
-    async def set_input_assist(self, enabled):
-        async with self.lock:
-            if self.stopping:
-                return {"ok": False, "error": "Plugin is stopping"}
-            await self._worker(self.settings.set_input_assist, enabled)
-            return {"ok": True, "input_assist": enabled}
-
-    async def set_hud(self, enabled):
-        async with self.lock:
-            if self.stopping:
-                return {"ok": False, "error": "Plugin is stopping"}
-            await self._worker(self.settings.set_hud, enabled)
-            if not enabled:
-                await self._worker(self.hud.hide)
-            return {"ok": True, "hud": enabled}
 
     # ------------------------------------------------------------------ engine
     async def engine_install(self) -> Dict[str, Any]:

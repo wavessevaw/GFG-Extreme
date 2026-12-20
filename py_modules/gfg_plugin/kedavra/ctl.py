@@ -80,12 +80,6 @@ class Control:
             out["message"] = "Engine status is stale: Gamescope KEDAVRA does not respond."
         return out
 
-    def input_assist(self, enabled):
-        # Independent from the cap/policy acknowledgement transaction.
-        if not isinstance(enabled, bool):
-            raise ValueError("Invalid input assist state")
-        self._ctl("kfg_input_assist", int(enabled))
-
     def set_var(self, name, value):
         """One convar, as the Policy Coordinator sends them (values validated by the engine too)."""
         if name not in self.VARS:

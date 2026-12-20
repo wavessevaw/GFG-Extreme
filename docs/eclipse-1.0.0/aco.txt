@@ -1,0 +1,15 @@
+test1-1 VGPRs: 48 Spilled VGPRs: 0 LDS size: 0 Scratch size: 0 Subgroups per SIMD: 20 Instructions: 2167 VMEM: 121
+test1-2 VGPRs: 56 Spilled VGPRs: 0 LDS size: 0 Scratch size: 0 Subgroups per SIMD: 18 Instructions: 2944 VMEM: 154
+test1-3 VGPRs: 48 Spilled VGPRs: 0 LDS size: 0 Scratch size: 0 Subgroups per SIMD: 20 Instructions: 2180 VMEM: 122
+test1-4 VGPRs: 48 Spilled VGPRs: 0 LDS size: 0 Scratch size: 0 Subgroups per SIMD: 20 Instructions: 1714 VMEM: 93
+test1-5 VGPRs: 48 Spilled VGPRs: 0 LDS size: 0 Scratch size: 0 Subgroups per SIMD: 20 Instructions: 1260 VMEM: 79
+stable-1 VGPRs: 48 Spilled VGPRs: 0 LDS size: 0 Scratch size: 0 Subgroups per SIMD: 20 Instructions: 2210 VMEM: 122
+stable-2 VGPRs: 56 Spilled VGPRs: 0 LDS size: 0 Scratch size: 0 Subgroups per SIMD: 18 Instructions: 2992 VMEM: 155
+stable-3 VGPRs: 48 Spilled VGPRs: 0 LDS size: 0 Scratch size: 0 Subgroups per SIMD: 20 Instructions: 2224 VMEM: 123
+stable-4 VGPRs: 48 Spilled VGPRs: 0 LDS size: 0 Scratch size: 0 Subgroups per SIMD: 20 Instructions: 1714 VMEM: 93
+stable-5 VGPRs: 48 Spilled VGPRs: 0 LDS size: 0 Scratch size: 0 Subgroups per SIMD: 20 Instructions: 1260 VMEM: 79
+combo-1 VGPRs: 48 Spilled VGPRs: 0 LDS size: 0 Scratch size: 0 Subgroups per SIMD: 20 Instructions: 2285 VMEM: 123
+combo-2 VGPRs: 56 Spilled VGPRs: 0 LDS size: 0 Scratch size: 0 Subgroups per SIMD: 18 Instructions: 3067 VMEM: 156
+combo-3 VGPRs: 48 Spilled VGPRs: 0 LDS size: 0 Scratch size: 0 Subgroups per SIMD: 20 Instructions: 2299 VMEM: 124
+combo-4 VGPRs: 48 Spilled VGPRs: 0 LDS size: 0 Scratch size: 0 Subgroups per SIMD: 20 Instructions: 1875 VMEM: 99
+combo-5 VGPRs: 48 Spilled VGPRs: 0 LDS size: 0 Scratch size: 0 Subgroups per SIMD: 20 Instructions: 1421 VMEM: 85

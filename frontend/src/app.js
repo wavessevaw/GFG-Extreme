@@ -3,7 +3,7 @@ import { css } from "./theme.js";
 import { LOGO } from "./logo.js";
 const R=window.SP_REACT,{useState,useEffect,useRef}=R;
 const h=(t,p,...c)=>R.createElement(t,p,...c);
-const rpc=Object.fromEntries(["get_state","set_mode","set_hud","set_input_assist","engine_install","reboot"].map(n=>[n,callable(n)]));
+const rpc=Object.fromEntries(["get_state","set_mode","engine_install","reboot"].map(n=>[n,callable(n)]));
 const num = (v) => (typeof v === "number" && isFinite(v) ? v : null);
 const fmt = (v, d = 0, unit = "") => (num(v) === null ? "—" : v.toFixed(d) + unit);
 
@@ -14,57 +14,75 @@ const Focusable = ({ onClick, className, children, style, label, active, disable
   if(F) return h(F,{...props,onActivate:action},children);
   return h("div",{...props,onKeyDown:e=>{if(action&&(e.key==="Enter"||e.key===" ")){e.preventDefault();action()}}},children);
 };
-const Tog = ({ on, onChange, disabled, label="HUD" }) => h(Focusable, { className: "tog" + (on ? " on" : ""), label,active:on,disabled,onClick: () => onChange(!on) });
+const Row = ({ k, v, first, children }) => h("div", { className: "lrow" + (first ? " first" : "") }, k, children || h("span", { className: "v" }, v));
+const Card = ({ title, children, cls }) => h("div", { className: "card" + (cls ? " " + cls : "") }, title ? h("div", { className: "sec" }, title) : null, children);
+
 const Style = R.memo(() => h("style", null, css));
-const Ring = R.memo(function Ring({fps, refresh, paused}) {
-  const arc = Math.max(0,Math.min(1,(fps||0)/(refresh||90)));
-  return h("div",{className:"ring"},
-    h("svg",{viewBox:"0 0 200 200","aria-hidden":true},
-      h("defs",null,h("linearGradient",{id:"eclipse-arc",x1:"0",x2:"1",y1:"1",y2:"0"},
-        h("stop",{offset:"0%",stopColor:"#8250fc"}),h("stop",{offset:"56%",stopColor:"#b58bff"}),
-        h("stop",{offset:"100%",stopColor:"#ead6ff"}))),
-      h("circle",{cx:100,cy:100,r:88,stroke:"#382d50",strokeWidth:7,fill:"none"}),
-      h("circle",{cx:100,cy:100,r:88,stroke:"url(#eclipse-arc)",fill:"none",strokeWidth:7,strokeLinecap:"round",
-        transform:"rotate(-90 100 100)",pathLength:100,strokeDasharray:"100 100",strokeDashoffset:100-arc*100}),
-      h("circle",{cx:100,cy:100,r:78,stroke:"#a88bdc66",strokeWidth:3,strokeDasharray:"1.2 6.968",fill:"none"})),
-    h("img",{className:"wolfimg",src:LOGO,alt:""}),
-    h("div",{className:"big"},fmt(fps)),
-    h("div",{className:"unit"},paused?"LAST FPS":"OUTPUT FPS"));
+const Ring = R.memo(function Ring({ size, stroke, frac, label, sub }) {
+  const r = (size - stroke) / 2 - 1, c = 2 * Math.PI * r, off = c * (1 - Math.max(0, Math.min(1, frac)));
+  const big = size >= 170 ? 34 : size >= 120 ? 24 : size >= 100 ? 22 : 15;
+  return h("div", { className: "ring", style: { width: size, height: size } },
+    h("svg", { viewBox: `0 0 ${size} ${size}`, width: size, height: size },
+      h("circle", { cx: size / 2, cy: size / 2, r, fill: "none", stroke: "#26262d", strokeWidth: stroke }),
+      h("circle", { cx: size / 2, cy: size / 2, r, fill: "none", stroke: "var(--red)", strokeOpacity: 0.25, strokeWidth: stroke + 5, strokeLinecap: "round", strokeDasharray: c, strokeDashoffset: off }),
+      h("circle", { className: "arcg", cx: size / 2, cy: size / 2, r, fill: "none", stroke: "var(--red)", strokeWidth: stroke, strokeLinecap: "round", strokeDasharray: c, strokeDashoffset: off })),
+    h("div", { className: "n" }, h("img", { className: "wolfimg", src: LOGO, width: Math.round(size * 0.34), height: Math.round(size * 0.34) }),
+      h("div", { className: "big", style: { fontSize: big } }, label), sub && size >= 100 ? h("div", { className: "sm", style: { fontSize: size >= 170 ? 9.5 : 8 } }, sub) : null));
 });
-const gameName = (app) => { try { const o=window.appStore?.GetAppOverviewByAppID(app);return o?.display_name || (app?"App "+app:""); } catch {return "";} };
-function assistStatus(enabled, eng) {
-  if(!enabled)return "Off";
-  if(typeof eng.input_assist!=="boolean")return "Waiting";
-  if(eng.input_assist!==enabled)return "Pending";
-  const hints=(num(eng.input_braked)||0)+(num(eng.input_retimed)||0);
-  const label=({off:"Idle",ambiguous:"Multiple pads",denied:"No access",unavailable:"No pad"})[eng.input_source]
-    || (eng.input_confidence>=15?"Tracking":"Learning");
-  return hints ? label+" · "+hints : label;
+const gameName = (app) => { try { const o = window.appStore && window.appStore.GetAppOverviewByAppID(app); return (o && o.display_name) || (app ? "App " + app : ""); } catch (e) { return ""; } };
+const svg = (...c) => h("svg", { viewBox: "0 0 24 24", width: 16, height: 16, fill: "none", stroke: "currentColor", strokeWidth: 2, strokeLinecap: "round", strokeLinejoin: "round" }, ...c);
+const autopilotIcon = svg(h("path", { d: "M12 2.5l2.2 5.3 5.3 2.2-5.3 2.2L12 17.5l-2.2-5.3L4.5 10l5.3-2.2z", fill: "currentColor", stroke: "none" }), h("path", { d: "M18.5 15.5l.9 2.1 2.1.9-2.1.9-.9 2.1-.9-2.1-2.1-.9 2.1-.9z", fill: "currentColor", stroke: "none" }));
+
+// A real-pair match is different from a timing change. Steady pans can
+// accumulate many matches without needing any correction.
+function Pulse({ eng, paused, on, game }) {
+  const available = game && on;
+  const status = !on ? "Off" : !game ? "Idle" : eng.steam_ui && !paused ? "Steam menu" : ({
+    virtual: "Connected", gamepad: "Connected", denied: "No access",
+    ambiguous: "Multiple pads", unavailable: "No pad", off: "Idle"
+  })[eng.input_source] || "—";
+  const retimed = num(eng.input_retimed), braked = num(eng.input_braked);
+  const corrections = retimed === null || braked === null ? null : retimed + braked;
+  return h(Card, { title: "KEDAVRA PULSE", cls: "pulse" },
+    h(Row, { k: available && paused ? "Right stick (last)" : "Right stick", v: status, first: true }),
+    h(Row, { k: "Matched pairs", v: available ? fmt(eng.pulse_turns) : "—" }),
+    h(Row, { k: "Timing corrections", v: available ? fmt(corrections) : "—" }));
 }
-function Dash({s,act,busy}) {
-  const on=s.mode!=="off", data=s.live||{}, eng=data.engine||{}, live=data.live||{};
-  const hz=data.refresh, pace=num(live.pace), state=data.policy?.state;
-  const fault=data.controller||(["error","conflict","outdated"].includes(state)?data.policy.message:null);
-  const active=on && data.game && eng.state==="active" && !fault && state==="confirmed";
-  const label=on?"Disable generation":"Enable generation";
-  const status=!on?"Disabled":fault?"Unavailable":!data.game?"Waiting for a game":!active?"Starting":eng.predict_cooldown?"Recovering":live.paused?"Last sample":"Active";
-  function stat(k,v,cls) {
-    return h("div",{className:cls},h("b",null,v),h("small",null,k));
-  }
-  return h("div",null,
-    h("div",{className:"stage"},
-      h("div",{className:"status"+(active?" lit":"")},h("i"),status),
-      h(Ring,{fps:live.fps,refresh:hz,paused:live.paused}),
-      data.game && s.title ? h("div",{className:"game"},s.title):null,
-      h("div",{className:"stats"},stat("Real FPS",fmt(live.real),"native"),stat("Pace",pace===null?"—":fmt(pace*100,1,"%")),stat("Display",fmt(hz,0," Hz")))),
-    fault?h("div",{className:"err",role:"alert"},fault):null,
-    h(Focusable,{className:"btn power"+(on?" on":""),label,active:on,disabled:busy,onClick:()=>act("set_mode",on?"off":"autopilot")},
-      h("svg",{viewBox:"0 0 24 24",width:17,height:17,fill:"none",stroke:"currentColor",strokeWidth:2,strokeLinecap:"round"},h("path",{d:"M12 2v10 M6.4 5.6a9 9 0 1 0 11.2 0"})),label),
-    h("div",{className:"controls"},
-      h("div",{className:"row"},h("div",null,"Input Assist",h("small",{className:"assist-status"},assistStatus(s.input_assist,eng))),
-        h(Tog,{label:"Input Assist",on:s.input_assist,disabled:busy,onChange:v=>act("set_input_assist",v)})),
-      h("div",{className:"row"},"HUD",h(Tog,{on:s.hud,disabled:busy,onChange:v=>act("set_hud",v)}))),
-    h("div",{className:"foot"},"SteamOS power · Eclipse test 1"));
+
+function Dash({ s, act, busy }) {
+  const data = s.live || {}, eng = data.engine || {};
+  const on = s.mode !== "off", label = on ? "Disable generation" : "Enable generation";
+  // The backend acknowledges a mode change before the following sample.
+  const live = !on && eng.state === "active" ? {} : data.live || {};
+  const fps = num(live.fps), real = num(live.real), hz = num(data.refresh), pace = num(live.pace);
+  const policy = data.policy || {};
+  const fault = data.controller || (["error", "conflict", "outdated"].includes(policy.state) ? policy.message : null);
+  const active = on && data.game && eng.state === "active" && !fault && policy.state === "confirmed";
+  const status = !on ? "Disabled" : fault ? "Unavailable" : !data.game ? "Waiting for a game"
+    : live.paused ? "Last sample" : eng.steam_ui ? "Steam menu" : !active ? "Starting" : eng.predict_cooldown ? "Recovering" : "Active";
+  const ring = h(Ring, { size: 176, stroke: 9, frac: hz ? (fps || 0) / hz : 0, label: fmt(fps),
+    sub: live.paused ? "LAST FPS" : real === null ? "FPS" : fmt(real, 0, " REAL") });
+  const details = [live.paused && real !== null && fmt(real, 0, " real FPS"),
+    pace !== null && fmt(pace * 100, 1, "% PACE"),
+    !eng.steam_ui && eng.transfer && (eng.transfer === "sdr" ? "SDR" : "HDR")].filter(Boolean).join(" · ");
+  // The backend computes these per sample. A lifetime projection counter
+  // would incorrectly light up extrapolation for the rest of the session.
+  const phases = [["INTERPOLATION", live.interpolating], ["EXTRAPOLATION", live.extrapolating]];
+  return h("div", null,
+    h("div", { className: "card hero col" }, ring,
+      h("div", { className: "st" },
+        h("h3", null, h("b", null, status), data.game && hz ? " · " + fmt(hz, 0, " Hz") : null),
+        data.game && s.title ? h("p", { className: "game" }, s.title) : null,
+        data.game && details ? h("p", null, details) : null,
+        h("div", { className: "phase" }, phases.map(([name, used]) => h("span", {
+          key: name, className: on && data.game && !fault && used ? "on" : "" }, name))))),
+    fault ? h("div", { className: "err", role: "alert" }, fault) : null,
+    h(Card, { title: "MODE" }, h("div", { className: "grid1" },
+      h(Focusable, { label, active: on, disabled: busy, onClick: () => act("set_mode", on ? "off" : "autopilot") },
+        h("div", { className: "tile mode m-autopilot" + (on ? " on" : "") },
+          h("div", { className: "mico" }, autopilotIcon),
+          h("div", null, h("b", null, "Eclipse"), h("span", null, label)))))),
+    h(Pulse, { eng, paused: live.paused, on, game: data.game }));
 }
 
 function Gate({g,act,busy,version}) {
@@ -116,7 +134,7 @@ function Content(){
   finally{lock.current=false;setBusy(false)}
  }
  return h(Focusable,{className:"gfg"},h(Style),
-  h("div",{className:"top"},h("div",{className:"brand"},h("img",{src:LOGO}),"GFG",h("b",null,"ECLIPSE")),h("div",{className:"chip"},h("i"),s?.live?.dock?"Dock":s?.device||"Steam Deck")),
+  h("div",{className:"top"},h("div",{className:"brand"},h("img",{src:LOGO}),"GFG ·",h("b",null,"ECLIPSE")),h("div",{className:"chip"},h("i"),s?.live?.dock?"Dock":s?.device||"Steam Deck")),
   error?h("div",{className:"err",role:"alert"},error):null,
   !s?(error?h(Focusable,{className:"btn",label:"Retry",onClick:read},"Retry"):h("div",{className:"sub"},"Loading…")):s.gate?.state!=="ready"?h(Gate,{g:s.gate||{},act,busy,version:s.version}):h(Dash,{s,act,busy}));
 }

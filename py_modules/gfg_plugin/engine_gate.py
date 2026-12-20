@@ -34,7 +34,7 @@ def read_record(path: Path) -> Dict[str, Any]:
 def gate(installed: Optional[str], bundled: Optional[str], mounted: bool, boot: str,
          record: Dict[str, Any], disabled: bool = False) -> Dict[str, Any]:
     """The panel's state from what is on disk and what this boot runs."""
-    replacement = bool(installed and bundled and installed != bundled and not installed.startswith("kedavra-4.1.0-Lite"))
+    replacement = bool(installed and bundled and installed != bundled and not installed.startswith(("kedavra-4.1.0-Lite", "kedavra-1.0.0-eclipse.")))
     if record.get("error") and record.get("version") == bundled:
         return {"state": "failed", "error": str(record["error"])[:600], "replace": replacement}
     if disabled:

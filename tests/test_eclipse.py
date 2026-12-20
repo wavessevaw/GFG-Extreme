@@ -15,8 +15,8 @@ from gfg_plugin.lite_hud import Hud, items_for
 class EclipseTests(unittest.TestCase):
     def setUp(self):
         self.st = dict(app_id=123, time_ns=10**9, policy=0, req_multiplier=0, req_auto_floor=0,
-                       req_base_fps=0, lite_capable=True, predictive_version=6, fresh=True,
-                       refresh_ns=11111111, state="active", input_assist=True, input_source="virtual",
+                       req_base_fps=0, lite_capable=True, predictive_version=7, fresh=True,
+                       refresh_ns=11111111, state="active", pulse_turns=0, input_source="virtual",
                        input_confidence=81, steam_ui=False, predictive=True,
                        flips=0, sources=0, real=0, gen=0, repeat=0, flip_real=0, flip_gen=0,
                        flip_repeat=0, flip_unknown=0, flip_missed=0, flip_uneven=0, flip_cut=0)
@@ -97,9 +97,25 @@ class EclipseTests(unittest.TestCase):
         self.step(fresh=False)
         self.step(fresh=True,predictive_version=5)
         self.ctl.controller_lease.active=lambda:False
-        self.step(predictive_version=6)
+        self.step(predictive_version=7)
         self.assertEqual(self.writes,[])
         self.ctl.input_assist.assert_not_called()
+
+    def test_path_indicators_are_deltas_and_do_not_inflate_fps(self):
+        self.step()
+        self.step(predict_bridge=15, predict_project=10, predict_settle=5)
+        v=self.step(predict_bridge=55, flip_real=39, flip_gen=20, flip_repeat=31, pulse_turns=3)
+        self.assertTrue(v["live"]["interpolating"])
+        self.assertFalse(v["live"]["extrapolating"])
+        self.assertEqual(v["live"]["fps"],59)
+        v=self.step(predict_project=19,flip_repeat=121)
+        self.assertTrue(v["live"]["extrapolating"])
+        self.assertFalse(v["live"]["interpolating"])
+        self.assertEqual(v["live"]["fps"],0)
+        peek=self.step(steam_ui=True,input_source="off")
+        self.assertTrue(peek["live"]["extrapolating"])
+        self.assertNotIn("extrapolating",self.step(app_id=999,steam_ui=False)["live"])
+        self.assertIn("controller", self.step(predictive_version=6))
 
     def test_shared_runtime_exclusion(self):
         with tempfile.TemporaryDirectory() as d:

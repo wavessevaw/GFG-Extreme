@@ -1,6 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """One acknowledged presentation policy. No power actuator or sensor loop."""
-import subprocess
 import time
 from .policy import Policy, PolicyCoordinator
 from .rates import Rates, live_for
@@ -10,9 +9,9 @@ HALF_REFRESH = Policy(2, 0, 0)
 
 
 def valid(st):
-    if not (st.get("fresh") and st.get("lite_capable") and st.get("predictive_version") == 6):
+    if not (st.get("fresh") and st.get("lite_capable") and st.get("predictive_version") == 7):
         return False
-    for key in ("time_ns", "policy", "req_multiplier", "req_base_fps", "req_auto_floor",
+    for key in ("pulse_turns", "time_ns", "policy", "req_multiplier", "req_base_fps", "req_auto_floor",
                 "app_id", "refresh_ns"):
         if type(st.get(key)) is not int or not 0 <= st[key] <= 0xffffffffffffffff:
             return False
@@ -25,23 +24,8 @@ class Eclipse:
         self.coord = PolicyCoordinator(ctl, clock=clock, journal=journal)
         self.rates = Rates()
         self.app, self.seen = 0, 0.
-        self.assist_pending, self.assist_retry = None, 0.
         self.engaged = False
         self.last_live = None
-
-    def _sync_assist(self, st, now):
-        actual = st.get("input_assist")
-        wanted = self.settings.data.get("input_assist", True)
-        if st.get("predictive_version") != 6 or not isinstance(actual, bool):
-            return
-        if actual == wanted:
-            self.assist_pending = None
-        elif self.assist_pending != wanted or now >= self.assist_retry:
-            self.assist_pending, self.assist_retry = wanted, now + 5.
-            try:
-                self.ctl.input_assist(wanted)
-            except (OSError, RuntimeError, TimeoutError, subprocess.SubprocessError):
-                self.assist_retry = now + 15.
 
     def tick(self):
         now = self.clock()
@@ -64,7 +48,6 @@ class Eclipse:
             app = 0
         if self.app != app:
             self.app, self.rates, self.last_live = app, Rates(), None
-        self._sync_assist(st, now)
         active = self.settings.data["mode"] != "off" and bool(app)
         wanted = HALF_REFRESH if active else OFF
         self.coord.want(wanted)
@@ -81,11 +64,9 @@ class Eclipse:
             self.rates = Rates()
             if self.last_live and 0 <= now-self.last_live[0] <= 5:
                 live = dict(self.last_live[1], paused=True)
-                # The device closes on the Steam overlay. Keep only the
-                # labeled sample, never the stick values or a stale toggle.
-                if engine.get("input_assist") and self.last_live[2].get("input_assist"):
-                    for key in ("input_confidence", "input_source"):
-                        engine[key] = self.last_live[2].get(key)
+                # No axis data survives the Steam overlay. Keep the last
+                # source label alongside the short-lived paused reading.
+                engine["input_source"] = self.last_live[2].get("input_source")
         elif live["fps"] is not None:
             self.last_live = now, live, engine
         return {"app":app, "game":bool(app), "refresh":hz, "live":live,
@@ -109,7 +90,7 @@ class Eclipse:
     @staticmethod
     def _engine_view(st):
         keys = ("lite_capable", "state", "fresh", "steam_ui", "output_height", "transfer",
-                "multiplier", "cap_fps", "predictive", "predictive_version", "input_assist",
+                "multiplier", "cap_fps", "predictive", "predictive_version", "pulse_turns",
                 "input_source", "input_confidence", "input_pairs", "input_braked", "input_retimed",
                 "gpu_us_avg", "predict_delay_slots", "predict_cooldown", "predict_pressure",
                 "predict_bridge", "predict_project", "predict_settle", "predict_late", "predict_duplicate",

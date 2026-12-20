@@ -270,7 +270,7 @@ class InstallerTest(unittest.TestCase):
         self.assertFalse(self.inst.mark_healthy())
 
     def test_eclipse_does_not_confirm_a_previous_engine(self):
-        (self.inst.bundle / "VERSION").write_text("kedavra-1.0.0-eclipse.1")
+        (self.inst.bundle / "VERSION").write_text("kedavra-1.0.0")
         self.inst.install()
         (self.inst.state / "trial").touch()
         self.inst.target.unlink()
@@ -280,6 +280,10 @@ class InstallerTest(unittest.TestCase):
         st.write_text('{"lite_capable":true,"predictive_version":5}')
         self.assertFalse(self.inst.mark_healthy())
         st.write_text('{"lite_capable":true,"predictive_version":6,"input_assist":false}')
+        self.assertFalse(self.inst.mark_healthy())
+        st.write_text('{"lite_capable":true,"predictive_version":7,"pulse_turns":false}')
+        self.assertFalse(self.inst.mark_healthy())
+        st.write_text('{"lite_capable":true,"predictive_version":7,"pulse_turns":0}')
         self.assertTrue(self.inst.mark_healthy())
 
     def test_runtime_identity_after_atomic_switch(self):
