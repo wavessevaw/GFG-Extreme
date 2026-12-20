@@ -1,12 +1,12 @@
-name: Predictive 4 native engine
+name: Predictive 5 native engine
 on:
   push:
-    branches: [experiment/predictive-4]
+    branches: [experiment/predictive-5]
     paths: ['.github/workflows/predictive-engine.yml']
 permissions:
   contents: read
 env:
-  ENGINE_SHA: a4497a257e3235977073ea3aa455092f1f38af81
+  ENGINE_SHA: 791a0b24f3c513df6d80db276128af9f583701d8
 jobs:
   runtime:
     runs-on: ubuntu-24.04
@@ -78,9 +78,9 @@ jobs:
           c++ -std=c++17 -O2 -Iengine/kedavra/gamescope/src/kfg engine/kedavra/sched/test_lite_plan_bindings.cpp -o /tmp/lite-plan-bindings
           /tmp/lite-plan-bindings
           c++ -std=c++17 -O2 -Iengine/kedavra/sched -Iengine/kedavra/gamescope/src/kfg engine/kedavra/sched/test_forecast.cpp -o /tmp/pfg && /tmp/pfg
-          version=4.1.3-Lite.predictive.4
+          version=4.1.3-Lite.predictive.5
           sh engine/kedavra/gamescope/bundle.sh gamescope/build runtime "kedavra-$version"
-          grep -aFq predict_queued_settle runtime/bin/gamescope
+          grep -aFq predictive_version runtime/bin/gamescope
           cp -R notices runtime/share
           mkdir -p bench
           python3 tools/audit41/extract.py gamescope/build/src/gamescope.p runtime/bin/gamescope bench
