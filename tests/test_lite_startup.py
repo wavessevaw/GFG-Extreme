@@ -20,7 +20,7 @@ class LiteStartupTest(unittest.IsolatedAsyncioTestCase):
                 home=root/"home"
                 home.mkdir()
                 if raw is not None:
-                    settings=home/".config/gfg-extreme-lite/settings.json"
+                    settings=home/".config/gfg-eclipse/settings.json"
                     settings.parent.mkdir(parents=True)
                     settings.write_text(json.dumps(raw))
                 decky=types.SimpleNamespace(DECKY_USER_HOME=str(home),logger=logging.getLogger("lite-startup-test"))
@@ -40,11 +40,16 @@ class LiteStartupTest(unittest.IsolatedAsyncioTestCase):
                             state=await plugin.get_state()
                             self.assertEqual(state["mode"],mode)
                             self.assertEqual(state["hud"],hud)
+                            self.assertTrue(state["input_assist"])
+                            self.assertTrue((await plugin.set_input_assist(False))["ok"])
+                            self.assertFalse((await plugin.get_state(True))["input_assist"])
+                            self.assertTrue((await plugin.set_input_assist(True))["ok"])
                             self.assertEqual(state["gate"]["state"],"install")
                             self.assertTrue((await plugin.set_hud(not hud))["ok"])
                             self.assertEqual((await plugin.get_state())["hud"],not hud)
-                            self.assertTrue((await plugin.set_mode("balanced"))["ok"])
-                            self.assertEqual((await plugin.get_state())["mode"],"balanced")
+                            self.assertFalse((await plugin.set_mode("balanced"))["ok"])
+                            self.assertTrue((await plugin.set_mode("off"))["ok"])
+                            self.assertEqual((await plugin.get_state())["mode"],"off")
                         finally:
                             await plugin._unload()
 
@@ -69,6 +74,7 @@ class LiteStartupTest(unittest.IsolatedAsyncioTestCase):
             Plugin=importlib.import_module("gfg_plugin.plugin").Plugin
         p=Plugin()
         p.stopping=False
+        p._owns_engine=lambda:True
         p.inst=types.SimpleNamespace(mark_healthy=lambda: True)
         p._installer_worker=AsyncMock(side_effect=[True, False, True])
         async def pause(_seconds):
@@ -78,7 +84,7 @@ class LiteStartupTest(unittest.IsolatedAsyncioTestCase):
             await p._health()
         self.assertEqual(p._installer_worker.await_count, 3)
 
-    async def test_control_error_restores_power_and_hud_error_is_isolated(self):
+    async def test_control_error_stops_generation_and_hud_error_is_isolated(self):
         from unittest.mock import Mock
         with patch.dict(sys.modules, {"decky": types.SimpleNamespace(logger=logging.getLogger("lite-fault-test"))}):
             backend=importlib.import_module("gfg_plugin.plugin")
@@ -86,15 +92,15 @@ class LiteStartupTest(unittest.IsolatedAsyncioTestCase):
         p._gate=lambda:{"state":"ready"}
         p.settings=types.SimpleNamespace(data={"hud":True})
         p.service=types.SimpleNamespace(tick=Mock(side_effect=RuntimeError("control fault")),
-                                        governor=types.SimpleNamespace(stop=Mock()))
+                                        stop=Mock())
         p.hud=types.SimpleNamespace(tick=Mock(),hide=Mock())
         with self.assertRaisesRegex(RuntimeError,"control fault"):
             p._control_tick()
-        p.service.governor.stop.assert_called_once_with("control-tick-error")
+        p.service.stop.assert_called_once_with()
         p.hud.hide.assert_called_once()
-        p.service.governor.stop.reset_mock()
+        p.service.stop.reset_mock()
         p.service.tick=Mock(return_value={"game":True})
         p.hud.tick.side_effect=RuntimeError("hud fault")
         with patch.object(backend,"decky",types.SimpleNamespace(logger=logging.getLogger("lite-fault-test"))):
             self.assertEqual(p._control_tick(),{"game":True})
-        p.service.governor.stop.assert_not_called()
+        p.service.stop.assert_not_called()

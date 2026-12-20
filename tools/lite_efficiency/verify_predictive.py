@@ -21,27 +21,20 @@ def plugin_only(files):
 
 
 a,b = plugin_only(old),plugin_only(new)
-assert b.keys() - a.keys() == {"py_modules/gfg_plugin/kng_predictive_battery.py"}
-assert not a.keys() - b.keys()
-changed = {p for p in b if a.get(p) != b[p]}
-expected = {"package.json","plugin.json","dist/index.js","py_modules/gfg_plugin/paths.py",
-            "py_modules/gfg_plugin/kng_runtime.py","py_modules/gfg_plugin/service.py",
-            "py_modules/gfg_plugin/governor.py",
-            "py_modules/gfg_plugin/kng_predictive_battery.py","py_modules/gfg_plugin/rates.py"}
-assert json.loads((base/"package.json").read_text())["version"] == "4.1.3-Lite.predictive.4"
-assert changed == expected, changed
-for path in changed:
+assert json.loads((base/"package.json").read_text())["version"] == "4.1.3-Lite.predictive.5"
+assert "py_modules/gfg_plugin/eclipse.py" in b
+assert not any("governor" in p or "kng" in p or "power" in p or "steamos_tdp" in p for p in b)
+for path in b:
     assert (source / path).read_bytes() == (final / path).read_bytes(), path
 assert old["runtime/bin/gamescope"] != new["runtime/bin/gamescope"]
-assert b'"predictive_version":5' in (final/"runtime/bin/gamescope").read_bytes()
-assert new["py_modules/gfg_plugin/data/kng-single.json"] == old["py_modules/gfg_plugin/data/kng-single.json"]
+engine=(final/"runtime/bin/gamescope").read_bytes()
+assert b'"predictive_version":6' in engine and b'kfg_input_assist' in engine
 if os.environ.get("KFG_MATCH_LIBS"):
     assert {p for p in new.keys() | old.keys() if p.startswith("runtime/") and
             new.get(p) != old.get(p)} == {"runtime/VERSION","runtime/bin/gamescope"}
-assert json.loads((final / "plugin.json").read_text())["name"] == "GFG Extreme Lite"
-version = "4.1.3-Lite.predictive.5"
+assert json.loads((final / "plugin.json").read_text())["name"] == "GFG Eclipse"
+version = "1.0.0-eclipse.1"
 assert json.loads((final / "package.json").read_text())["version"] == version
-assert "py_modules/gfg_plugin/data/kng-single.json" in new
 sys.path.insert(0, str(final / "py_modules"))
 from gfg_plugin.engine_gate import gate
 from gfg_plugin.kedavra.install import Installer, _run, LOADER
@@ -85,4 +78,4 @@ with tempfile.TemporaryDirectory() as work:
     app.install()
     assert app.uninstall()["ok"] and not app.unit.exists()
     assert app.target.read_text() == "stock"
-print("PASS", len(new), "files, new Gamescope, identical KNG, sandbox install, update, rollback and uninstall")
+print("PASS", len(new), "files, new Gamescope, presentation only, sandbox install, update, rollback and uninstall")

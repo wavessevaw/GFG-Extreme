@@ -1,0 +1,113 @@
+"""Exercise the actual Eclipse policy protocol with a simulated status writer."""
+import json
+import tempfile
+import unittest
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import Mock
+import helpers
+from gfg_plugin.coexist import Coexistence
+from gfg_plugin.eclipse import Eclipse, valid
+from gfg_plugin.paths import VERSION
+from gfg_plugin.lite_hud import Hud, items_for
+
+
+class EclipseTests(unittest.TestCase):
+    def setUp(self):
+        self.st = dict(app_id=123, time_ns=10**9, policy=0, req_multiplier=0, req_auto_floor=0,
+                       req_base_fps=0, lite_capable=True, predictive_version=6, fresh=True,
+                       refresh_ns=11111111, state="active", input_assist=True, input_source="virtual",
+                       input_confidence=81, steam_ui=False, predictive=True,
+                       flips=0, sources=0, real=0, gen=0, repeat=0, flip_real=0, flip_gen=0,
+                       flip_repeat=0, flip_unknown=0, flip_missed=0, flip_uneven=0, flip_cut=0)
+        self.writes = []
+        self.now = 12.
+        self.settings = SimpleNamespace(data={"mode":"autopilot"})
+        self.ctl = SimpleNamespace(control_guard=lambda:"", input_assist=Mock(),
+                                   controller_lease=SimpleNamespace(active=lambda:True),
+                                   status=lambda:self.st.copy(), set_var=self.write)
+        self.engine = Eclipse(self.settings, self.ctl, clock=lambda:self.now)
+
+    def write(self, name, value):
+        key = {"kfg_auto_floor":"req_auto_floor","kfg_base_fps":"req_base_fps",
+               "kfg_multiplier":"req_multiplier","kfg_policy":"policy"}[name]
+        self.writes.append((name,value))
+        self.st[key] = value
+
+    def step(self, **kw):
+        self.now += 1
+        self.st.update(kw)
+        self.st["time_ns"] += 10**9
+        return self.engine.tick()
+
+    def test_ceiling_never_follows_telemetry_down(self):
+        self.assertEqual(self.step()["policy"]["state"], "applying")
+        self.assertEqual(self.step()["policy"]["state"], "confirmed")
+        self.assertEqual(self.st["req_multiplier"], 2)
+        self.assertEqual(self.st["req_base_fps"], 0)
+        sent = self.writes.copy()
+        for i in range(1,181):
+            view = self.step(sources=i*21, flip_real=i*21, flip_gen=i*43, flip_repeat=i*26)
+            self.assertEqual(view["live"]["fps"],64)
+            self.assertEqual(view["live"]["real"],21)
+            self.assertAlmostEqual(view["live"]["pace"],64/90,places=5)
+        self.assertEqual(sent, self.writes)
+        self.assertFalse(hasattr(self.engine,"governor"))
+        self.ctl.input_assist.assert_not_called()
+        self.assertEqual(len(items_for(view)),1)
+        with tempfile.TemporaryDirectory() as d:
+            hud=Hud(Path(d)/"hud")
+            hud.tick(True,view)
+            self.assertTrue(hud.path.stat().st_size>64)
+            hud.hide()
+            self.assertFalse(hud.path.exists())
+
+    def test_pause_has_labeled_short_lived_reading_and_cannot_leak_across_games(self):
+        self.step()
+        self.step()
+        self.step(sources=31, flip_real=31, flip_gen=57, flip_repeat=2)
+        peek=self.step(steam_ui=True,input_source="off")
+        self.assertTrue(peek["live"]["paused"])
+        self.assertEqual(peek["live"]["fps"],88)
+        self.assertEqual(peek["engine"]["input_source"],"virtual")
+        self.now+=6
+        self.assertIsNone(self.step()["live"]["fps"])
+        self.assertIsNone(self.step(app_id=888,steam_ui=False)["live"]["real"])
+        for _ in range(11):
+            self.step(app_id=769)
+        self.assertEqual(self.st["req_multiplier"],0)
+
+    def test_switch_while_ack_pending_and_release(self):
+        self.step()
+        self.settings.data["mode"]="off"
+        self.engine.stop()
+        self.assertEqual(self.st["req_multiplier"],0)
+        self.settings.data["mode"]="autopilot"
+        self.step()
+        self.assertEqual(self.st["req_multiplier"],2)
+        self.engine.stop()
+        self.assertEqual(self.st["req_multiplier"],0)
+        sent=self.writes.copy()
+        self.engine.stop()
+        self.assertEqual(self.writes,sent)
+
+    def test_conflict_invalid_or_old_engine_never_writes(self):
+        for key,value in (("app_id",True),("time_ns",None),("policy","0"),("predictive_version",5)):
+            self.assertFalse(valid({**self.st,key:value}))
+        self.step(fresh=False)
+        self.step(fresh=True,predictive_version=5)
+        self.ctl.controller_lease.active=lambda:False
+        self.step(predictive_version=6)
+        self.assertEqual(self.writes,[])
+        self.ctl.input_assist.assert_not_called()
+
+    def test_shared_runtime_exclusion(self):
+        with tempfile.TemporaryDirectory() as d:
+            path=Path(d)/"homebrew/plugins/other/plugin.json"
+            path.parent.mkdir(parents=True)
+            manager=Coexistence(Path(d),version=VERSION)
+            for name in ("GFG Extreme Lite","GFG Extreme","GFG Extreme Pro","GSF Kedavra"):
+                path.write_text(json.dumps({"name":name}))
+                self.assertIn(name,manager.control_error())
+            path.write_text(json.dumps({"name":"GFG Eclipse"}))
+            self.assertFalse(manager.control_error())

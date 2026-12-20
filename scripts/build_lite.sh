@@ -4,10 +4,15 @@ runtime="$1"; out="$2"
 root="$(git rev-parse --show-toplevel)"
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
-p="$tmp/GFG-Extreme"
+p="$tmp/GFG-Eclipse"
 mkdir -p "$p"
 cp "$root"/{main.py,plugin.json,package.json,LICENSE.md,THIRD_PARTY_NOTICES.md,ASSET_PROVENANCE.md,README.md,README.ru.md} "$p/"
-cp -a "$root"/{dist,py_modules,third_party_licenses} "$p/"
+cp -a "$root"/{dist,third_party_licenses} "$p/"
+# Ship exactly the presentation controller. Legacy power code stays in the test tree.
+backend=py_modules/gfg_plugin
+mkdir -p "$p/$backend"
+cp -a "$root/$backend"/{__init__,activity_log,coexist,eclipse,engine_gate,host_sensors,lite_hud,paths,plugin,policy,rates,settings,user_files}.py "$p/$backend/"
+cp -a "$root/$backend/kedavra" "$p/$backend/"
 cp -a "$runtime" "$p/runtime"
 find "$p" -type d -name __pycache__ -prune -exec rm -rf {} +
 chmod 755 "$p"/runtime/bin/* "$p"/runtime/lib/ld-linux*.so*
@@ -17,12 +22,9 @@ export TZ=UTC LC_ALL=C
 epoch=$(git -C "$root" show -s --format=%ct HEAD)
 find "$p" -exec touch -h -d "@$epoch" {} +
 version=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["version"])' "$p/package.json")
-if [[ "$version" == 4.1.3-Lite.predictive.5 || "$version" == 4.1.2-Lite.test.3 || "$version" == 4.1.2-Lite ]]; then
-    [[ $(cat "$p/runtime/VERSION") == "kedavra-$version" ]] || { echo "Expected the matching Lite runtime" >&2; exit 1; }
-    (cd "$p" && echo '90fefab92eeba4ace03d326b9eaf53682b4adbaec4bcaf350d9d4a25186ec59d  py_modules/gfg_plugin/data/kng-single.json' | sha256sum -c -)
-fi
-name="GFG-Extreme-v${version//./_}.zip"
+[[ "$version" == 1.0.0-eclipse.1 && $(cat "$p/runtime/VERSION") == "kedavra-$version" ]] || { echo "Expected the matching Eclipse runtime" >&2; exit 1; }
+name="GFG-Eclipse-Test-1.zip"
 mkdir -p "$out"; out="$(realpath "$out")"
-(cd "$tmp" && find GFG-Extreme -print | sort | zip -q -X -y "$tmp/package.zip" -@)
+(cd "$tmp" && find GFG-Eclipse -print | sort | zip -q -X -y "$tmp/package.zip" -@)
 mv "$tmp/package.zip" "$out/$name"
 (cd "$out" && sha256sum "$name" > SHA256SUMS.txt && cat SHA256SUMS.txt)

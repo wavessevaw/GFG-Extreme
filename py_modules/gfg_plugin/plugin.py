@@ -1,8 +1,4 @@
-"""GFG Extreme 3.0: the Decky backend.
-
-Runs as root (plugin.json "root" flag): it installs the KEDAVRA Gamescope and writes the TDP.
-Files in the user's home are handed to the user; session-bus tools run as the user.
-"""
+"""GFG Eclipse. Installs the reversible Kedavra runtime and controls presentation."""
 from __future__ import annotations
 
 import asyncio
@@ -15,30 +11,26 @@ import decky  # provided by Decky Loader at runtime
 from . import engine_gate, paths
 from .activity_log import ActivityLog
 from .coexist import Coexistence
-from .game_model import GameModelStore
-from .game_book import GameBook
-from .governor_battery import read_battery
-from .governor_power import SteamDeckPowerActuator
-from .host_sensors import HostSensors, device_name
+from .host_sensors import device_name
 from .kedavra.ctl import Control
 from .kedavra.controller import ControllerLease
 from .kedavra.install import Installer
-from .service import Service
+from .eclipse import Eclipse
 from .lite_hud import Hud
 from .settings import Settings
-from .steamos_tdp import SteamOSManagerTdp
 from .user_files import ensure_dir, home_owner, write_json_atomic
 
 PLUGIN_DIR = Path(__file__).resolve().parent.parent.parent
 
 
 # Only values consumed by Dash. Keep the full diagnostic RPC and service
-# snapshot intact, including governor history and energy measurements.
+# snapshot intact, including presentation and timing counters.
 _DASH_FIELDS = {
-    "engine": ("state", "multiplier", "transfer"),
-    "live": ("fps", "real", "pace"),
+    "engine": ("state", "multiplier", "transfer", "input_assist", "input_source",
+               "input_confidence", "input_braked", "input_retimed", "predict_delay_slots", "predict_cooldown"),
+    "live": ("fps", "real", "pace", "paused"),
     "pilot": ("phase", "reason", "point"),
-    "policy": ("state",),
+    "policy": ("state", "message"),
     "governor": ("tdp_w", "observed_tdp_w", "ceiling_w"),
     "sensors": ("temp_c", "fan_rpm", "cpu_top_core_pct", "gpu_busy_pct",
                 "cpu_cap_khz", "cpu_max_khz"),
@@ -46,7 +38,7 @@ _DASH_FIELDS = {
 
 
 def _dash_view(snapshot):
-    view = {k: snapshot[k] for k in ("game", "app", "refresh", "dock", "objective") if k in snapshot}
+    view = {k: snapshot[k] for k in ("game", "app", "refresh", "controller") if k in snapshot}
     for section, keys in _DASH_FIELDS.items():
         values = snapshot.get(section)
         if isinstance(values, dict):
@@ -72,14 +64,8 @@ class Plugin:
         self.inst = Installer(PLUGIN_DIR, self.home, uid=uid)
         self.coexist = Coexistence(self.home, owner=self.owner, version=paths.VERSION)
         self.ctl.control_guard = self.coexist.control_error
-        manager = SteamOSManagerTdp(home=str(self.home))
-        actuator = SteamDeckPowerActuator(manager=manager, marker=self.home / ".config/gfg-extreme/runtime/tdp-cap.json")
-        actuator.journal = lambda kind, **f: self.log.record("power", kind, **f)
-        ensure_dir(self.home / ".config/gfg-extreme/runtime", self.owner, stop=self.home)
-        model = GameModelStore(self.data / "game-models.json", owner=self.owner)
-        self.service=Service(settings=self.settings,ctl=self.ctl,actuator=actuator,model=model,
-            sensors=HostSensors(include_battery=False, include_gpu_clock=False),battery=read_battery,book=GameBook(self.data / "game-book.json", save=lambda path, value: write_json_atomic(path, value, self.owner)),
-            journal=lambda src,kind,**f:self.log.record(src,kind,**f))
+        self.service = Eclipse(self.settings, self.ctl,
+                               journal=lambda kind, **f: self.log.record("policy", kind, **f))
         self.lock = asyncio.Lock()
         self._installer_lock = asyncio.Lock()
         self._gate_at, self._gate_cache = -1e9, {}
@@ -118,6 +104,7 @@ class Plugin:
                         return
                     self.state = await self._worker(self._control_tick)
             except Exception as error:
+                self.state = {"game":False,"controller":"Control update failed"}
                 decky.logger.warning(f"tick: {error}")
             await asyncio.sleep(max(0.2, 1.0 - (time.monotonic() - started)))
 
@@ -127,24 +114,19 @@ class Plugin:
             try:
                 state = self.service.tick()
             except Exception:
-                # A pipeline exception must not leave the APU at an
-                # unverified experimental limit. Restore through the
-                # existing ownership journal; a failed restore is retried.
+                # Stop our own generation on protocol faults.
                 try:
-                    self.service.governor.stop("control-tick-error")
+                    self.service.stop()
                 finally:
                     self.hud.hide()
                 raise
             try:
                 self.hud.tick(self.settings.data["hud"], state)
             except Exception as error:
-                # Presentation failures are isolated from the governor.
+                # Presentation failures are isolated from the presentation clock.
                 self.hud.hide()
                 decky.logger.warning(f"hud: {error}")
             return state
-        governor = self.service.governor
-        if governor.owned or governor.restore_pending or governor.key:
-            governor.stop("runtime-not-ready")
         if self.hud.shown:
             self.hud.hide()
         return {}
@@ -157,12 +139,17 @@ class Plugin:
         async with self._installer_lock:
             return await self._worker(fn, *args, **kwargs)
 
+    def _owns_engine(self):
+        bundled = self.inst.bundled_version()
+        return bool(bundled and bundled != "unknown" and self.inst.installed_version() == bundled)
+
     async def _health(self) -> None:
         # A boot that mounted KEDAVRA is confirmed only once its Gamescope writes status; an
         # unconfirmed boot is rolled back on the next boot.
         while not self.stopping:
             try:
-                await self._installer_worker(self.inst.mark_healthy)
+                if await self._worker(self._owns_engine):
+                    await self._installer_worker(self.inst.mark_healthy)
             except Exception as error:
                 decky.logger.warning(f"health: {error}")
             await asyncio.sleep(5)
@@ -179,17 +166,21 @@ class Plugin:
         for task in tasks:
             task.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
-        async with self.lock:
-            await self._worker(self.hud.hide)
-            await self._worker(self.service.stop)
-        if hasattr(self, "controller_lease"):
-            await self._worker(self.controller_lease.release)
+        try:
+            async with self.lock:
+                try:
+                    await self._worker(self.hud.hide)
+                finally:
+                    await self._worker(self.service.stop)
+        finally:
+            if hasattr(self, "controller_lease"):
+                await self._worker(self.controller_lease.release)
         self.log.record("plugin", "unload")
 
     async def _uninstall(self) -> None:
         await self._unload()
         # Never disable a different edition or standalone runtime.
-        if self.inst.installed_version() == self.inst.bundled_version():
+        if await self._worker(self._owns_engine):
             await self._installer_worker(self.inst.uninstall)
 
     # ------------------------------------------------------------------ state
@@ -217,18 +208,27 @@ class Plugin:
             async with self.lock:
                 gate = await self._worker(self._gate)
         return {"version": paths.VERSION, "device": self.device, "mode": self.settings.data["mode"], "hud": self.settings.data["hud"],
+                "input_assist": self.settings.data.get("input_assist", True),
                 "gate": gate, "live": _dash_view(self.state) if panel is True else self.state}
 
     async def set_mode(self, mode):
+        if mode not in ("autopilot", "off"):
+            return {"ok":False, "error":"Unknown Eclipse setting"}
         async with self.lock:
             if self.stopping:
                 return {"ok": False, "error": "Plugin is stopping"}
             await self._worker(self.settings.set_mode, mode)
             if mode == "off":
-                await self._worker(self.service.governor.stop, "disabled")
                 if (await self._worker(self._gate)).get("state") == "ready":
-                    await self._worker(self.service._disable_generation)
+                    await self._worker(self.service.stop)
             return {"ok": True, "mode": mode}
+
+    async def set_input_assist(self, enabled):
+        async with self.lock:
+            if self.stopping:
+                return {"ok": False, "error": "Plugin is stopping"}
+            await self._worker(self.settings.set_input_assist, enabled)
+            return {"ok": True, "input_assist": enabled}
 
     async def set_hud(self, enabled):
         async with self.lock:
@@ -246,9 +246,10 @@ class Plugin:
                 return {"ok": False, "error": "Plugin is stopping"}
             try:
                 await self._worker(self.hud.hide)
-                await self._worker(self.service.governor.stop, "install")
-                if self.service.governor.owned or self.service.governor.restore_pending:
-                    raise RuntimeError("TDP restoration pending; engine installation blocked")
+                conflict = await self._worker(self.coexist.control_error)
+                if conflict:
+                    raise RuntimeError(conflict)
+                await self._worker(self.service.stop)
                 result = await self._installer_worker(self.inst.install)
             except Exception as err:
                 decky.logger.exception("KEDAVRA engine installation failed")

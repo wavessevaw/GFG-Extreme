@@ -20,6 +20,11 @@ def items_for(snapshot):
         tdp = _num(gov.get("observed_tdp_w"))
     ceiling = _num(gov.get("ceiling_w")) or 15.0
     color = GREY if fps is None else GREEN if eng.get("state") != "active" or fps >= .97*refresh else YELLOW if fps >= .85*refresh else RED
+    if snapshot.get("eclipse"):
+        return [{"size":54,"w":4,"frac":ring_frac((fps or 0)/refresh),
+                 "rgb":(182,144,255) if color==GREEN else color,
+                 "text":str(round(fps)) if fps is not None else "-","style":"fps","sub":None,
+                 "label":f"FPS · {round(real)} REAL" if real is not None else "FPS"}]
     return [
         {"size":54,"w":4,"frac":ring_frac((fps or 0)/refresh),"rgb":color,
          "text":str(round(fps)) if fps is not None else "-","style":"fps","sub":None,

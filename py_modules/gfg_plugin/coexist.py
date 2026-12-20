@@ -98,7 +98,11 @@ class Coexistence:
                                 data = json.load(file)
                                 if not isinstance(data, dict):
                                     continue
-                                cached = identity, data.get("name") in STANDALONE_NAMES
+                                other = data.get("name")
+                                if self.version.startswith("1.0.0-eclipse.") and other in (
+                                        "GFG Extreme", "GFG Extreme Pro", "GFG Extreme Lite", *STANDALONE_NAMES):
+                                    return f"Remove {other} from Decky and reboot before using Eclipse."
+                                cached = identity, other in STANDALONE_NAMES
                         current[manifest] = cached
                     except (OSError, ValueError):
                         continue

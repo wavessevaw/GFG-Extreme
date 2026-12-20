@@ -223,6 +223,11 @@ class Installer:
             if (not isinstance(status, dict) or status.get("lite_capable") is not True
                     or not -1 <= time.time() - stamp < 5 or stamp < trial.stat().st_mtime):
                 return False
+            if self.bundled_version().startswith("kedavra-1.0.0-eclipse.") and (
+                    status.get("predictive_version") != 6
+                    or type(status.get("input_assist")) is not bool
+                    or self.installed_version() != self.bundled_version()):
+                return False
             healthy.touch()
             return True
         except (OSError, ValueError, UnicodeError):

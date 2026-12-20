@@ -1,5 +1,5 @@
 {
-  "name": "GFG Extreme Lite",
+  "name": "GFG Eclipse",
   "author": "Eugenio Segala",
   "flags": [
     "root"
@@ -11,10 +11,9 @@
       "framegen",
       "gamescope",
       "kedavra",
-      "tdp",
       "steam-deck",
       "gfg-extreme"
     ],
-    "description": "GFG Extreme Lite 4.1.3 Predictive 5 (experimental): hybrid frame generation and TDP Governor."
+    "description": "Experimental hybrid frame generation with optional stick timing. Power limits stay with SteamOS."
   }
 }

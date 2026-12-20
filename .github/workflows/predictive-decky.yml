@@ -1,9 +1,9 @@
-name: Predictive 5 Decky
+name: Eclipse Decky
 on:
   workflow_dispatch:
     inputs:
       native_run:
-        description: 'Successful pinned Predictive 5 native engine run ID'
+        description: 'Successful pinned Eclipse native engine run ID'
         type: string
         required: true
 permissions:
@@ -11,8 +11,8 @@ permissions:
   contents: read
 env:
   NATIVE_RUN: ${{ inputs.native_run }}
-  NATIVE_COMMIT: fa1c26e731f5463390b7bdc69c663577def63eee
-  ENGINE_SHA: 791a0b24f3c513df6d80db276128af9f583701d8
+  NATIVE_COMMIT: a59b62493555224ae62f9cdf54dfd176021118df
+  ENGINE_SHA: 6ee229f16766a80c60dc778c529a84df0503e23e
 jobs:
   package:
     runs-on: ubuntu-24.04
@@ -33,8 +33,8 @@ jobs:
           [[ "$NATIVE_RUN" =~ ^[0-9]+$ ]]
           test "$(gh run view "$NATIVE_RUN" --json headSha,conclusion --jq '.headSha + ":" + .conclusion')" = "$NATIVE_COMMIT:success"
           git diff --exit-code "$NATIVE_COMMIT" HEAD -- .github/workflows/predictive-engine.yml tools/audit41/stack.c tools/audit41/build_bench.sh
-          curl -fLSs --retry 3 https://raw.githubusercontent.com/wavessevaw/GFG-Extreme/5ecc7629947063d445e7b64a680586c9c632aff9/test-builds/GFG-Extreme-v4_1_3-Lite_predictive_4.zip -o control.zip
-          echo "7ff7d0770635dd8b59cc5f5b21da6dad86ced8f825c2909a82de6e83fd4f5c75  control.zip" | sha256sum -c -
+          curl -fLSs --retry 3 https://raw.githubusercontent.com/wavessevaw/GFG-Extreme/346ae1d7a09cb1ce8484864d234eefacabad293f/test-builds/GFG-Extreme-v4_1_3-Lite_predictive_5.zip -o control.zip
+          echo "4e9af0ba9a8804242230f73791496c93302b89a44eb481e84df9e43d33396304  control.zip" | sha256sum -c -
           unzip -q control.zip -d "$RUNNER_TEMP/base"
           echo "BASE=$RUNNER_TEMP/base/GFG-Extreme" >> "$GITHUB_ENV"
       - uses: actions/download-artifact@v4
@@ -53,16 +53,13 @@ jobs:
           tar -xzf engine-input.tar.gz
           for p in bench/*.spv; do spirv-val --target-env vulkan1.3 --scalar-block-layout "$p"; done
           grep -aFq predictive_version runtime/bin/gamescope
-          test "$(cat runtime/VERSION)" = kedavra-4.1.3-Lite.predictive.5
-          cp "$BASE/py_modules/gfg_plugin/data/kng-single.json" py_modules/gfg_plugin/data/
-          GFG_EXPERIMENTAL_KNG=1 python3 -m unittest discover -s tests -p test_kng_integration.py
-          python3 -m unittest discover -s tests -p test_predictive_battery.py
-          PYTHONPATH=tests:. python3 tools/predictive/battery_ab.py
+          test "$(cat runtime/VERSION)" = kedavra-1.0.0-eclipse.1
+          python3 -m unittest discover -s tests
           bash scripts/build_lite.sh "$PWD/runtime" out
           unzip -q out/*.zip -d "$RUNNER_TEMP/new"
-          python3 tools/lite_efficiency/verify_predictive.py "$BASE" "$RUNNER_TEMP/new/GFG-Extreme"
+          python3 tools/lite_efficiency/verify_predictive.py "$BASE" "$RUNNER_TEMP/new/GFG-Eclipse"
           npx playwright-core install --with-deps chromium
-          GFG_PACKAGE_ROOT="$RUNNER_TEMP/new/GFG-Extreme" npm run test:frontend
+          GFG_PACKAGE_ROOT="$RUNNER_TEMP/new/GFG-Eclipse" npm run test:frontend
       - name: Check reticle, pan-stop, causal fallback and PQ / scRGB regressions on the packaged shaders
         run: |
           p=engine/kedavra
@@ -80,10 +77,13 @@ jobs:
           done
           bash "$p/predictive/trace_build.sh" "$PWD/bench"
           mkdir -p "$RUNNER_TEMP/lowrate"
-          ln -s "$PWD/bench" "$RUNNER_TEMP/lowrate/p5"
-          "$RUNNER_TEMP/qa-python/bin/python" "$p/predictive/low.py" "$RUNNER_TEMP/lowrate" p5 orbit strafe brake --quick
-          "$RUNNER_TEMP/qa-python/bin/python" "$p/predictive/long_checks.py" "$RUNNER_TEMP/lowrate" p5
+          ln -s "$PWD/bench" "$RUNNER_TEMP/lowrate/eclipse"
+          "$RUNNER_TEMP/qa-python/bin/python" "$p/predictive/low.py" "$RUNNER_TEMP/lowrate" eclipse orbit strafe brake --quick
+          "$RUNNER_TEMP/qa-python/bin/python" "$p/predictive/long_checks.py" "$RUNNER_TEMP/lowrate" eclipse
+          "$RUNNER_TEMP/qa-python/bin/python" "$p/predictive/occlusion.py" "$RUNNER_TEMP/lowrate"
+          "$RUNNER_TEMP/qa-python/bin/python" "$p/predictive/low.py" "$RUNNER_TEMP/lowrate" eclipse cloak cross --cap45 --clock
+          "$RUNNER_TEMP/qa-python/bin/python" "$p/predictive/input_replay.py" "$RUNNER_TEMP/pad" bench bench 22.5 -22.5
       - uses: actions/upload-artifact@v4
         with:
-          name: GFG-Extreme-Predictive-5-Decky
+          name: GFG-Eclipse-Decky
           path: out/

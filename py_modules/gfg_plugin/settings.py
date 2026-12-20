@@ -15,7 +15,10 @@ def normalize(raw):
         mode = "off" if p.get("fg") == "off" or (isinstance(power, dict) and power.get("enabled") is False) else p.get("objective", "autopilot")
     legacy_hud = raw.get("hud")
     hud = legacy_hud if isinstance(legacy_hud, bool) else bool(legacy_hud.get("enabled", True)) if isinstance(legacy_hud, dict) else True
-    return {"mode": mode if mode in MODES or mode == "off" else "autopilot", "hud": hud}
+    data = {"mode": mode if mode in MODES or mode == "off" else "autopilot", "hud": hud}
+    if raw.get("input_assist") is False:
+        data["input_assist"] = False
+    return data
 
 class Settings:
     def __init__(self, path, owner=None):
@@ -34,6 +37,13 @@ class Settings:
         self.data = candidate
         self.rev += 1
         return mode
+
+    def set_input_assist(self, enabled):
+        if not isinstance(enabled, bool):
+            raise ValueError("Invalid input assist state")
+        candidate = normalize({**self.data, "input_assist": enabled})
+        write_json_atomic(self.path, candidate, self.owner)
+        self.data = candidate
 
     def set_hud(self, enabled):
         if not isinstance(enabled, bool):

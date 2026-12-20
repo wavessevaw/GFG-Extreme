@@ -39,7 +39,7 @@ def gate(installed: Optional[str], bundled: Optional[str], mounted: bool, boot: 
         return {"state": "failed", "error": str(record["error"])[:600], "replace": replacement}
     if disabled:
         return {"state": "install", "update": bool(installed), "replace": replacement,
-                "error": "Engine disabled or rolled back. Install again to enable Lite."}
+                "error": "Engine disabled or rolled back. Install again to enable Eclipse."}
     if not installed:
         return {"state": "install", "update": False}
     if bundled and bundled != "unknown" and installed != bundled:

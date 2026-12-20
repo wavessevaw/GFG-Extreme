@@ -269,6 +269,19 @@ class InstallerTest(unittest.TestCase):
         (state / "healthy").unlink()
         self.assertFalse(self.inst.mark_healthy())
 
+    def test_eclipse_does_not_confirm_a_previous_engine(self):
+        (self.inst.bundle / "VERSION").write_text("kedavra-1.0.0-eclipse.1")
+        self.inst.install()
+        (self.inst.state / "trial").touch()
+        self.inst.target.unlink()
+        os.link(self.inst.runtime / "bin/gamescope", self.inst.target)
+        st = self.inst.status_file
+        st.parent.mkdir(parents=True, exist_ok=True)
+        st.write_text('{"lite_capable":true,"predictive_version":5}')
+        self.assertFalse(self.inst.mark_healthy())
+        st.write_text('{"lite_capable":true,"predictive_version":6,"input_assist":false}')
+        self.assertTrue(self.inst.mark_healthy())
+
     def test_runtime_identity_after_atomic_switch(self):
         self._previous_pro()
         self.inst.target.unlink()
