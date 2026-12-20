@@ -1,9 +1,9 @@
-name: Predictive 4 Decky
+name: Predictive 5 Decky
 on:
   workflow_dispatch:
     inputs:
       native_run:
-        description: 'Successful pinned Predictive 4 native engine run ID'
+        description: 'Successful pinned Predictive 5 native engine run ID'
         type: string
         required: true
 permissions:
@@ -11,8 +11,8 @@ permissions:
   contents: read
 env:
   NATIVE_RUN: ${{ inputs.native_run }}
-  NATIVE_COMMIT: fd1f8ae9ed36cf10885bb046a81dd957691893cb
-  ENGINE_SHA: a4497a257e3235977073ea3aa455092f1f38af81
+  NATIVE_COMMIT: fa1c26e731f5463390b7bdc69c663577def63eee
+  ENGINE_SHA: 791a0b24f3c513df6d80db276128af9f583701d8
 jobs:
   package:
     runs-on: ubuntu-24.04
@@ -33,8 +33,8 @@ jobs:
           [[ "$NATIVE_RUN" =~ ^[0-9]+$ ]]
           test "$(gh run view "$NATIVE_RUN" --json headSha,conclusion --jq '.headSha + ":" + .conclusion')" = "$NATIVE_COMMIT:success"
           git diff --exit-code "$NATIVE_COMMIT" HEAD -- .github/workflows/predictive-engine.yml tools/audit41/stack.c tools/audit41/build_bench.sh
-          gh release download v4.1.2-Lite -p GFG-Extreme-v4_1_2-Lite.zip --output control.zip
-          echo "9d9750bf1b9e9b83ef76297ba7c6d7e0efe97e5138051df36bb5b37097629c36  control.zip" | sha256sum -c -
+          curl -fLSs --retry 3 https://raw.githubusercontent.com/wavessevaw/GFG-Extreme/5ecc7629947063d445e7b64a680586c9c632aff9/test-builds/GFG-Extreme-v4_1_3-Lite_predictive_4.zip -o control.zip
+          echo "7ff7d0770635dd8b59cc5f5b21da6dad86ced8f825c2909a82de6e83fd4f5c75  control.zip" | sha256sum -c -
           unzip -q control.zip -d "$RUNNER_TEMP/base"
           echo "BASE=$RUNNER_TEMP/base/GFG-Extreme" >> "$GITHUB_ENV"
       - uses: actions/download-artifact@v4
@@ -52,10 +52,12 @@ jobs:
           git diff --exit-code dist/index.js
           tar -xzf engine-input.tar.gz
           for p in bench/*.spv; do spirv-val --target-env vulkan1.3 --scalar-block-layout "$p"; done
-          grep -aFq predict_queued_settle runtime/bin/gamescope
-          test "$(cat runtime/VERSION)" = kedavra-4.1.3-Lite.predictive.4
+          grep -aFq predictive_version runtime/bin/gamescope
+          test "$(cat runtime/VERSION)" = kedavra-4.1.3-Lite.predictive.5
           cp "$BASE/py_modules/gfg_plugin/data/kng-single.json" py_modules/gfg_plugin/data/
           GFG_EXPERIMENTAL_KNG=1 python3 -m unittest discover -s tests -p test_kng_integration.py
+          python3 -m unittest discover -s tests -p test_predictive_battery.py
+          PYTHONPATH=tests:. python3 tools/predictive/battery_ab.py
           bash scripts/build_lite.sh "$PWD/runtime" out
           unzip -q out/*.zip -d "$RUNNER_TEMP/new"
           python3 tools/lite_efficiency/verify_predictive.py "$BASE" "$RUNNER_TEMP/new/GFG-Extreme"
@@ -65,7 +67,7 @@ jobs:
         run: |
           p=engine/kedavra
           bash "$p/predictive/build.sh" "$RUNNER_TEMP"
-          cc -std=c11 -O2 -I"$p/engine" tools/predictive/hdr.c "$p/engine/kfg_vk.c" -lm -lvulkan -o "$RUNNER_TEMP/hdr"
+          cc -DKFG_TEST_VARIANTS -std=c11 -O2 -I"$p/engine" tools/predictive/hdr.c "$p/engine/kfg_vk.c" -lm -lvulkan -o "$RUNNER_TEMP/hdr"
           export VK_ICD_FILENAMES=$(find /usr/share/vulkan/icd.d -name 'lvp*.json' | head -1)
           test -f "$VK_ICD_FILENAMES"
           python3 tools/predictive/causal.py "$RUNNER_TEMP/replay" bench
@@ -76,7 +78,12 @@ jobs:
           for test in cut overlay; do
             "$RUNNER_TEMP/qa-python/bin/python" "$p/predictive/$test.py" "$RUNNER_TEMP" "$PWD/bench"
           done
+          bash "$p/predictive/trace_build.sh" "$PWD/bench"
+          mkdir -p "$RUNNER_TEMP/lowrate"
+          ln -s "$PWD/bench" "$RUNNER_TEMP/lowrate/p5"
+          "$RUNNER_TEMP/qa-python/bin/python" "$p/predictive/low.py" "$RUNNER_TEMP/lowrate" p5 orbit strafe brake --quick
+          "$RUNNER_TEMP/qa-python/bin/python" "$p/predictive/long_checks.py" "$RUNNER_TEMP/lowrate" p5
       - uses: actions/upload-artifact@v4
         with:
-          name: GFG-Extreme-Predictive-3-Decky
+          name: GFG-Extreme-Predictive-5-Decky
           path: out/

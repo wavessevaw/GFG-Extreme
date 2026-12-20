@@ -11,6 +11,7 @@ from .neural_governor import FEATURES, action_features, finite
 from .kng_controller_adaptive_energy import adaptive_arm
 from .kng_battery_cycle import BatteryCycle, AutopilotCycle
 from .kng_output_cycle import OutputCycle
+from .kng_predictive_battery import PredictiveBattery
 
 MODEL_PATH=Path(__file__).with_name("data")/"kng-single.json"
 OPT_OUT="legacy-governor"
@@ -114,7 +115,7 @@ class KNGBridge:
     def prepare(self,g,s,now,temp,objective):
         wanted=self.eligible(g,s,temp,objective)
         sig=(g.key,s.get("epoch"),s.get("cap"),objective,s.get("kng_mult"),
-             s.get("ac"),g.dock,bool(s.get("kng_output_control")))
+             s.get("ac"),g.dock,bool(s.get("kng_predictive_battery")),bool(s.get("kng_output_control")))
         if self.active and (not wanted or sig!=self.signature):
             old=self.rollback_target()
             verified=g._verified()
@@ -145,13 +146,16 @@ class KNGBridge:
         if not g._kng_candidate:return False
         if not self.active:
             cls=OutputCycle if s.get("kng_output_control") else BatteryCycle if g.objective=="battery" else AutopilotCycle
+            if cls is OutputCycle and g.objective=="battery" and s.get("kng_predictive_battery"):
+                cls=PredictiveBattery
             self.controller=cls(self.model,g.objective)
             self.active=True;self.last_at=None;self.seq=0;self.invalid=0;self.invalid_window=[]
             g._unlock("kng-enter")
             g.window=[];g.recent.clear();g.window_start=now
         dt=1. if self.last_at is None else now-self.last_at
         self.last_at=now
-        interval_ok=.55<=dt<=(3.0 if isinstance(self.controller,OutputCycle) else 1.8)
+        protected=isinstance(self.controller,PredictiveBattery)
+        interval_ok=.55<=dt<=(3.0 if isinstance(self.controller,OutputCycle) and not protected else 1.8)
         self.seq+=1 if interval_ok else 2
         w=g.tdp
         fresh=bool(s.get("kng_fresh"))
@@ -188,12 +192,15 @@ class KNGBridge:
         self.invalid_window=(self.invalid_window+[not valid or not interval_ok])[-16:]
         try:
             if output_mode:
+                if protected:
+                    obs.update(pressure=fault or bool(s.get("kng_pressure")),
+                               warm=g.warm or temp>=80, hint=s.get("kng_start_w"))
                 target,reason=self.controller.decide_output(self.seq,context,obs,out,refresh,lo,hi,upper=upper)
                 # A session median is a one-shot acquisition probe, not
                 # a permanent floor. Apply only with confirmed good frames
                 # and no active trial, within the user's/thermal limits.
                 hint=s.get("kng_start_w")
-                if (finite(hint) and valid and self.transaction() is None
+                if (not protected and finite(hint) and valid and self.transaction() is None
                         and self.seq>=self.controller.retry_at
                         and out>=88/90*refresh and real>=g.cap-.5
                         and not g.warm and temp<80 and interval_ok):

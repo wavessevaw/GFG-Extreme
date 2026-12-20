@@ -455,6 +455,12 @@ class PowerGovernor:
                 self._start(key, objective)
             self.window_start = now
         temp = sample.get("temp_c")
+        # A failed reading must not transfer Battery acquisition to the
+        # legacy table of initial limits (as low as 7 W for a light game).
+        predictive_battery = bool(self.kng and objective == "battery"
+                                  and sample.get("kng_predictive_battery") and not self.dock)
+        if predictive_battery and (not isinstance(temp, (float, int)) or not math.isfinite(temp)):
+            temp = None
         if self.kng and self.kng.prepare(self,sample,now,temp,objective):
             return self.status()
         if (self.search_probe or self.acquisition_restore is not None or (self.experimental_hpcg and self.probe_from is not None)) and temp is not None and temp >= HOT_C:
@@ -499,7 +505,7 @@ class PowerGovernor:
             self.probe_from = None
             if objective == "quality":
                 self._write(self.ceiling or 15.0, "quality")
-            elif self.cap > 0:
+            elif self.cap > 0 and not predictive_battery:
                 self._first_level(self.cap)
         if self.external_at is None and self.owned and self._verified().get("external_change"):
             if self.kng and self.kng.active:self.kng.external(self)
@@ -563,13 +569,14 @@ class PowerGovernor:
             self.healthy_since = None
             self.recent.clear()
             self.fail_streak = 0
-            if first and self.stable and cap == self.stable_cap and self.stable_tdp is not None:
+            if first and not predictive_battery and self.stable and cap == self.stable_cap and self.stable_tdp is not None:
                 # Back from a pilot trial to the locked point: straight to its locked level.
                 self._write(self.stable_tdp, "stable-point")
             elif first:
                 self._unlock("point-changed")   # a new policy epoch alone (Power Split) keeps the lock
                 self.learned = False
-                self._first_level(cap)
+                if not predictive_battery:
+                    self._first_level(cap)
         if self.cap <= 0:
             if self.response_guard:
                 self._response_clear()
@@ -581,6 +588,15 @@ class PowerGovernor:
             return self.status()
         if self.kng and self.kng.tick(self,sample,now,temp):
             return self.status()
+        if predictive_battery and not self.search_probe and self.probe_from is None:
+            # KNG cannot take a measurement. Keep the current limit.
+            # Critical protection has run above. For sustained heat
+            # preserve the ordinary thermal window and skip fast raises.
+            if temp is None or temp < HOT_C:
+                self.window, self.window_start = [], now
+                self.recent.clear()
+                self.last = {"ok": None, "reason": "battery-awaiting-control"}
+                return self.status()
         if self.experimental_hpcg and self.probe_from is not None and not self.search_probe:
             from .governor_predictive import number
             real, pace = number(sample.get("real")), number(sample.get("pace"))
@@ -607,7 +623,7 @@ class PowerGovernor:
                 return self.status()
         elif self.experimental_hpcg and self._predictive_recover(now, sample, temp):
             return self.status()
-        elif self._fast_guard(now, sample):
+        elif not (predictive_battery and temp is not None and temp >= HOT_C) and self._fast_guard(now, sample):
             return self.status()
         if now - self.changed_at < SETTLE_S:
             self.window_start = now

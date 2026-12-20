@@ -291,7 +291,10 @@ class Service:
             # Do not reuse the previous policy's output or base samples
             # during the acknowledgement of a changed point.
             new_confirmed=self.coord.engine_runs(policy,st) and confirmed
-            if output_first and not new_confirmed:
+            protected = (objective=="battery" and not dock and st.get("predictive") is True
+                         and refresh in (60, 90))
+            measured = output_first or protected
+            if measured and not new_confirmed:
                 sample["cap"]=0
             stamp=sensors.get("sampled_at")
             # The native auto protocol uses multiplier=1 as a selector,
@@ -300,12 +303,17 @@ class Service:
             mult=req.get("multiplier")
             if mult==1 and locked and req.get("point"):
                 mult=refresh/req["point"]
-            sample.update(kng_mult=mult,kng_output_control=output_first,
+            sample.update(kng_mult=mult,kng_output_control=measured,
+                          kng_predictive_battery=protected,
+                          kng_pressure=bool(st.get("predict_cooldown")
+                              or (rates or {}).get("predict_pressure",0)>0
+                              or (rates or {}).get("predict_late",0)>1
+                              or (rates or {}).get("predict_project",0)>refresh*.05),
                           kng_output=live.get("output_lower",live.get("fps")),
                           kng_output_upper=live.get("output_upper",live.get("fps")),
                           kng_refresh=refresh,
-                          kng_eligible=bool(locked and (new_confirmed or not output_first) and effective_fg and st.get("state")=="active" and not st.get("steam_ui")),
-                          kng_fresh=bool(rates is not None and (new_confirmed if output_first else confirmed) and st.get("state")=="active" and not st.get("steam_ui")),
+                          kng_eligible=bool(locked and (new_confirmed or not measured) and effective_fg and st.get("state")=="active" and not st.get("steam_ui")),
+                          kng_fresh=bool(rates is not None and (new_confirmed if measured else confirmed) and st.get("state")=="active" and not st.get("steam_ui")),
                           kng_cpu=sensors.get("cpu_top_core_pct"),kng_gpu=sensors.get("gpu_busy_pct"),
                           kng_sensor_age=now-stamp if isinstance(stamp,(int,float)) else None,
                           kng_launch_at=self.launch_at)
@@ -404,6 +412,9 @@ class Service:
               and out>=88/90*refresh and real>=cap-.5 and 4<=watts<=15 and temp<80
               and now-self.governor.changed_at>=4
               and not sample.get("ring_miss") and not sample.get("over_budget"))
+        if sample.get("kng_predictive_battery"):
+            good = (good and not sample.get("kng_pressure") and
+                    (sample.get("pace") or 0.) >= .97 and watts >= 11.)
         if not good:
             self.stable_power_last=None
             return

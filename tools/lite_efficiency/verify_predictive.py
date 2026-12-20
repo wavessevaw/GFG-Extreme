@@ -21,22 +21,25 @@ def plugin_only(files):
 
 
 a,b = plugin_only(old),plugin_only(new)
-assert a.keys() == b.keys()
-changed = {p for p in a if a[p] != b[p]}
+assert b.keys() - a.keys() == {"py_modules/gfg_plugin/kng_predictive_battery.py"}
+assert not a.keys() - b.keys()
+changed = {p for p in b if a.get(p) != b[p]}
 expected = {"package.json","plugin.json","dist/index.js","py_modules/gfg_plugin/paths.py",
-            "py_modules/gfg_plugin/lite_hud.py","py_modules/gfg_plugin/service.py"}
-previous_version = json.loads((base/"package.json").read_text())["version"]
-if previous_version in ("4.1.3-Lite.predictive.1", "4.1.3-Lite.predictive.2", "4.1.3-Lite.predictive.3"):
-    expected.remove("py_modules/gfg_plugin/lite_hud.py")
-if previous_version in ("4.1.3-Lite.predictive.2", "4.1.3-Lite.predictive.3"):
-    expected.remove("py_modules/gfg_plugin/service.py")
+            "py_modules/gfg_plugin/kng_runtime.py","py_modules/gfg_plugin/service.py",
+            "py_modules/gfg_plugin/governor.py",
+            "py_modules/gfg_plugin/kng_predictive_battery.py","py_modules/gfg_plugin/rates.py"}
+assert json.loads((base/"package.json").read_text())["version"] == "4.1.3-Lite.predictive.4"
 assert changed == expected, changed
 for path in changed:
     assert (source / path).read_bytes() == (final / path).read_bytes(), path
 assert old["runtime/bin/gamescope"] != new["runtime/bin/gamescope"]
-assert b"predict_bridge" in (final/"runtime/bin/gamescope").read_bytes()
+assert b'"predictive_version":5' in (final/"runtime/bin/gamescope").read_bytes()
+assert new["py_modules/gfg_plugin/data/kng-single.json"] == old["py_modules/gfg_plugin/data/kng-single.json"]
+if os.environ.get("KFG_MATCH_LIBS"):
+    assert {p for p in new.keys() | old.keys() if p.startswith("runtime/") and
+            new.get(p) != old.get(p)} == {"runtime/VERSION","runtime/bin/gamescope"}
 assert json.loads((final / "plugin.json").read_text())["name"] == "GFG Extreme Lite"
-version = "4.1.3-Lite.predictive.4"
+version = "4.1.3-Lite.predictive.5"
 assert json.loads((final / "package.json").read_text())["version"] == version
 assert "py_modules/gfg_plugin/data/kng-single.json" in new
 sys.path.insert(0, str(final / "py_modules"))
@@ -46,6 +49,8 @@ from gfg_plugin import paths
 
 
 def run(argv, **kwargs):
+    if argv[0] == "findmnt":
+        return 1, ""
     if argv[0] in ("setcap", "systemctl"):
         return 0, ""
     assert Path(argv[0]).name == LOADER and argv[1] == "--library-path", argv
@@ -70,9 +75,14 @@ with tempfile.TemporaryDirectory() as work:
     for _ in range(2):
         result = app.install()
         assert result["installed"] == v == app.installed_version()
+        assert files(app.runtime) == files(final / "runtime")
         assert app.target.read_text() == "stock"
         assert not (app.var / "runtime.new").exists()
     prev.install()
     assert prev.installed_version() == "kedavra-" + json.loads((base/"package.json").read_text())["version"]
     assert app.target.read_text() == "stock"
-print("PASS", len(new), "files, new Gamescope, identical KNG, sandbox install, update and rollback")
+    assert files(prev.runtime) == files(base / "runtime")
+    app.install()
+    assert app.uninstall()["ok"] and not app.unit.exists()
+    assert app.target.read_text() == "stock"
+print("PASS", len(new), "files, new Gamescope, identical KNG, sandbox install, update, rollback and uninstall")

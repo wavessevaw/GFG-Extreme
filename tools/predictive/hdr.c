@@ -11,7 +11,7 @@ static int execute(engine *e,kfg_plan *p){
     double ns[KFG_MAX_PASSES]; uint32_t n=0;
     return run_plan(e,p,ns,&n) || n!=p->n;
 }
-static int check(kfg_vk *v, int transfer) {
+static int check(kfg_vk *v, int transfer, int wide) {
     engine e;
     if(engine_init(&e,v,W,H,VK_FORMAT_R16G16B16A16_SFLOAT))return 1;
     kfg_tuning tune=kfg_default_tuning(); tune.transfer=transfer;
@@ -32,6 +32,10 @@ static int check(kfg_vk *v, int transfer) {
         for(int i=0;i<3;i++){
             const float horizon[]={1.f/3,.5f,2.f/3};
             kfg_predict_output(&p,W,H,0,1,horizon[i],transfer);
+            if(wide){
+                p.pass[0].params.flags|=KFG_FLAG_LONG_PAIR;
+                p.pass[0].params.lambda=horizon[i];
+            }
             if(p.n!=1||execute(&e,&p)||kfg_vk_download_rgba16f(v,&e.output,out))return 6;
             for(int j=0;j<N;j++)if(!isfinite(out[j]))return 7;
             int same=!memcmp(out,ref,sizeof out);
@@ -51,6 +55,7 @@ static int check(kfg_vk *v, int transfer) {
                     if(execute(&e,&p))return 12;
                     kfg_settle_output(&p,W,H,1,2,2.f/3,transfer);
                 } else kfg_bridge_output(&p,W,H,1,2,j?.5f:1.f/3,1.f,transfer);
+                if(wide)p.pass[p.n-1].params.flags|=KFG_FLAG_LONG_PAIR;
                 if(execute(&e,&p)||kfg_vk_download_rgba16f(v,&e.output,out))return 13;
                 for(int q=0;q<N;q++)if(!isfinite(out[q]))return 14;
                 if((memcmp(out,ref,sizeof out)==0)!=(k==1))return 15;
@@ -76,7 +81,11 @@ static int check(kfg_vk *v, int transfer) {
 int main(int argc,char **argv){
     kfg_vk v;
     if(argc!=2||kfg_vk_init(&v,argv[1],0))return 10;
-    int rc=check(&v,KFG_TRANSFER_PQ);
-    if(!rc)rc=check(&v,KFG_TRANSFER_SCRGB);
+    int rc=0;
+    for(int wide=0;wide<=1 && !rc;wide++){
+        printf("Long pair %d\n",wide);
+        rc=check(&v,KFG_TRANSFER_PQ,wide);
+        if(!rc)rc=check(&v,KFG_TRANSFER_SCRGB,wide);
+    }
     kfg_vk_destroy(&v);return rc;
 }
