@@ -1,0 +1,65 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="412" viewBox="0 0 960 412" role="img" aria-labelledby="title info" font-family="DejaVu Sans, Arial, sans-serif">
+<title id="title">How Governor checks a 1 W reduction</title><desc id="info">A power trial runs only if conditions allow. The controller checks native FPS and presentation, then keeps the lower setting or restores power.</desc>
+<defs>
+<radialGradient id="wash" cx="100%" cy="0" r="95%"><stop stop-color="#95e67e" stop-opacity=".12"/><stop offset="1" stop-color="#10101b" stop-opacity="0"/></radialGradient>
+<linearGradient id="sky" x2="0" y2="1"><stop stop-color="#22194d"/><stop offset=".49" stop-color="#8752bd"/><stop offset="1" stop-color="#ec9690"/></linearGradient>
+<linearGradient id="fade"><stop stop-color="#ff8479" stop-opacity="0"/><stop offset="1" stop-color="#fff5c3"/></linearGradient>
+</defs>
+<rect x="1" y="1" width="958" height="410" rx="18" fill="#10101b" stroke="#434356" stroke-width="1" />
+<rect x="2" y="2" width="956" height="408" rx="18" fill="url(#wash)" stroke="none" stroke-width="1" />
+<rect x="32" y="26" width="6" height="16" rx="3" fill="#95e67e" stroke="none" stroke-width="1" />
+<text x="50" y="40" text-anchor="start" font-weight="700" font-size="15" letter-spacing="1.6" fill="#95e67e" >EXTREME PRO    /    EXTREME LITE</text>
+<text x="32" y="82" text-anchor="start" font-weight="700" font-size="29" letter-spacing="0" fill="#fafaff" >How Governor checks a 1 W reduction</text>
+<path d="M786 36L791 26" stroke="#95e67e" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round" fill="none" />
+<path d="M797 36L802 26" stroke="#95e67e" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round" fill="none" />
+<path d="M808 36L813 26" stroke="#434356" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round" fill="none" />
+<path d="M819 36L824 26" stroke="#434356" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round" fill="none" />
+<path d="M830 36L835 26" stroke="#434356" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round" fill="none" />
+<path d="M841 36L846 26" stroke="#434356" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round" fill="none" />
+<path d="M852 36L857 26" stroke="#95e67e" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round" fill="none" />
+<path d="M863 36L868 26" stroke="#95e67e" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round" fill="none" />
+<path d="M874 36L879 26" stroke="#95e67e" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round" fill="none" />
+<path d="M885 36L890 26" stroke="#434356" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round" fill="none" />
+<path d="M896 36L901 26" stroke="#434356" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round" fill="none" />
+<path d="M907 36L912 26" stroke="#95e67e" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round" fill="none" />
+<path d="M918 36L923 26" stroke="#95e67e" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round" fill="none" />
+<rect x="32" y="116" width="270" height="82" rx="12" fill="#1a1b29" stroke="#434356" stroke-width="1.2" />
+<rect x="47" y="132" width="4" height="50" rx="1.8" fill="#fafaff" stroke="none" stroke-width="1" />
+<text x="62" y="148" text-anchor="start" font-weight="700" font-size="21" letter-spacing="0" fill="#fafaff" >Measure</text>
+<text x="62" y="174" text-anchor="start" font-weight="500" font-size="15" letter-spacing="0" fill="#c0bece" >Real FPS, PACE, load</text>
+<path d="M309 157L338 157" stroke="#8b8da6" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round" fill="none" />
+<path d="M331 152 L338 157 L331 162" stroke="#8b8da6" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round" fill="none" />
+<rect x="345" y="116" width="270" height="82" rx="12" fill="#1a1b29" stroke="#434356" stroke-width="1.2" />
+<rect x="360" y="132" width="4" height="50" rx="1.8" fill="#95e67e" stroke="none" stroke-width="1" />
+<text x="375" y="148" text-anchor="start" font-weight="700" font-size="21" letter-spacing="0" fill="#95e67e" >Set a target</text>
+<text x="375" y="174" text-anchor="start" font-weight="500" font-size="15" letter-spacing="0" fill="#c0bece" >Mode and base FPS</text>
+<path d="M622 157L651 157" stroke="#8b8da6" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round" fill="none" />
+<path d="M644 152 L651 157 L644 162" stroke="#8b8da6" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round" fill="none" />
+<rect x="658" y="116" width="270" height="82" rx="12" fill="#1a1b29" stroke="#434356" stroke-width="1.2" />
+<rect x="673" y="132" width="4" height="50" rx="1.8" fill="#ffbd73" stroke="none" stroke-width="1" />
+<text x="688" y="148" text-anchor="start" font-weight="700" font-size="21" letter-spacing="0" fill="#ffbd73" >Trial   /   −1 W</text>
+<text x="688" y="174" text-anchor="start" font-weight="500" font-size="15" letter-spacing="0" fill="#c0bece" >If conditions allow</text>
+<path d="M793 199L793 230" stroke="#434356" stroke-width="1" stroke-linejoin="round" stroke-linecap="round" fill="none" />
+<path d="M793 230L793 249" stroke="#8b8da6" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round" fill="none" />
+<path d="M788 242 L793 249 L798 242" stroke="#8b8da6" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round" fill="none" />
+<rect x="658" y="256" width="270" height="82" rx="12" fill="#1a1b29" stroke="#434356" stroke-width="1.2" />
+<rect x="673" y="272" width="4" height="50" rx="1.8" fill="#fafaff" stroke="none" stroke-width="1" />
+<text x="688" y="288" text-anchor="start" font-weight="700" font-size="21" letter-spacing="0" fill="#fafaff" >Verify</text>
+<text x="688" y="314" text-anchor="start" font-weight="500" font-size="15" letter-spacing="0" fill="#c0bece" >Source and display</text>
+<path d="M651 297L614 297" stroke="#8b8da6" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round" fill="none" />
+<path d="M621 292 L614 297 L621 302" stroke="#8b8da6" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round" fill="none" />
+<path d="M612 297H550V265H518M550 297V329H518" stroke="#8b8da6" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" fill="none" />
+<path d="M535 265L519 265" stroke="#95e67e" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round" fill="none" />
+<path d="M526 260 L519 265 L526 270" stroke="#95e67e" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round" fill="none" />
+<rect x="203" y="241" width="308" height="48" rx="10" fill="#1a1b29" stroke="#95e67e" stroke-width="1.25" />
+<text x="357" y="272" text-anchor="middle" font-weight="700" font-size="19" letter-spacing="0" fill="#95e67e" >Stable · keep</text>
+<path d="M203 265L118 265" stroke="#8b8da6" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" fill="none" />
+<path d="M535 329L519 329" stroke="#ff897d" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round" fill="none" />
+<path d="M526 324 L519 329 L526 334" stroke="#ff897d" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round" fill="none" />
+<rect x="203" y="305" width="308" height="48" rx="10" fill="#1a1b29" stroke="#ff897d" stroke-width="1.25" />
+<text x="357" y="336" text-anchor="middle" font-weight="700" font-size="19" letter-spacing="0" fill="#ff897d" >Drop · restore</text>
+<path d="M203 329L118 329" stroke="#8b8da6" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" fill="none" />
+<path d="M118 329L118 205" stroke="#8b8da6" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round" fill="none" />
+<path d="M113 212 L118 205 L123 212" stroke="#8b8da6" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round" fill="none" />
+<text x="32" y="390" text-anchor="start" font-weight="500" font-size="16" letter-spacing="0" fill="#c0bece" >Battery and Autopilot   ·   Thermal protection and external power limits take priority.</text>
+</svg>

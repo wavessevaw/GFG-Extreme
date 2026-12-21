@@ -1,0 +1,129 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="554" viewBox="0 0 960 554" role="img" aria-labelledby="title info" font-family="DejaVu Sans, Arial, sans-serif">
+<title id="title">Что меняет опоздание на один такт</title><desc id="info">Кадр C приходит на такте 5 вместо 4. После короткого прогноза движок снова использует два реальных кадра B и C.</desc>
+<defs>
+<radialGradient id="wash" cx="100%" cy="0" r="95%"><stop stop-color="#c6a0ff" stop-opacity=".12"/><stop offset="1" stop-color="#10101b" stop-opacity="0"/></radialGradient>
+<linearGradient id="sky" x2="0" y2="1"><stop stop-color="#22194d"/><stop offset=".49" stop-color="#8752bd"/><stop offset="1" stop-color="#ec9690"/></linearGradient>
+<linearGradient id="fade"><stop stop-color="#ff8479" stop-opacity="0"/><stop offset="1" stop-color="#fff5c3"/></linearGradient>
+</defs>
+<rect x="1" y="1" width="958" height="552" rx="18" fill="#10101b" stroke="#434356" stroke-width="1" />
+<rect x="2" y="2" width="956" height="550" rx="18" fill="url(#wash)" stroke="none" stroke-width="1" />
+<rect x="32" y="26" width="6" height="16" rx="3" fill="#c6a0ff" stroke="none" stroke-width="1" />
+<text x="50" y="40" text-anchor="start" font-weight="700" font-size="15" letter-spacing="1.6" fill="#c6a0ff" >ECLIPSE    /    90 Hz</text>
+<text x="32" y="82" text-anchor="start" font-weight="700" font-size="29" letter-spacing="0" fill="#fafaff" >Что меняет опоздание на один такт</text>
+<path d="M786 36L791 26" stroke="#c6a0ff" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round" fill="none" />
+<path d="M797 36L802 26" stroke="#c6a0ff" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round" fill="none" />
+<path d="M808 36L813 26" stroke="#434356" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round" fill="none" />
+<path d="M819 36L824 26" stroke="#434356" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round" fill="none" />
+<path d="M830 36L835 26" stroke="#434356" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round" fill="none" />
+<path d="M841 36L846 26" stroke="#434356" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round" fill="none" />
+<path d="M852 36L857 26" stroke="#c6a0ff" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round" fill="none" />
+<path d="M863 36L868 26" stroke="#c6a0ff" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round" fill="none" />
+<path d="M874 36L879 26" stroke="#c6a0ff" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round" fill="none" />
+<path d="M885 36L890 26" stroke="#434356" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round" fill="none" />
+<path d="M896 36L901 26" stroke="#434356" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round" fill="none" />
+<path d="M907 36L912 26" stroke="#c6a0ff" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round" fill="none" />
+<path d="M918 36L923 26" stroke="#c6a0ff" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round" fill="none" />
+<circle cx="48" cy="122" r="10" fill="#63e4ca" stroke="none" stroke-width="1" />
+<text x="72" y="128" text-anchor="start" font-weight="600" font-size="18" letter-spacing="0" fill="#fafaff" >Кадр игры</text>
+<path d="M322 122l14 -14l14 14l-14 14Z" stroke="#c6a0ff" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" fill="#c6a0ff" />
+<text x="360" y="128" text-anchor="start" font-weight="600" font-size="18" letter-spacing="0" fill="#fafaff" >Интерполяция</text>
+<path d="M640 112h17l10 10l-10 10h-17Z" stroke="#ffbd73" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" fill="#ffbd73" />
+<text x="676" y="128" text-anchor="start" font-weight="600" font-size="18" letter-spacing="0" fill="#fafaff" >Экстраполяция</text>
+<text x="32" y="175" text-anchor="start" font-weight="600" font-size="16" letter-spacing="0" fill="#c0bece" >Такт экрана</text>
+<text x="235" y="176" text-anchor="middle" font-weight="700" font-size="17" letter-spacing="0" fill="#c0bece" >0</text>
+<path d="M235 191L235 480" stroke="#343448" stroke-width="1.25" stroke-linejoin="round" stroke-linecap="round" fill="none" stroke-dasharray="4 7"/>
+<text x="344" y="176" text-anchor="middle" font-weight="700" font-size="17" letter-spacing="0" fill="#c0bece" >1</text>
+<path d="M344 191L344 480" stroke="#343448" stroke-width="1.25" stroke-linejoin="round" stroke-linecap="round" fill="none" stroke-dasharray="4 7"/>
+<text x="453" y="176" text-anchor="middle" font-weight="700" font-size="17" letter-spacing="0" fill="#c0bece" >2</text>
+<path d="M453 191L453 480" stroke="#343448" stroke-width="1.25" stroke-linejoin="round" stroke-linecap="round" fill="none" stroke-dasharray="4 7"/>
+<text x="562" y="176" text-anchor="middle" font-weight="700" font-size="17" letter-spacing="0" fill="#c0bece" >3</text>
+<path d="M562 191L562 480" stroke="#343448" stroke-width="1.25" stroke-linejoin="round" stroke-linecap="round" fill="none" stroke-dasharray="4 7"/>
+<text x="671" y="176" text-anchor="middle" font-weight="700" font-size="17" letter-spacing="0" fill="#ffbd73" >4</text>
+<path d="M671 191L671 480" stroke="#343448" stroke-width="1.25" stroke-linejoin="round" stroke-linecap="round" fill="none" stroke-dasharray="4 7"/>
+<text x="780" y="176" text-anchor="middle" font-weight="700" font-size="17" letter-spacing="0" fill="#c0bece" >5</text>
+<path d="M780 191L780 480" stroke="#343448" stroke-width="1.25" stroke-linejoin="round" stroke-linecap="round" fill="none" stroke-dasharray="4 7"/>
+<text x="889" y="176" text-anchor="middle" font-weight="700" font-size="17" letter-spacing="0" fill="#c0bece" >6</text>
+<path d="M889 191L889 480" stroke="#343448" stroke-width="1.25" stroke-linejoin="round" stroke-linecap="round" fill="none" stroke-dasharray="4 7"/>
+<text x="32" y="204" text-anchor="start" font-weight="700" font-size="14" letter-spacing="1.2" fill="#63e4ca" >РОВНАЯ ПОДАЧА</text>
+<text x="32" y="234" text-anchor="start" font-weight="500" font-size="17" letter-spacing="0" fill="#c0bece" >Кадры игры</text>
+<text x="32" y="305" text-anchor="start" font-weight="500" font-size="17" letter-spacing="0" fill="#c0bece" >Показ</text>
+<path d="M235 227L889 227" stroke="#434356" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" fill="none" />
+<circle cx="235" cy="227" r="3.8" fill="#8b8da6" stroke="none" stroke-width="1" />
+<circle cx="344" cy="227" r="3.8" fill="#8b8da6" stroke="none" stroke-width="1" />
+<circle cx="453" cy="227" r="3.8" fill="#8b8da6" stroke="none" stroke-width="1" />
+<circle cx="562" cy="227" r="3.8" fill="#8b8da6" stroke="none" stroke-width="1" />
+<circle cx="671" cy="227" r="3.8" fill="#8b8da6" stroke="none" stroke-width="1" />
+<circle cx="780" cy="227" r="3.8" fill="#8b8da6" stroke="none" stroke-width="1" />
+<circle cx="889" cy="227" r="3.8" fill="#8b8da6" stroke="none" stroke-width="1" />
+<path d="M235 298L889 298" stroke="#434356" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" fill="none" />
+<circle cx="235" cy="298" r="3.8" fill="#8b8da6" stroke="none" stroke-width="1" />
+<circle cx="344" cy="298" r="3.8" fill="#8b8da6" stroke="none" stroke-width="1" />
+<circle cx="453" cy="298" r="3.8" fill="#8b8da6" stroke="none" stroke-width="1" />
+<circle cx="562" cy="298" r="3.8" fill="#8b8da6" stroke="none" stroke-width="1" />
+<circle cx="671" cy="298" r="3.8" fill="#8b8da6" stroke="none" stroke-width="1" />
+<circle cx="780" cy="298" r="3.8" fill="#8b8da6" stroke="none" stroke-width="1" />
+<circle cx="889" cy="298" r="3.8" fill="#8b8da6" stroke="none" stroke-width="1" />
+<circle cx="235" cy="227" r="20" fill="#63e4ca" stroke="none" stroke-width="1" />
+<text x="235" y="233" text-anchor="middle" font-weight="700" font-size="18" letter-spacing="0" fill="#10101b" >A</text>
+<circle cx="453" cy="227" r="20" fill="#63e4ca" stroke="none" stroke-width="1" />
+<text x="453" y="233" text-anchor="middle" font-weight="700" font-size="18" letter-spacing="0" fill="#10101b" >B</text>
+<circle cx="671" cy="227" r="20" fill="#63e4ca" stroke="none" stroke-width="1" />
+<text x="671" y="233" text-anchor="middle" font-weight="700" font-size="18" letter-spacing="0" fill="#10101b" >C</text>
+<circle cx="889" cy="227" r="20" fill="#63e4ca" stroke="none" stroke-width="1" />
+<text x="889" y="233" text-anchor="middle" font-weight="700" font-size="18" letter-spacing="0" fill="#10101b" >D</text>
+<circle cx="344" cy="298" r="20" fill="#63e4ca" stroke="none" stroke-width="1" />
+<text x="344" y="304" text-anchor="middle" font-weight="700" font-size="18" letter-spacing="0" fill="#10101b" >A</text>
+<path d="M429 298l24 -24l24 24l-24 24Z" stroke="#c6a0ff" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" fill="#c6a0ff" />
+<text x="453" y="304" text-anchor="middle" font-weight="700" font-size="18" letter-spacing="0" fill="#10101b" >I</text>
+<circle cx="562" cy="298" r="20" fill="#63e4ca" stroke="none" stroke-width="1" />
+<text x="562" y="304" text-anchor="middle" font-weight="700" font-size="18" letter-spacing="0" fill="#10101b" >B</text>
+<path d="M647 298l24 -24l24 24l-24 24Z" stroke="#c6a0ff" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" fill="#c6a0ff" />
+<text x="671" y="304" text-anchor="middle" font-weight="700" font-size="18" letter-spacing="0" fill="#10101b" >I</text>
+<circle cx="780" cy="298" r="20" fill="#63e4ca" stroke="none" stroke-width="1" />
+<text x="780" y="304" text-anchor="middle" font-weight="700" font-size="18" letter-spacing="0" fill="#10101b" >C</text>
+<path d="M865 298l24 -24l24 24l-24 24Z" stroke="#c6a0ff" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" fill="#c6a0ff" />
+<text x="889" y="304" text-anchor="middle" font-weight="700" font-size="18" letter-spacing="0" fill="#10101b" >I</text>
+<path d="M32 337L926 337" stroke="#434356" stroke-width="1" stroke-linejoin="round" stroke-linecap="round" fill="none" />
+<text x="32" y="368" text-anchor="start" font-weight="700" font-size="14" letter-spacing="1.2" fill="#ffbd73" >КАДР C ОПОЗДАЛ</text>
+<text x="32" y="398" text-anchor="start" font-weight="500" font-size="17" letter-spacing="0" fill="#c0bece" >Кадры игры</text>
+<text x="32" y="469" text-anchor="start" font-weight="500" font-size="17" letter-spacing="0" fill="#c0bece" >Показ</text>
+<rect x="632" y="354" width="78" height="140" rx="12" fill="#ffb35a" stroke="#ffbd73" stroke-width="1.5" fill-opacity=".07" stroke-dasharray="4 4"/>
+<path d="M235 391L889 391" stroke="#434356" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" fill="none" />
+<circle cx="235" cy="391" r="3.8" fill="#8b8da6" stroke="none" stroke-width="1" />
+<circle cx="344" cy="391" r="3.8" fill="#8b8da6" stroke="none" stroke-width="1" />
+<circle cx="453" cy="391" r="3.8" fill="#8b8da6" stroke="none" stroke-width="1" />
+<circle cx="562" cy="391" r="3.8" fill="#8b8da6" stroke="none" stroke-width="1" />
+<circle cx="671" cy="391" r="3.8" fill="#8b8da6" stroke="none" stroke-width="1" />
+<circle cx="780" cy="391" r="3.8" fill="#8b8da6" stroke="none" stroke-width="1" />
+<circle cx="889" cy="391" r="3.8" fill="#8b8da6" stroke="none" stroke-width="1" />
+<path d="M235 462L889 462" stroke="#434356" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" fill="none" />
+<circle cx="235" cy="462" r="3.8" fill="#8b8da6" stroke="none" stroke-width="1" />
+<circle cx="344" cy="462" r="3.8" fill="#8b8da6" stroke="none" stroke-width="1" />
+<circle cx="453" cy="462" r="3.8" fill="#8b8da6" stroke="none" stroke-width="1" />
+<circle cx="562" cy="462" r="3.8" fill="#8b8da6" stroke="none" stroke-width="1" />
+<circle cx="671" cy="462" r="3.8" fill="#8b8da6" stroke="none" stroke-width="1" />
+<circle cx="780" cy="462" r="3.8" fill="#8b8da6" stroke="none" stroke-width="1" />
+<circle cx="889" cy="462" r="3.8" fill="#8b8da6" stroke="none" stroke-width="1" />
+<circle cx="235" cy="391" r="20" fill="#63e4ca" stroke="none" stroke-width="1" />
+<text x="235" y="397" text-anchor="middle" font-weight="700" font-size="18" letter-spacing="0" fill="#10101b" >A</text>
+<circle cx="453" cy="391" r="20" fill="#63e4ca" stroke="none" stroke-width="1" />
+<text x="453" y="397" text-anchor="middle" font-weight="700" font-size="18" letter-spacing="0" fill="#10101b" >B</text>
+<circle cx="780" cy="391" r="20" fill="#63e4ca" stroke="none" stroke-width="1" />
+<text x="780" y="397" text-anchor="middle" font-weight="700" font-size="18" letter-spacing="0" fill="#10101b" >C</text>
+<path d="M684 391L748 391" stroke="#ffbd73" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round" fill="none" />
+<path d="M741 386 L748 391 L741 396" stroke="#ffbd73" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round" fill="none" />
+<circle cx="344" cy="462" r="20" fill="#63e4ca" stroke="none" stroke-width="1" />
+<text x="344" y="468" text-anchor="middle" font-weight="700" font-size="18" letter-spacing="0" fill="#10101b" >A</text>
+<path d="M429 462l24 -24l24 24l-24 24Z" stroke="#c6a0ff" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" fill="#c6a0ff" />
+<text x="453" y="468" text-anchor="middle" font-weight="700" font-size="18" letter-spacing="0" fill="#10101b" >I</text>
+<circle cx="562" cy="462" r="20" fill="#63e4ca" stroke="none" stroke-width="1" />
+<text x="562" y="468" text-anchor="middle" font-weight="700" font-size="18" letter-spacing="0" fill="#10101b" >B</text>
+<path d="M649 442h27l20 20l-20 20h-27Z" stroke="#ffbd73" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" fill="#ffbd73" />
+<text x="671" y="468" text-anchor="middle" font-weight="700" font-size="18" letter-spacing="0" fill="#10101b" >P</text>
+<path d="M756 462l24 -24l24 24l-24 24Z" stroke="#c6a0ff" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" fill="#c6a0ff" />
+<text x="780" y="468" text-anchor="middle" font-weight="700" font-size="18" letter-spacing="0" fill="#10101b" >I</text>
+<circle cx="889" cy="462" r="20" fill="#63e4ca" stroke="none" stroke-width="1" />
+<text x="889" y="468" text-anchor="middle" font-weight="700" font-size="18" letter-spacing="0" fill="#10101b" >C</text>
+<path d="M32 501L926 501" stroke="#434356" stroke-width="1" stroke-linejoin="round" stroke-linecap="round" fill="none" />
+<text x="32" y="532" text-anchor="start" font-weight="500" font-size="17" letter-spacing="0" fill="#c0bece" >1 такт ≈ 11,1 мс   ·   Пример после запуска при надёжной оценке и сдвиге на такт.</text>
+</svg>

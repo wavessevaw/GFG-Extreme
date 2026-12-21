@@ -1,0 +1,103 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="386" viewBox="0 0 960 386" role="img" aria-labelledby="title info" font-family="DejaVu Sans, Arial, sans-serif">
+<title id="title">Отпускание стика при повороте</title><desc id="info">Если поворот согласуется со стиком, отпускание может укоротить прогноз вдоль траектории из реальной пары.</desc>
+<defs>
+<radialGradient id="wash" cx="100%" cy="0" r="95%"><stop stop-color="#c6a0ff" stop-opacity=".12"/><stop offset="1" stop-color="#10101b" stop-opacity="0"/></radialGradient>
+<linearGradient id="sky" x2="0" y2="1"><stop stop-color="#22194d"/><stop offset=".49" stop-color="#8752bd"/><stop offset="1" stop-color="#ec9690"/></linearGradient>
+<linearGradient id="fade"><stop stop-color="#ff8479" stop-opacity="0"/><stop offset="1" stop-color="#fff5c3"/></linearGradient>
+</defs>
+<rect x="1" y="1" width="958" height="384" rx="18" fill="#10101b" stroke="#434356" stroke-width="1" />
+<rect x="2" y="2" width="956" height="382" rx="18" fill="url(#wash)" stroke="none" stroke-width="1" />
+<rect x="32" y="26" width="6" height="16" rx="3" fill="#c6a0ff" stroke="none" stroke-width="1" />
+<text x="50" y="40" text-anchor="start" font-weight="700" font-size="15" letter-spacing="1.6" fill="#c6a0ff" >ECLIPSE    /    KEDAVRA PULSE</text>
+<text x="32" y="82" text-anchor="start" font-weight="700" font-size="29" letter-spacing="0" fill="#fafaff" >Отпускание стика при повороте</text>
+<path d="M786 36L791 26" stroke="#c6a0ff" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round" fill="none" />
+<path d="M797 36L802 26" stroke="#c6a0ff" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round" fill="none" />
+<path d="M808 36L813 26" stroke="#434356" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round" fill="none" />
+<path d="M819 36L824 26" stroke="#434356" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round" fill="none" />
+<path d="M830 36L835 26" stroke="#434356" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round" fill="none" />
+<path d="M841 36L846 26" stroke="#434356" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round" fill="none" />
+<path d="M852 36L857 26" stroke="#c6a0ff" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round" fill="none" />
+<path d="M863 36L868 26" stroke="#c6a0ff" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round" fill="none" />
+<path d="M874 36L879 26" stroke="#c6a0ff" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round" fill="none" />
+<path d="M885 36L890 26" stroke="#434356" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round" fill="none" />
+<path d="M896 36L901 26" stroke="#434356" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round" fill="none" />
+<path d="M907 36L912 26" stroke="#c6a0ff" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round" fill="none" />
+<path d="M918 36L923 26" stroke="#c6a0ff" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round" fill="none" />
+<text x="159" y="128" text-anchor="middle" font-weight="700" font-size="15" letter-spacing="1.5" fill="#c0bece" >СТИК</text>
+<text x="159" y="296" text-anchor="middle" font-weight="700" font-size="20" letter-spacing="0" fill="#fafaff" >Поворот вправо</text>
+<text x="478" y="128" text-anchor="middle" font-weight="700" font-size="15" letter-spacing="1.5" fill="#c0bece" >КАМЕРА</text>
+<text x="478" y="296" text-anchor="middle" font-weight="700" font-size="20" letter-spacing="0" fill="#fafaff" >Подтверждение</text>
+<text x="797" y="128" text-anchor="middle" font-weight="700" font-size="15" letter-spacing="1.5" fill="#c0bece" >ВОЗВРАТ</text>
+<text x="797" y="296" text-anchor="middle" font-weight="700" font-size="20" letter-spacing="0" fill="#fafaff" >Прогноз короче</text>
+<circle cx="159" cy="203" r="56" fill="#282339" stroke="#604b82" stroke-width="1.8" />
+<circle cx="159" cy="203" r="47" fill="#10101b" stroke="#493660" stroke-width="1.6" />
+<path d="M212.0 203.0L209.0 203.0" stroke="#8b8da6" stroke-width="1.3" stroke-linejoin="round" stroke-linecap="round" fill="none" />
+<path d="M204.9 229.5L202.3 228.0" stroke="#8b8da6" stroke-width="1.3" stroke-linejoin="round" stroke-linecap="round" fill="none" />
+<path d="M185.5 248.9L184.0 246.3" stroke="#8b8da6" stroke-width="1.3" stroke-linejoin="round" stroke-linecap="round" fill="none" />
+<path d="M159.0 256.0L159.0 253.0" stroke="#8b8da6" stroke-width="1.3" stroke-linejoin="round" stroke-linecap="round" fill="none" />
+<path d="M132.5 248.9L134.0 246.3" stroke="#8b8da6" stroke-width="1.3" stroke-linejoin="round" stroke-linecap="round" fill="none" />
+<path d="M113.1 229.5L115.7 228.0" stroke="#8b8da6" stroke-width="1.3" stroke-linejoin="round" stroke-linecap="round" fill="none" />
+<path d="M106.0 203.0L109.0 203.0" stroke="#8b8da6" stroke-width="1.3" stroke-linejoin="round" stroke-linecap="round" fill="none" />
+<path d="M113.1 176.5L115.7 178.0" stroke="#8b8da6" stroke-width="1.3" stroke-linejoin="round" stroke-linecap="round" fill="none" />
+<path d="M132.5 157.1L134.0 159.7" stroke="#8b8da6" stroke-width="1.3" stroke-linejoin="round" stroke-linecap="round" fill="none" />
+<path d="M159.0 150.0L159.0 153.0" stroke="#8b8da6" stroke-width="1.3" stroke-linejoin="round" stroke-linecap="round" fill="none" />
+<path d="M185.5 157.1L184.0 159.7" stroke="#8b8da6" stroke-width="1.3" stroke-linejoin="round" stroke-linecap="round" fill="none" />
+<path d="M204.9 176.5L202.3 178.0" stroke="#8b8da6" stroke-width="1.3" stroke-linejoin="round" stroke-linecap="round" fill="none" />
+<circle cx="182" cy="203" r="27" fill="#392b5c" stroke="#c6a0ff" stroke-width="2.4" />
+<circle cx="182" cy="203" r="21" fill="#221737" stroke="#8f6ecd" stroke-width="1" />
+<text x="182" y="209" text-anchor="middle" font-weight="700" font-size="18" letter-spacing="0" fill="#fafaff" >R</text>
+<circle cx="797" cy="203" r="56" fill="#282339" stroke="#604b82" stroke-width="1.8" />
+<circle cx="797" cy="203" r="47" fill="#10101b" stroke="#493660" stroke-width="1.6" />
+<path d="M850.0 203.0L847.0 203.0" stroke="#8b8da6" stroke-width="1.3" stroke-linejoin="round" stroke-linecap="round" fill="none" />
+<path d="M842.9 229.5L840.3 228.0" stroke="#8b8da6" stroke-width="1.3" stroke-linejoin="round" stroke-linecap="round" fill="none" />
+<path d="M823.5 248.9L822.0 246.3" stroke="#8b8da6" stroke-width="1.3" stroke-linejoin="round" stroke-linecap="round" fill="none" />
+<path d="M797.0 256.0L797.0 253.0" stroke="#8b8da6" stroke-width="1.3" stroke-linejoin="round" stroke-linecap="round" fill="none" />
+<path d="M770.5 248.9L772.0 246.3" stroke="#8b8da6" stroke-width="1.3" stroke-linejoin="round" stroke-linecap="round" fill="none" />
+<path d="M751.1 229.5L753.7 228.0" stroke="#8b8da6" stroke-width="1.3" stroke-linejoin="round" stroke-linecap="round" fill="none" />
+<path d="M744.0 203.0L747.0 203.0" stroke="#8b8da6" stroke-width="1.3" stroke-linejoin="round" stroke-linecap="round" fill="none" />
+<path d="M751.1 176.5L753.7 178.0" stroke="#8b8da6" stroke-width="1.3" stroke-linejoin="round" stroke-linecap="round" fill="none" />
+<path d="M770.5 157.1L772.0 159.7" stroke="#8b8da6" stroke-width="1.3" stroke-linejoin="round" stroke-linecap="round" fill="none" />
+<path d="M797.0 150.0L797.0 153.0" stroke="#8b8da6" stroke-width="1.3" stroke-linejoin="round" stroke-linecap="round" fill="none" />
+<path d="M823.5 157.1L822.0 159.7" stroke="#8b8da6" stroke-width="1.3" stroke-linejoin="round" stroke-linecap="round" fill="none" />
+<path d="M842.9 176.5L840.3 178.0" stroke="#8b8da6" stroke-width="1.3" stroke-linejoin="round" stroke-linecap="round" fill="none" />
+<circle cx="797" cy="203" r="27" fill="#392b5c" stroke="#c6a0ff" stroke-width="2.4" />
+<circle cx="797" cy="203" r="21" fill="#221737" stroke="#8f6ecd" stroke-width="1" />
+<text x="797" y="209" text-anchor="middle" font-weight="700" font-size="18" letter-spacing="0" fill="#fafaff" >R</text>
+<path d="M220 203L275 203" stroke="#c6a0ff" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" fill="none" />
+<path d="M268 198 L275 203 L268 208" stroke="#c6a0ff" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" fill="none" />
+<path d="M902 203L858 203" stroke="#ffbd73" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" fill="none" />
+<path d="M865 198 L858 203 L865 208" stroke="#ffbd73" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" fill="none" />
+<path d="M322 134L322 273" stroke="#434356" stroke-width="1" stroke-linejoin="round" stroke-linecap="round" fill="none" />
+<path d="M642 134L642 273" stroke="#434356" stroke-width="1" stroke-linejoin="round" stroke-linecap="round" fill="none" />
+<rect x="396" y="159" width="164" height="92" rx="8" fill="#182130" stroke="#587491" stroke-width="1.7" />
+<path d="M405 180L436 180" stroke="#63e4ca" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" fill="none" />
+<path d="M429 175 L436 180 L429 185" stroke="#63e4ca" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" fill="none" />
+<path d="M405 205L439 205" stroke="#63e4ca" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" fill="none" />
+<path d="M432 200 L439 205 L432 210" stroke="#63e4ca" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" fill="none" />
+<path d="M405 230L436 230" stroke="#63e4ca" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" fill="none" />
+<path d="M429 225 L436 230 L429 235" stroke="#63e4ca" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" fill="none" />
+<path d="M458 180L489 180" stroke="#63e4ca" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" fill="none" />
+<path d="M482 175 L489 180 L482 185" stroke="#63e4ca" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" fill="none" />
+<path d="M458 205L492 205" stroke="#63e4ca" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" fill="none" />
+<path d="M485 200 L492 205 L485 210" stroke="#63e4ca" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" fill="none" />
+<path d="M458 230L489 230" stroke="#63e4ca" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" fill="none" />
+<path d="M482 225 L489 230 L482 235" stroke="#63e4ca" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" fill="none" />
+<path d="M511 180L542 180" stroke="#63e4ca" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" fill="none" />
+<path d="M535 175 L542 180 L535 185" stroke="#63e4ca" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" fill="none" />
+<path d="M511 205L545 205" stroke="#63e4ca" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" fill="none" />
+<path d="M538 200 L545 205 L538 210" stroke="#63e4ca" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" fill="none" />
+<path d="M511 230L542 230" stroke="#63e4ca" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" fill="none" />
+<path d="M535 225 L542 230 L535 235" stroke="#63e4ca" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" fill="none" />
+<path d="M478 192L478 218" stroke="#fafaff" stroke-width="1.65" stroke-linejoin="round" stroke-linecap="round" fill="none" />
+<path d="M465 205L491 205" stroke="#fafaff" stroke-width="1.65" stroke-linejoin="round" stroke-linecap="round" fill="none" />
+<g stroke-linecap="round">
+<path d="M44 345L231 345" stroke="#63e4ca" stroke-width="4" stroke-linejoin="round" stroke-linecap="round" fill="none" />
+<circle cx="44" cy="345" r="7" fill="#63e4ca" stroke="none" stroke-width="1" />
+<circle cx="231" cy="345" r="7" fill="#63e4ca" stroke="none" stroke-width="1" />
+<path d="M231 345L345 345" stroke="#ffbd73" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" fill="none" stroke-dasharray="4 7"/>
+<circle cx="345" cy="345" r="8" fill="#10101b" stroke="#ffbd73" stroke-width="2" />
+<path d="M231 345L275 345" stroke="#c6a0ff" stroke-width="4" stroke-linejoin="round" stroke-linecap="round" fill="none" />
+<circle cx="275" cy="345" r="8" fill="#c6a0ff" stroke="none" stroke-width="1" />
+</g>
+<text x="388" y="351" text-anchor="start" font-weight="500" font-size="18" letter-spacing="0" fill="#c0bece" >Кадры задают движение. Pulse уточняет момент.</text>
+</svg>
