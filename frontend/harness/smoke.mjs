@@ -11,7 +11,7 @@ const manifest = JSON.parse(fs.readFileSync(path.join(pluginRoot,"plugin.json"),
 const app = fs.readFileSync(path.join(pluginRoot,"dist/index.js"),"utf8");
 const rb = await build({ stdin: { contents: 'import * as React from "react"; import { createRoot } from "react-dom/client"; window.React = React; window.__createRoot = createRoot;', resolveDir: root }, bundle: true, format: "iife", write: false, define: { "process.env.NODE_ENV": '"production"' } });
 const state = {
- version: "1.0.0", mode: "autopilot", device: "Steam Deck OLED", gate: {state: "ready"},
+ version: "1.0.1", mode: "autopilot", device: "Steam Deck OLED", gate: {state: "ready"},
  live: {
   app: 12345, game: true, refresh: 90, policy: {state: "confirmed"},
   live: {fps: 90, real: 30, pace: 1, interpolating: true, extrapolating: true},

@@ -1,15 +1,17 @@
-![GFG Eclipse · Beyond Interpolation](https://raw.githubusercontent.com/wavessevaw/GFG-Extreme/5141a9fb8b535778df2950d008a7a9f6bc95c0c7/docs/img/editions/eclipse-cover.png)
+![GFG Eclipse · Beyond Interpolation](https://raw.githubusercontent.com/wavessevaw/GFG-Extreme/v1.0.1-Eclipse/docs/eclipse-1.0.1/eclipse-cover.png)
 
-# GFG Eclipse 1.0.0
+# GFG Eclipse 1.0.1
 
-[Русский](README.ru.md) · [Decky ZIP](https://github.com/wavessevaw/GFG-Extreme/releases/download/v1.0.0-Eclipse/GFG-Eclipse-1.0.0.zip) · [Release notes](RELEASE_DESCRIPTION_ECLIPSE_1_0_0.md) · [SHA-256](https://github.com/wavessevaw/GFG-Extreme/releases/download/v1.0.0-Eclipse/SHA256SUMS.txt) · [GSF Kedavra source](https://github.com/wavessevaw/GSF_Kedavra/tree/a6d12d3856d0fbb72f1493ea9bbffaa6083de375/kedavra)
+[Русский](README.ru.md) · [Decky ZIP](https://github.com/wavessevaw/GFG-Extreme/releases/download/v1.0.1-Eclipse/GFG-Eclipse-1.0.1.zip) · [Release notes](RELEASE_DESCRIPTION_ECLIPSE_1_0_1.md) · [SHA-256](https://github.com/wavessevaw/GFG-Extreme/releases/download/v1.0.1-Eclipse/SHA256SUMS.txt) · [GSF Kedavra source](https://github.com/wavessevaw/GSF_Kedavra/tree/ff3e6fdc231bff96d0431bd350ddce9abe937147/kedavra)
 
 GFG Eclipse is a standalone Decky plugin for Steam Deck OLED. It schedules real and generated frames in Gamescope. SteamOS controls power and clock speeds. The source ceiling is half the refresh rate, or 45 FPS at 90 Hz. The game may run below that ceiling.
+
+**Upgrading from 1.0.0.** Close the game, install the ZIP over the current plugin and choose **Update engine** → **Reboot now**. The turn changes live in the engine. If Decky removed it, choose **Install engine**.
 
 ## Installation and upgrades
 
 1. Save and close the game. If switching from GFG Extreme Lite, Pro or standalone GSF Kedavra, turn off the previous generation mode, let its power settings restore, uninstall it in Decky and reboot. These editions share a Gamescope path.
-2. Install **GFG-Eclipse-1.0.0.zip** directly in Decky settings → Developer → **Install Plugin from ZIP**.
+2. Install **GFG-Eclipse-1.0.1.zip** directly in Decky settings → Developer → **Install Plugin from ZIP**.
 3. Open **GFG Eclipse**. Choose **Install engine**, **Update engine** or **Replace engine**, then **Reboot now**. If Decky removed the previous installation, install the engine again.
 4. Set SteamOS to 90 Hz. Check for an extra frame limiter and any manual TDP cap. Start in an offline game without anti-cheat. Use a Steam Input layout that maps the right stick to gamepad camera control.
 5. The **Eclipse** tile toggles generation. **Disable generation** means it is enabled. The in-game HUD is automatic. Pulse runs during generation.
@@ -40,17 +42,21 @@ Try a steady turn, release the stick and turn back. Matched pairs should increas
 
 The reader never grabs the device or sends game commands. Axis samples live in memory only. Access pauses in the Steam menu.
 
-## Camera and edge changes
+## Camera turns in 1.0.1
 
-Camera coordinates use the correct analysis extent. A previous turn can initialise the next solve only after evidence in all four quadrants of the new pair. The speed change is recalculated after that solve. At motion boundaries, the engine tests candidate paths against both original images, using separate time coordinates for forward projection. Fixed reticles and stationary foreground patches have additional checks.
+The lantern, fabric and wires should move together during a turn. Kedavra checks motion across the screen and tries additional samples where repeated detail confuses the fit. A confirmed turn gives neighbouring background pixels one continuous camera path. Local motion, object boundaries and a fixed reticle receive separate checks.
 
-These changes were evaluated on software Vulkan. Fine detail, transparency, newly exposed backgrounds, rapid reversals and low 20–25 FPS input can still cause artifacts. Surface tests add texture accesses. Sustained 90 distinct FPS, latency and power use on the device remain unverified.
+Both sources contribute according to visibility. When one ray falls outside the screen, the other image can cover that edge. If neither source is available, Kedavra keeps a real pixel. Confirmed deceleration shortens the projection. When the presentation offset changes, the scheduler accounts for motion already displayed.
+
+[Watch the comparison](https://github.com/wavessevaw/GFG-Extreme/releases/download/v1.0.1-Eclipse/Eclipse-1.0.1-turns.mp4) · [Lossless crops and method](https://github.com/wavessevaw/GFG-Extreme/tree/v1.0.1-Eclipse/docs/eclipse-1.0.1)
+
+Tests used software Vulkan. Thin objects, transparency, occlusions, sudden reversals and 20–25 FPS input can still cause artifacts. The additional samples and registers have a cost. Sustained output, latency and power use on Steam Deck OLED require device testing.
 
 ## Editions
 
 [Compare the three editions, their interfaces and technology](https://github.com/wavessevaw/GFG-Extreme#editions)
 
-| | Eclipse 1.0.0 | Extreme Lite 4.1.2 | Extreme Pro 4.1.1 |
+| | Eclipse 1.0.1 | Extreme Lite 4.1.2 | Extreme Pro 4.1.1 |
 |---|---|---|---|
 | Generation | Interpolation and short projection | Interpolation | Interpolation |
 | Controls | Single tile, automatic Pulse and HUD | Four modes and Governor | Four modes, Governor and advanced controls |

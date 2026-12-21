@@ -1,15 +1,15 @@
 name: Eclipse Decky
 on:
   push:
-    branches: [release/eclipse-1.0.0]
+    branches: [release/eclipse-1.0.1]
     paths: ['.github/workflows/predictive-decky.yml']
 permissions:
   actions: read
   contents: read
 env:
-  NATIVE_RUN: "50689214343"
-  NATIVE_COMMIT: 2d60a428fcbd0a5045c42a7032e331ad4a46944a
-  ENGINE_SHA: a6d12d3856d0fbb72f1493ea9bbffaa6083de375
+  NATIVE_RUN: "50773976092"
+  NATIVE_COMMIT: d50c25bf38d3db7772e456f12f81f17192d48d2b
+  ENGINE_SHA: ff3e6fdc231bff96d0431bd350ddce9abe937147
 jobs:
   package:
     runs-on: ubuntu-24.04
@@ -30,8 +30,8 @@ jobs:
           [[ "$NATIVE_RUN" =~ ^[0-9]+$ ]]
           test "$(gh run view "$NATIVE_RUN" --json headSha,conclusion --jq '.headSha + ":" + .conclusion')" = "$NATIVE_COMMIT:success"
           git diff --exit-code "$NATIVE_COMMIT" HEAD -- .github/workflows/predictive-engine.yml tools/audit41/stack.c tools/audit41/build_bench.sh
-          curl -fLSs --retry 3 https://raw.githubusercontent.com/wavessevaw/GFG-Extreme/1f73a7703c5895e98371a8581aadc4633c0b6a4f/test-builds/GFG-Eclipse-Test-1.zip -o control.zip
-          echo "68f230ec5d20f049b4e6e631305189da44288677ced7546fc75e8d54b91285f9  control.zip" | sha256sum -c -
+          curl -fLSs --retry 3 https://github.com/wavessevaw/GFG-Extreme/releases/download/v1.0.0-Eclipse/GFG-Eclipse-1.0.0.zip -o control.zip
+          echo "5cc421debd91f3da55e1b5ab41aab93428a287dde23e4c8073a4467a13cee102  control.zip" | sha256sum -c -
           unzip -q control.zip -d "$RUNNER_TEMP/base"
           echo "BASE=$RUNNER_TEMP/base/GFG-Eclipse" >> "$GITHUB_ENV"
       - uses: actions/download-artifact@v4
@@ -50,7 +50,7 @@ jobs:
           tar -xzf engine-input.tar.gz
           for p in bench/*.spv; do spirv-val --target-env vulkan1.3 --scalar-block-layout "$p"; done
           grep -aFq predictive_version runtime/bin/gamescope
-          test "$(cat runtime/VERSION)" = kedavra-1.0.0
+          test "$(cat runtime/VERSION)" = kedavra-1.0.1
           python3 -m unittest discover -s tests
           bash scripts/build_lite.sh "$PWD/runtime" out
           unzip -q out/*.zip -d "$RUNNER_TEMP/new"
@@ -82,8 +82,50 @@ jobs:
           "$RUNNER_TEMP/qa-python/bin/python" "$p/predictive/stability.py" "$RUNNER_TEMP/lowrate" eclipse --check
           "$RUNNER_TEMP/qa-python/bin/python" "$p/predictive/input_replay.py" "$RUNNER_TEMP/constant" bench bench --pulse 22.5 45
           "$RUNNER_TEMP/qa-python/bin/python" "$p/predictive/input_replay.py" "$RUNNER_TEMP/pad" bench bench 22.5 -22.5
+          "$RUNNER_TEMP/qa-python/bin/python" "$p/predictive/low.py" "$RUNNER_TEMP/lowrate" eclipse slow whip --quick
+          "$RUNNER_TEMP/qa-python/bin/python" "$p/predictive/steadiness.py" "$RUNNER_TEMP/lowrate" eclipse | tee pose.log
+          test "$(grep -c 'stalls 0 backsteps 0' pose.log)" -ge 5
+          "$RUNNER_TEMP/qa-python/bin/python" "$p/predictive/flicker.py" "$RUNNER_TEMP/lowrate" eclipse orbit:45 slow:45 whip:45 cloak:45
           (cd out && sha256sum -c SHA256SUMS.txt)
       - uses: actions/upload-artifact@v4
         with:
           name: GFG-Eclipse-Decky
           path: out/
+
+  visual:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: wavessevaw/GSF_Kedavra
+          ref: a6d12d3856d0fbb72f1493ea9bbffaa6083de375
+          path: control-engine
+      - uses: actions/checkout@v4
+        with:
+          repository: wavessevaw/GSF_Kedavra
+          ref: ${{ env.ENGINE_SHA }}
+          path: engine
+      - uses: actions/download-artifact@v4
+        with:
+          name: predictive-engine
+          run-id: ${{ env.NATIVE_RUN }}
+          github-token: ${{ github.token }}
+      - name: Replay the independent 90 Hz market pan through both embedded shader sets
+        shell: bash
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y libcairo2 ffmpeg fonts-dejavu-core libvulkan-dev mesa-vulkan-drivers python3-numpy
+          export PATH="/usr/bin:$PATH"
+          curl -fLSs --retry 3 https://github.com/wavessevaw/GFG-Extreme/releases/download/v1.0.0-Eclipse/GFG-Eclipse-1.0.0.zip -o control.zip
+          echo "5cc421debd91f3da55e1b5ab41aab93428a287dde23e4c8073a4467a13cee102  control.zip" | sha256sum -c -
+          unzip -q control.zip -d "$RUNNER_TEMP/base"
+          tar -xzf engine-input.tar.gz
+          export VK_ICD_FILENAMES=$(find /usr/share/vulkan/icd.d -name 'lvp*.json' | head -1)
+          test -f "$VK_ICD_FILENAMES"
+          bash tools/eclipse101/visual.sh "$RUNNER_TEMP/base/GFG-Eclipse/runtime/bin/gamescope" bench control-engine/kedavra engine/kedavra "$RUNNER_TEMP/pan"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Eclipse-camera-comparison
+          path: ${{ runner.temp }}/pan/review/

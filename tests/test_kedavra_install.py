@@ -270,7 +270,7 @@ class InstallerTest(unittest.TestCase):
         self.assertFalse(self.inst.mark_healthy())
 
     def test_eclipse_does_not_confirm_a_previous_engine(self):
-        (self.inst.bundle / "VERSION").write_text("kedavra-1.0.0")
+        (self.inst.bundle / "VERSION").write_text("kedavra-1.0.1")
         self.inst.install()
         (self.inst.state / "trial").touch()
         self.inst.target.unlink()

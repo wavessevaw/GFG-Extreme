@@ -1,6 +1,6 @@
 {
   "name": "gfg-eclipse",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "GFG Eclipse • Predictive frame generation for Steam Deck",
   "type": "module",
   "scripts": {

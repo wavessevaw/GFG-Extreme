@@ -3,8 +3,9 @@ from __future__ import annotations
 
 from pathlib import Path
 
-VERSION = "1.0.0"
+VERSION = "1.0.1"
 CODENAME = ""
+ECLIPSE_RUNTIMES = ("kedavra-1.0.0", "kedavra-" + VERSION)
 
 # Eclipse data, separate from the stable editions. Owned by the desktop user.
 DATA_DIRNAME = ".config/gfg-eclipse"

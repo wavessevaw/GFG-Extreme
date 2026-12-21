@@ -21,7 +21,7 @@ def plugin_only(files):
 
 
 a,b = plugin_only(old),plugin_only(new)
-assert json.loads((base/"package.json").read_text())["version"] in ("4.1.3-Lite.predictive.5","1.0.0-eclipse.1")
+assert json.loads((base/"package.json").read_text())["version"] == "1.0.0"
 assert "py_modules/gfg_plugin/eclipse.py" in b
 assert not any("governor" in p or "kng" in p or "power" in p or "steamos_tdp" in p for p in b)
 for path in b:
@@ -33,7 +33,7 @@ if os.environ.get("KFG_MATCH_LIBS"):
     assert {p for p in new.keys() | old.keys() if p.startswith("runtime/") and
             new.get(p) != old.get(p)} == {"runtime/VERSION","runtime/bin/gamescope"}
 assert json.loads((final / "plugin.json").read_text())["name"] == "GFG Eclipse"
-version = "1.0.0"
+version = "1.0.1"
 assert json.loads((final / "package.json").read_text())["version"] == version
 sys.path.insert(0, str(final / "py_modules"))
 from gfg_plugin.engine_gate import gate
@@ -64,9 +64,11 @@ with tempfile.TemporaryDirectory() as work:
     assert gate(None, v, False, "now", {})["state"] == "install"
     prev = Installer(base, sandbox / "home", root=sandbox / "system", run=run)
     prev.install()
-    assert gate(prev.installed_version(), v, True, "now", {"boot_id":"previous"})["state"] == "install"
+    upgrade=gate(prev.installed_version(), v, True, "now", {"boot_id":"previous"})
+    assert upgrade["state"] == "install" and upgrade["update"] and not upgrade["replace"]
     for _ in range(2):
         result = app.install()
+        assert not result["replaced_previous"]
         assert result["installed"] == v == app.installed_version()
         assert files(app.runtime) == files(final / "runtime")
         assert app.target.read_text() == "stock"

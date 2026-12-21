@@ -31,6 +31,17 @@ class PulseTest(unittest.TestCase):
         self.assertTrue(result["update"])
         self.assertFalse(result["replace"])
 
+    def test_patch_upgrade_and_reboot(self):
+        old, new = "kedavra-1.0.0", "kedavra-1.0.1"
+        result = gate(old, new, True, "before", {})
+        self.assertEqual(result["state"], "install")
+        self.assertTrue(result["update"])
+        self.assertFalse(result["replace"])
+        record = {"version": new, "boot_id": "before"}
+        self.assertEqual(gate(new, new, True, "before", record)["state"], "reboot")
+        self.assertEqual(gate(new, new, True, "after", record)["state"], "ready")
+        self.assertTrue(gate("kedavra-4.1.2-Lite", new, True, "before", {})["replace"])
+
     def test_counters_only(self):
         s=dict(pulse_turns=1,input_braked=1,input_retimed=0,input_source="virtual")
         self.assertEqual(Eclipse._engine_view(dict(s,axes=[0,0],buttons=123)),s)

@@ -22,6 +22,8 @@ import subprocess
 import time
 from pathlib import Path
 
+from ..paths import ECLIPSE_RUNTIMES
+
 
 UNIT_NAME = "kedavra-gamescope.service"
 LOADER = "ld-linux-x86-64.so.2"
@@ -223,7 +225,7 @@ class Installer:
             if (not isinstance(status, dict) or status.get("lite_capable") is not True
                     or not -1 <= time.time() - stamp < 5 or stamp < trial.stat().st_mtime):
                 return False
-            if self.bundled_version() == "kedavra-1.0.0" and (
+            if self.bundled_version() in ECLIPSE_RUNTIMES and (
                     status.get("predictive_version") != 7
                     or type(status.get("pulse_turns")) is not int or status["pulse_turns"] < 0
                     or self.installed_version() != self.bundled_version()):
@@ -282,7 +284,8 @@ class Installer:
         # Its per-boot /proc and /sys tuning disappears at reboot. Replace its
         # persistent boot unit and managed memlock file in the same transaction.
         installed = self.installed_version()
-        switching = bool(installed and not installed.startswith("kedavra-4.1.0-Lite"))
+        switching = bool(installed and not installed.startswith("kedavra-4.1.0-Lite")
+                         and not (installed in ECLIPSE_RUNTIMES and self.bundled_version() in ECLIPSE_RUNTIMES))
         managed_limits = False
         if self.previous_limits.is_symlink():
             raise RuntimeError("Unexpected symlink at the previous KEDAVRA memlock file")
