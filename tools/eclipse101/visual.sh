@@ -19,7 +19,9 @@ for model in base ship; do
     awk '$1=="T"{print $2,$3,$4,$5,$6}' "$d/$model/market:$rate.log" >"$d/review/$model-$rate.txt"
   done
 done
+python3 "$tool/measure.py" "$d" base ship "$d/review/slots.csv" --check
 python3 "$tool/compare.py" "$d" base ship "$d/review"
 test "$(ffprobe -v error -select_streams v:0 -show_entries stream=nb_frames -of csv=p=0 "$d/Eclipse-1.0.1-turns.mp4")" = 530
 mv "$d/Eclipse-1.0.1-turns.mp4" "$d/review/"
+cat "$d/review/ship.sha256"
 (cd "$d/review" && sha256sum *.mp4 *.png > SHA256SUMS.txt)

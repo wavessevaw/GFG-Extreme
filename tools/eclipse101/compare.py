@@ -40,11 +40,11 @@ def main(root,control,candidate,out):
     out.mkdir(exist_ok=True,parents=True)
     data={n:load(root,n,control,candidate) for n in (20,25,30,45)}
     ff=['ffmpeg','-hide_banner','-loglevel','error','-y','-f','rawvideo','-pixel_format','rgba','-video_size',f'{3*W}x{TOP+H}','-framerate','90','-i','-']
-    for name,n,i,x,y in [('market',20,18,238,60),('border',20,23,864,0),('wire',45,20,864,0)]:
+    for name,n,i,x,y in [('market',20,18,238,60),('border',20,23,864,0),('reversal',25,52,710,0),('wire',45,20,864,0)]:
         sp.run(ff+['-frames:v','1','-pix_fmt','rgb24',str(out/(name+'.png'))],
                input=banner(n,'slot '+str(i))+row(data[n],n,i,x,y),check=True)
     # Each slot is encoded once. The second pass holds each sample
-    # for eight refresh intervals via its timestamp. No in-between images.
+    # for eight refresh intervals via its timestamp. No extra interpolation.
     pts="setpts='477*floor(N/106)+min(mod(N,106),53)+8*max(0,mod(N,106)-53)'"
     movie=sp.Popen(ff+['-an','-vf',pts,'-fps_mode','vfr','-vcodec','libx264','-preset','fast','-threads','2','-crf','15','-pix_fmt','yuv420p',
                        '-movflags','+faststart',str(root/'Eclipse-1.0.1-turns.mp4')],stdin=sp.PIPE)

@@ -2,7 +2,7 @@
 
 # GFG Eclipse 1.0.1
 
-[Русский](README.ru.md) · [Decky ZIP](https://github.com/wavessevaw/GFG-Extreme/releases/download/v1.0.1-Eclipse/GFG-Eclipse-1.0.1.zip) · [Release notes](RELEASE_DESCRIPTION_ECLIPSE_1_0_1.md) · [SHA-256](https://github.com/wavessevaw/GFG-Extreme/releases/download/v1.0.1-Eclipse/SHA256SUMS.txt) · [GSF Kedavra source](https://github.com/wavessevaw/GSF_Kedavra/tree/ff3e6fdc231bff96d0431bd350ddce9abe937147/kedavra)
+[Русский](README.ru.md) · [Decky ZIP](https://github.com/wavessevaw/GFG-Extreme/releases/download/v1.0.1-Eclipse/GFG-Eclipse-1.0.1.zip) · [Release notes](RELEASE_DESCRIPTION_ECLIPSE_1_0_1.md) · [SHA-256](https://github.com/wavessevaw/GFG-Extreme/releases/download/v1.0.1-Eclipse/SHA256SUMS.txt) · [GSF Kedavra source](https://github.com/wavessevaw/GSF_Kedavra/tree/cd775c73d47086a48a8105a57a98c9fa405b4ce9/kedavra)
 
 GFG Eclipse is a standalone Decky plugin for Steam Deck OLED. It schedules real and generated frames in Gamescope. SteamOS controls power and clock speeds. The source ceiling is half the refresh rate, or 45 FPS at 90 Hz. The game may run below that ceiling.
 
