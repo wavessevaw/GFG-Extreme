@@ -1,71 +1,110 @@
-[**Download for Decky · Скачать ZIP**](https://github.com/wavessevaw/GFG-Extreme/releases/download/v1.0.0-Eclipse/GFG-Eclipse-1.0.0.zip) · [SHA-256](https://github.com/wavessevaw/GFG-Extreme/releases/download/v1.0.0-Eclipse/SHA256SUMS.txt) · [English guide](https://github.com/wavessevaw/GFG-Extreme/blob/v1.0.0-Eclipse/README.md) · [Инструкция](https://github.com/wavessevaw/GFG-Extreme/blob/v1.0.0-Eclipse/README.ru.md)
+![GFG Eclipse 1.0.0 · Beyond Interpolation](https://raw.githubusercontent.com/wavessevaw/GFG-Extreme/5141a9fb8b535778df2950d008a7a9f6bc95c0c7/docs/img/editions/eclipse-cover.png)
 
-## Русский
+[**Download GFG Eclipse 1.0.0 for Decky**](https://github.com/wavessevaw/GFG-Extreme/releases/download/v1.0.0-Eclipse/GFG-Eclipse-1.0.0.zip) · [SHA-256](https://github.com/wavessevaw/GFG-Extreme/releases/download/v1.0.0-Eclipse/SHA256SUMS.txt) · [Compare editions](https://github.com/wavessevaw/GFG-Extreme#editions) · [Русский](https://github.com/wavessevaw/GFG-Extreme/blob/main/README.ru.md#gfg-eclipse)
 
-**GFG Eclipse 1.0.0** — отдельный плагин Decky для Steam Deck OLED. В Gamescope работает гибридный движок GSF Kedavra. За TDP и частоты отвечает SteamOS. Для перехода с Test 1 обязательно обновите и сам движок.
+## Predictive frame generation for Steam Deck OLED
 
-### Как формируется кадр
+At 90 Hz, the display is ready for another image every **11.1 ms**. When the game delivers 45 frames per second, interpolation can fill the gap. But what happens when you are halfway through a camera turn and the next game frame is late?
 
-- **Интерполяция** восстанавливает промежуточное положение по двум реальным кадрам. При поступлении новой картинки движок сверяет с ней предыдущее движение, затем уточняет его по новой паре.
-- **Экстраполяция** включается, когда следующего кадра ещё нет, а движение допускает короткий прогноз. Движок использует последнюю обработанную пару реальных кадров. Прогнозы не становятся основой следующего прогноза. При ровных 45 → 90 FPS обычно достаточно интерполяции.
-- На экране 90 Гц верхняя граница исходного FPS составляет 45. После трёх последовательных интервалов по 3–5 тактов движок добавляет один такт показа (11,1 мс), чтобы чаще строить кадры между известными изображениями. При возврате к интервалу в два такта добавка снимается. На склейках и при перегрузке возможны повторы.
+**GFG Eclipse 1.0.0** brings predictive frame generation to Gamescope. **Kedavra Predictive Fusion** can carry that turn forward for the next refresh. Let go of the stick and **Kedavra Pulse** can shorten the prediction to keep the camera from drifting past your aim.
 
-### Изменения после Test 1
+## Kedavra Predictive Fusion
 
-- **Kedavra Pulse** автоматически сверяет направление правого стика с движением камеры, включая диагонали. Раньше постоянный поворот мог надолго оставлять статус Learning. Теперь первая достоверная пара может подтвердить направление. Изменение скорости уточняет момент интерполяции, отпускание или разворот стика может укоротить прогноз. При изменении положения триггера коррекция приостанавливается на 180 мс.
-- **Проверка работы.** Connected означает доступ к геймпаду. Matched pairs показывает подтверждённые пары, Timing corrections — решения о коррекции. При ровном повороте второе число может оставаться нулевым. Стик читается без захвата устройства. При неоднозначном вводе генерация продолжается по изображению. Прямой ввод гироскопа и эмуляция мыши не поддерживаются.
-- **Повороты и границы объектов.** Исправлены координаты центра поворота и пересчёт изменения скорости после уточнения движения. Движок проверяет согласованность поворота во всех четырёх четвертях кадра. В спорных участках он сверяет траектории с обоими исходными кадрами, отдельно учитывая прогноз за границей пары. Добавлены проверки неподвижного переднего плана и точки прицела.
-- **Управление.** Классические элементы GFG, фиолетовое кольцо и одна плитка Eclipse. HUD в игре и Pulse работают автоматически, включая обновления со старыми отключёнными переключателями. Индикаторы методов отражают решения за последний интервал. В FPS входят только подтверждённые новые показы. При открытии Steam последний замер помечается LAST FPS и скрывается через пять секунд.
+![Two real game frames support both an intermediate view and a short forward projection](https://raw.githubusercontent.com/wavessevaw/GFG-Extreme/5141a9fb8b535778df2950d008a7a9f6bc95c0c7/docs/img/diagrams/frames.en.svg)
 
-| Редакция | Генерация | Управление и питание | SR, Focus, Blade |
-|---|---|---|---|
-| Eclipse 1.0.0 | Интерполяция и короткий прогноз с Pulse | Одна плитка, питание SteamOS | Нет |
-| Extreme Lite 4.1.2 | Интерполяция | Четыре режима с Governor | Нет |
-| Extreme Pro 4.1.1 | Интерполяция | Четыре режима, Governor, управление ресурсами | Да |
+- **Interpolate between real frames.** At a steady 45 → 90 cadence, interpolation normally fills every gap. Kedavra checks motion against both images and refines the intermediate view as the new analysis becomes available.
+- **Project beyond the latest frame.** If the next refresh arrives first, Eclipse can extend motion from the last fully analysed pair. Every prediction starts from real game images.
+- **Return to the game.** New frames take priority as references. Checks for cuts, unreliable motion and GPU pressure let the compositor hold a frame when prediction would be unsafe.
 
-### Установка
+### Kedavra Pulse · Right-stick camera timing
 
-1. Закройте игру. Eclipse Test 1 можно обновить поверх. При переходе с другой редакции GFG или отдельного Kedavra выключите прежнюю генерацию, дождитесь восстановления лимитов, удалите старый плагин и перезагрузитесь. Путь Gamescope у них общий.
-2. Установите **GFG-Eclipse-1.0.0.zip** без распаковки через Decky → настройки → разработчик → **Install Plugin from ZIP**.
-3. Откройте Eclipse, выберите **Update engine**, **Replace engine** или **Install engine**, затем **Reboot now**.
-4. Установите 90 Гц, проверьте дополнительные ограничения FPS и TDP. Начните с одиночной игры без античита и профиля Steam Input с обзором через правый стик геймпада. Включите плитку Eclipse. Подпись Disable generation означает, что генерация включена.
-5. Для возврата отключите генерацию, удалите Eclipse через Decky и перезагрузитесь. Для другой редакции установите её собственный движок.
+Pulse compares the right stick with camera motion measured on screen, including diagonal turns. The first reliable pair can establish a match. Changes in speed can retime an interpolated view. Stops and reversals can shorten a projection to limit overshoot.
 
-**Границы проверки.** В сравнении с Test 1 на программном Vulkan проверены 502 такта в 16 сценариях при 1280×800. На синтетическом повороте с силуэтом при 20–25 FPS временная ошибка снизилась на 10,91%. В двух записях Freedoom изменение составило лишь −0,09%, ошибка у боковых краёв выросла на 0,35%. Временная ошибка измеряет колебания отклонения от эталона. Видимое мерцание, искажения на тонких деталях и повторы ещё возможны. Дополнительные проверки требуют выборок текстур. Показатели скорости, задержки и мощности на самом Steam Deck не измерены.
+Pulse runs automatically. **Matched pairs** shows when the image and stick agree. **Timing corrections** shows when the engine acts on that information. With no suitable controller signal, Eclipse continues from image motion alone.
+
+### Built for motion
+
+- **Camera turns** · The engine checks motion across all four quadrants and recalculates changes in speed after refining the turn.
+- **Character outlines** · At a moving silhouette, Kedavra tests candidate paths against both game images to reduce background bleed and ghosting. Stationary details such as an aiming dot get separate checks.
+- **Frame pacing** · When real frames arrive more slowly for several intervals, the scheduler can spend one extra refresh on interpolation. At 90 Hz the trade-off is **11.1 ms** of additional presentation offset.
+- **Live feedback** · The violet ring distinguishes output FPS from REAL. Interpolation and Extrapolation light up for recent scheduling decisions. The automatic in-game HUD counts confirmed new presentations separately from repeats.
+
+## Which GFG fits your game?
+
+| Edition | Frame generation | Power and controls |
+|---|---|---|
+| **Eclipse 1.0.0** | Interpolation + short extrapolation, automatic Pulse | One tile. SteamOS controls TDP and clocks. |
+| [Extreme Lite 4.1.2](https://github.com/wavessevaw/GFG-Extreme/releases/tag/v4.1.2-Lite) | Interpolation with adaptive source targets | Four modes and Governor for automatic TDP control. |
+| [Extreme Pro 4.1.1](https://github.com/wavessevaw/GFG-Extreme/releases/tag/v4.1.1-Pro) | Interpolation, optional Boost 2.0, Super Resolution, Focus and Blade | Four modes, Governor, resource controls and in-game benchmark. |
+
+Eclipse is a standalone Decky plugin. **GSF Kedavra** uses Vulkan Compute inside Gamescope. It requires no game patches, per-game launch commands or Lossless Scaling.
+
+## Install on Steam Deck
+
+1. Close the game. If switching from Lite, Pro or standalone Kedavra, disable the previous generator, let its limits restore, uninstall it and reboot. The engines share a Gamescope path.
+2. Select **Decky → Settings → Developer → Install Plugin from ZIP** and choose **GFG-Eclipse-1.0.0.zip** without extracting it.
+3. Open **GFG Eclipse**. Choose **Install engine**, **Update engine** or **Replace engine** as prompted, then **Reboot now**.
+4. Set 90 Hz in SteamOS, check for extra FPS or TDP limits, and use gamepad camera control on the right stick. Start with an offline game without anti-cheat. The **Eclipse** tile toggles generation. **Disable generation** means it is running.
+
+To return to stock, disable generation, remove Eclipse through Decky and reboot.
+
+**Performance note** · Forward prediction is experimental. At 90 Hz, Eclipse caps the source at 45 FPS. Actual output depends on the game and available GPU time. At 20–25 real FPS, abrupt turns, new scenery and transparency can still produce artifacts or repeats. Software Vulkan checks cover reconstruction and scheduling. Sustained 90 FPS, input latency and battery life require on-device measurements.
+
+[Original panel · demo data](https://raw.githubusercontent.com/wavessevaw/GFG-Extreme/5141a9fb8b535778df2950d008a7a9f6bc95c0c7/docs/img/editions/eclipse.png) · [Frame timing and Pulse](https://github.com/wavessevaw/GFG-Extreme#gfg-eclipse) · [Plugin source](https://github.com/wavessevaw/GFG-Extreme/tree/v1.0.0-Eclipse) · [Engine source](https://github.com/wavessevaw/GSF_Kedavra/tree/a6d12d3856d0fbb72f1493ea9bbffaa6083de375/kedavra)
 
 ---
 
-## English
+<details>
+<summary><strong>Русская версия · GFG Eclipse 1.0.0</strong></summary>
 
-**GFG Eclipse 1.0.0** is a standalone Decky plugin for Steam Deck OLED. GSF Kedavra handles frame generation inside Gamescope. SteamOS controls power and clock speeds. **Test 1 users must also update the engine.**
+## Предиктивная генерация кадров для Steam Deck OLED
 
-### Frame generation
+На 90 Гц экран готов показать новое изображение каждые **11,1 мс**. При стабильных 45 FPS между кадрами игры хватает места для одного промежуточного. Что происходит, если вы поворачиваете камеру, а следующий кадр задерживается?
 
-- **Interpolation** reconstructs a view between two real images. When a new image arrives, Kedavra checks the previous motion against it, then refines the estimate using the new pair.
-- **Extrapolation** projects the last completed real pair forward briefly when the next frame is missing and motion supports prediction. A prediction never feeds another prediction. Steady 45 → 90 FPS normally needs interpolation alone.
-- At 90 Hz, the source ceiling is 45 FPS. After three successive intervals of 3–5 refreshes, the engine adds one display slot (11.1 ms) to allow more in-pair reconstruction. A two-slot arrival removes the extra delay. Cuts and GPU pressure can still cause repeats.
+**GFG Eclipse 1.0.0** добавляет предиктивную генерацию кадров в Gamescope. **Kedavra Predictive Fusion** может продолжить поворот до следующего обновления экрана. Отпустите стик, и **Kedavra Pulse** сможет сократить прогноз, чтобы камера по инерции не проскочила мимо цели.
 
-### Changes since Test 1
+### Kedavra Predictive Fusion
 
-- **Kedavra Pulse** automatically checks right-stick direction, including diagonals, against measured camera motion. A constant turn could previously leave the panel at Learning. The first reliable pair can now establish direction. Speed changes can retime an intermediate view. A release or reversal can shorten a prediction. Trigger changes suspend corrections for 180 ms.
-- **Feedback.** Connected indicates read access. Matched pairs counts direction matches. Timing corrections counts retiming decisions and can stay at zero during a steady pan. The reader never grabs the controller. Ambiguous input leaves visual timing in control. Mouse emulation and direct gyro input are unsupported.
-- **Turns and object edges.** Fixed the camera center and recomputed speed changes after motion refinement. The engine checks turn consistency across all four quadrants, tests uncertain paths against both real images and uses separate coordinates for projections beyond the pair. Fixed foreground and the reticle have additional checks.
-- **Controls.** Classic GFG controls, a violet ring and one Eclipse tile. The in-game HUD and Pulse run automatically, even after upgrading with old switches disabled. Phase indicators show recent scheduling decisions. Output FPS counts confirmed new presentations only. Opening Steam labels the last sample LAST FPS for up to five seconds.
+![Два реальных кадра позволяют восстановить промежуточный кадр и построить короткий прогноз](https://raw.githubusercontent.com/wavessevaw/GFG-Extreme/5141a9fb8b535778df2950d008a7a9f6bc95c0c7/docs/img/diagrams/frames.ru.svg)
 
-| Edition | Generation | Controls and power | SR, Focus, Blade |
-|---|---|---|---|
-| Eclipse 1.0.0 | Interpolation and short projection with Pulse | One tile, SteamOS power policy | No |
-| Extreme Lite 4.1.2 | Interpolation | Four modes with Governor | No |
-| Extreme Pro 4.1.1 | Interpolation | Four modes, Governor and resource controls | Yes |
+- **Интерполяция.** При стабильном ритме 45 → 90 обычно достаточно одной интерполяции. Kedavra проверяет движение по двум изображениям и уточняет промежуточное положение по мере готовности анализа.
+- **Экстраполяция.** Если дисплей готов раньше игры, Eclipse может продлить движение по последней обработанной паре. Каждый прогноз опирается на реальные кадры игры.
+- **Возврат к реальному движению.** Новые кадры получают приоритет как источник данных. При смене сцены, сомнительном движении или перегрузке GPU композитор может повторить кадр.
 
-### Install or update
+### Kedavra Pulse · Поворот камеры по правому стику
 
-1. Close the game. Install over Eclipse Test 1 directly. If switching from another GFG edition or standalone Kedavra, disable the old generation mode, let its limits restore, uninstall it and reboot. These editions share a Gamescope path.
-2. Use Decky → Settings → Developer → **Install Plugin from ZIP**. Select **GFG-Eclipse-1.0.0.zip** without extracting it.
-3. Open Eclipse and select **Update engine**, **Replace engine** or **Install engine**, then **Reboot now**.
-4. Set 90 Hz and check for additional FPS and TDP caps. Start in an offline game without anti-cheat with right-stick gamepad camera control in Steam Input. Enable the Eclipse tile. Disable generation means it is running.
-5. To revert, disable generation, uninstall Eclipse in Decky and reboot. Install the matching engine when switching editions.
+Pulse сверяет направление стика с движением камеры на экране, включая диагонали. Для первого совпадения может хватить одной достоверной пары. Изменение скорости помогает уточнить момент интерполяции. При остановке или смене направления Pulse может сократить прогноз, чтобы камера меньше уходила по инерции.
 
-**Validation limits.** Software Vulkan comparisons covered 502 paired display slots across 16 scenarios at 1280×800. Temporal error on a synthetic silhouette turn at 20–25 FPS fell 10.91% versus Test 1. Across two Freedoom clips the change was only −0.09% and side-strip error rose 0.35%. Temporal error measures changes in the residual against reference frames. Flicker, thin-detail artifacts and repeats remain possible. The extra checks add texture reads. Device speed, latency and power remain unmeasured.
+Pulse работает автоматически. **Matched pairs** показывает, сколько раз картинка и стик совпали по направлению. **Timing corrections** считает решения о коррекции. Без подходящего сигнала геймпада Eclipse продолжает работать по изображению.
 
-[Results and CSV · Результаты](https://github.com/wavessevaw/GFG-Extreme/tree/v1.0.0-Eclipse/docs/eclipse-1.0.0) · [Panel with demo data · Панель с демоданными](https://github.com/wavessevaw/GFG-Extreme/blob/v1.0.0-Eclipse/docs/eclipse-1.0.0/panel.png) · [Decky source](https://github.com/wavessevaw/GFG-Extreme/tree/v1.0.0-Eclipse) · [GSF Kedavra source](https://github.com/wavessevaw/GSF_Kedavra/tree/a6d12d3856d0fbb72f1493ea9bbffaa6083de375/kedavra)
+### В движении
+
+- **Повороты камеры** · Движок проверяет движение в четырёх четвертях кадра и пересчитывает изменение скорости после уточнения поворота.
+- **Контуры персонажа** · Kedavra проверяет возможные траектории по обеим картинкам, чтобы уменьшить смешивание с фоном и шлейфы. Для неподвижных деталей и точки прицела предусмотрены отдельные проверки.
+- **Ритм показа** · Если игра несколько интервалов подряд отдаёт кадры реже, планировщик может выделить дополнительный такт на интерполяцию. При 90 Гц это увеличивает сдвиг показа на **11,1 мс**.
+- **Показатели** · Фиолетовое кольцо разделяет итоговый FPS и исходный REAL. Индикаторы Interpolation и Extrapolation показывают недавние решения планировщика. Игровой HUD работает автоматически. Повторные показы не прибавляют FPS.
+
+### Как выбрать GFG
+
+| Редакция | Генерация | Питание и управление |
+|---|---|---|
+| **Eclipse 1.0.0** | Интерполяция, короткий прогноз, автоматический Pulse | Одна плитка. TDP и частотами управляет SteamOS. |
+| [Extreme Lite 4.1.2](https://github.com/wavessevaw/GFG-Extreme/releases/tag/v4.1.2-Lite) | Интерполяция с адаптивной базовой частотой | Четыре режима и Governor для управления TDP. |
+| [Extreme Pro 4.1.1](https://github.com/wavessevaw/GFG-Extreme/releases/tag/v4.1.1-Pro) | Интерполяция, опциональный Boost 2.0, Super Resolution, Focus и Blade | Четыре режима, Governor, управление ресурсами и игровой бенчмарк. |
+
+Eclipse — самостоятельный плагин Decky. Движок **GSF Kedavra** работает внутри Gamescope на Vulkan Compute. Для генерации не требуются модификации игр, отдельные параметры запуска и Lossless Scaling.
+
+### Установка
+
+1. Закройте игру. При переходе с Lite, Pro или отдельного Kedavra выключите прежнюю генерацию, дождитесь возврата лимитов, удалите плагин и перезагрузитесь. Движки используют один путь Gamescope.
+2. Откройте **Decky → Settings → Developer → Install Plugin from ZIP** и выберите **GFG-Eclipse-1.0.0.zip** без распаковки.
+3. В **GFG Eclipse** нажмите **Install engine**, **Update engine** или **Replace engine**, затем **Reboot now**.
+4. Установите 90 Гц в SteamOS, проверьте дополнительные ограничения FPS и TDP. Назначьте обзор на правый стик геймпада. Начните с одиночной игры без античита. Плитка **Eclipse** переключает генерацию. **Disable generation** означает, что генерация включена.
+
+Для возврата к штатной системе выключите генерацию, удалите Eclipse в Decky и перезагрузитесь.
+
+**Производительность** · Экстраполяция остаётся экспериментальной. На 90 Гц Eclipse ограничивает частоту игры до 45 FPS. Вывод зависит от игры и доступного времени GPU. При 20–25 реальных FPS на резких поворотах, открывающемся фоне и прозрачных объектах ещё возможны артефакты и повторы. Проверки на программном Vulkan охватывают реконструкцию и планирование. Стабильность 90 FPS, задержку управления и автономность нужно измерять на консоли.
+
+[Скачать ZIP](https://github.com/wavessevaw/GFG-Extreme/releases/download/v1.0.0-Eclipse/GFG-Eclipse-1.0.0.zip) · [Панель с демоданными](https://raw.githubusercontent.com/wavessevaw/GFG-Extreme/5141a9fb8b535778df2950d008a7a9f6bc95c0c7/docs/img/editions/eclipse.png) · [Подробное руководство](https://github.com/wavessevaw/GFG-Extreme/blob/main/README.ru.md#gfg-eclipse)
+
+</details>
