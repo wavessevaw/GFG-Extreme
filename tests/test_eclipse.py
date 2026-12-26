@@ -16,7 +16,7 @@ from gfg_plugin.lite_hud import Hud, items_for
 class EclipseTests(unittest.TestCase):
     def setUp(self):
         self.st = dict(app_id=123, time_ns=10**9, policy=0, req_multiplier=0, req_auto_floor=0,
-                       req_base_fps=0, lite_capable=True, predictive_version=7, fresh=True,
+                       req_base_fps=0, lite_capable=True, predictive_version=8, fresh=True,
                        refresh_ns=11111111, state="active", pulse_turns=0, input_source="virtual",
                        input_confidence=81, steam_ui=False, predictive=True,
                        flips=0, sources=0, real=0, gen=0, repeat=0, flip_real=0, flip_gen=0,
@@ -60,6 +60,21 @@ class EclipseTests(unittest.TestCase):
         self.assertIsNone(replay(flip_ns=1600000000)["pace"])
         self.assertIsNone(replay(flip_ontime=91)["pace"])
         self.assertIsNone(replay(flip_gen=44, flip_repeat=1)["pace"])
+
+    def test_x2_lcd_and_oled_panel_change(self):
+        self.assertIn("controller", self.step(predictive_version=7))
+        self.step(predictive_version=8, refresh_ns=16666667)
+        self.step()
+        view=self.step(sources=30,flips=60,flip_real=30,flip_gen=30,predict_bridge=30,
+                       predict_current_pair=8)
+        self.assertEqual((self.st["req_multiplier"],self.st["req_base_fps"]),(2,0))
+        self.assertEqual(view["refresh"],60)
+        self.assertEqual(view["engine"]["predict_current_pair"],8)
+        self.assertEqual((view["live"]["fps"],view["live"]["real"],view["live"]["pace"]),(60,30,1))
+        self.assertIsNone(self.step(refresh_ns=11111111,steam_ui=True)["live"]["fps"])
+        self.step(steam_ui=False)
+        view=self.step(sources=75,flips=150,flip_real=75,flip_gen=75)
+        self.assertEqual((view["refresh"],view["live"]["fps"],view["live"]["real"]),(90,90,45))
 
     def test_ceiling_never_follows_telemetry_down(self):
         self.assertEqual(self.step()["policy"]["state"], "applying")
@@ -118,7 +133,7 @@ class EclipseTests(unittest.TestCase):
         self.step(fresh=False)
         self.step(fresh=True,predictive_version=5)
         self.ctl.controller_lease.active=lambda:False
-        self.step(predictive_version=7)
+        self.step(predictive_version=8)
         self.assertEqual(self.writes,[])
         self.ctl.input_assist.assert_not_called()
 

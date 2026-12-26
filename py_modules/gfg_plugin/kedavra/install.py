@@ -226,7 +226,7 @@ class Installer:
                     or not -1 <= time.time() - stamp < 5 or stamp < trial.stat().st_mtime):
                 return False
             if self.bundled_version() in ECLIPSE_RUNTIMES and (
-                    status.get("predictive_version") != 7
+                    status.get("predictive_version") != 8
                     or type(status.get("pulse_turns")) is not int or status["pulse_turns"] < 0
                     or self.installed_version() != self.bundled_version()):
                 return False

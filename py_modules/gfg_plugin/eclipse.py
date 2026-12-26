@@ -9,7 +9,7 @@ HALF_REFRESH = Policy(2, 0, 0)
 
 
 def valid(st):
-    if not (st.get("fresh") and st.get("lite_capable") and st.get("predictive_version") == 7):
+    if not (st.get("fresh") and st.get("lite_capable") and st.get("predictive_version") == 8):
         return False
     for key in ("pulse_turns", "time_ns", "policy", "req_multiplier", "req_base_fps", "req_auto_floor",
                 "app_id", "refresh_ns"):
@@ -23,7 +23,7 @@ class Eclipse:
         self.settings, self.ctl, self.clock = settings, ctl, clock
         self.coord = PolicyCoordinator(ctl, clock=clock, journal=journal)
         self.rates = Rates()
-        self.app, self.seen = 0, 0.
+        self.app, self.seen, self.refresh = 0, 0., 0
         self.engaged = False
         self.last_live = None
 
@@ -46,7 +46,8 @@ class Eclipse:
             app = self.app
         else:
             app = 0
-        if self.app != app:
+        if self.app != app or self.refresh != st["refresh_ns"]:
+            self.refresh = st["refresh_ns"]
             self.app, self.rates, self.last_live = app, Rates(), None
         active = self.settings.data["mode"] != "off" and bool(app)
         wanted = HALF_REFRESH if active else OFF
@@ -96,5 +97,5 @@ class Eclipse:
                 "predict_bridge", "predict_project", "predict_settle", "predict_late", "predict_duplicate",
                 "predict_cut", "predict_quiet", "flip_real", "flip_gen", "flip_repeat",
                 "flip_unknown", "flip_missed", "flip_uneven", "flip_ontime", "flip_ns",
-                "predict_queued_bridge", "shutter_pause")
+                "predict_queued_bridge", "shutter_pause", "predict_current_pair")
         return {key: st[key] for key in keys if key in st}

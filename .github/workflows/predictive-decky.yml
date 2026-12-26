@@ -1,15 +1,15 @@
 name: Eclipse Decky
 on:
   push:
-    branches: [release/eclipse-1.0.1]
+    branches: [release/eclipse-1.0.2]
     paths: ['.github/workflows/predictive-decky.yml']
 permissions:
   actions: read
   contents: read
 env:
-  NATIVE_RUN: "51896576804"
-  NATIVE_COMMIT: 7ab3e7754ef7af21f265052a6b7f72d29461b3e4
-  ENGINE_SHA: 330811c3798687acfc73af4a8d03584d01efeedd
+  NATIVE_RUN: "51948707498"
+  NATIVE_COMMIT: f6bea85dfef38a13043e30c27b052445fbd3d960
+  ENGINE_SHA: 2c4015f30a2f2273e937947b726983119f050495
 jobs:
   package:
     runs-on: ubuntu-24.04
@@ -30,8 +30,8 @@ jobs:
           [[ "$NATIVE_RUN" =~ ^[0-9]+$ ]]
           test "$(gh run view "$NATIVE_RUN" --json headSha,conclusion --jq '.headSha + ":" + .conclusion')" = "$NATIVE_COMMIT:success"
           git diff --exit-code "$NATIVE_COMMIT" HEAD -- .github/workflows/predictive-engine.yml tools/audit41/stack.c tools/audit41/build_bench.sh
-          curl -fLSs --retry 3 https://github.com/wavessevaw/GFG-Extreme/releases/download/v1.0.0-Eclipse/GFG-Eclipse-1.0.0.zip -o control.zip
-          echo "5cc421debd91f3da55e1b5ab41aab93428a287dde23e4c8073a4467a13cee102  control.zip" | sha256sum -c -
+          curl -fLSs --retry 3 https://github.com/wavessevaw/GFG-Extreme/releases/download/v1.0.1-Eclipse/GFG-Eclipse-1.0.1.zip -o control.zip
+          echo "186b6cef89a34e020d8a1cfaa62e18f51327c9910ff5094b4b6585f96d95450d  control.zip" | sha256sum -c -
           unzip -q control.zip -d "$RUNNER_TEMP/base"
           echo "BASE=$RUNNER_TEMP/base/GFG-Eclipse" >> "$GITHUB_ENV"
       - uses: actions/download-artifact@v4
@@ -50,7 +50,7 @@ jobs:
           tar -xzf engine-input.tar.gz
           for p in bench/*.spv; do spirv-val --target-env vulkan1.3 --scalar-block-layout "$p"; done
           grep -aFq predictive_version runtime/bin/gamescope
-          test "$(cat runtime/VERSION)" = kedavra-1.0.1
+          test "$(cat runtime/VERSION)" = kedavra-1.0.2
           python3 -m unittest discover -s tests
           bash scripts/build_lite.sh "$PWD/runtime" out
           unzip -q out/*.zip -d "$RUNNER_TEMP/new"
@@ -100,8 +100,18 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: wavessevaw/GSF_Kedavra
-          ref: a6d12d3856d0fbb72f1493ea9bbffaa6083de375
+          ref: 330811c3798687acfc73af4a8d03584d01efeedd
           path: control-engine
+      - uses: actions/checkout@v4
+        with:
+          repository: wavessevaw/GSF_Kedavra
+          ref: 501dbd126ad321862baa6f4fc71fd1433c303e47
+          path: pro-engine
+      - uses: actions/checkout@v4
+        with:
+          repository: wavessevaw/GSF_Kedavra
+          ref: 885989424d041cae0859bdac1477e7e4e97516a7
+          path: lite-engine
       - uses: actions/checkout@v4
         with:
           repository: wavessevaw/GSF_Kedavra
@@ -112,19 +122,19 @@ jobs:
           name: predictive-engine
           run-id: ${{ env.NATIVE_RUN }}
           github-token: ${{ github.token }}
-      - name: Replay the independent 90 Hz market, forest and irregular pans through both embedded shader sets
+      - name: Compare both panel clocks, late sources and the official Pro, Lite and Eclipse releases
         shell: bash
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y libcairo2 ffmpeg fonts-dejavu-core libvulkan-dev mesa-vulkan-drivers python3-numpy python3-opencv
+          sudo apt-get install -y libcairo2 ffmpeg fonts-dejavu-core libvulkan-dev mesa-vulkan-drivers python3-numpy python3-opencv python3-pil
           export PATH="/usr/bin:$PATH"
-          curl -fLSs --retry 3 https://github.com/wavessevaw/GFG-Extreme/releases/download/v1.0.0-Eclipse/GFG-Eclipse-1.0.0.zip -o control.zip
-          echo "5cc421debd91f3da55e1b5ab41aab93428a287dde23e4c8073a4467a13cee102  control.zip" | sha256sum -c -
+          curl -fLSs --retry 3 https://github.com/wavessevaw/GFG-Extreme/releases/download/v1.0.1-Eclipse/GFG-Eclipse-1.0.1.zip -o control.zip
+          echo "186b6cef89a34e020d8a1cfaa62e18f51327c9910ff5094b4b6585f96d95450d  control.zip" | sha256sum -c -
           unzip -q control.zip -d "$RUNNER_TEMP/base"
           tar -xzf engine-input.tar.gz
           export VK_ICD_FILENAMES=$(find /usr/share/vulkan/icd.d -name 'lvp*.json' | head -1)
           test -f "$VK_ICD_FILENAMES"
-          bash tools/eclipse101/visual.sh "$RUNNER_TEMP/base/GFG-Eclipse/runtime/bin/gamescope" bench control-engine/kedavra engine/kedavra "$RUNNER_TEMP/pan"
+          bash tools/eclipse102/visual.sh "$RUNNER_TEMP/base/GFG-Eclipse/runtime/bin/gamescope" bench "$RUNNER_TEMP/pan"
       - uses: actions/upload-artifact@v4
         with:
           name: Eclipse-camera-comparison

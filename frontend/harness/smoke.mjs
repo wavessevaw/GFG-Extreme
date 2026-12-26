@@ -11,7 +11,7 @@ const manifest = JSON.parse(fs.readFileSync(path.join(pluginRoot,"plugin.json"),
 const app = fs.readFileSync(path.join(pluginRoot,"dist/index.js"),"utf8");
 const rb = await build({ stdin: { contents: 'import * as React from "react"; import { createRoot } from "react-dom/client"; window.React = React; window.__createRoot = createRoot;', resolveDir: root }, bundle: true, format: "iife", write: false, define: { "process.env.NODE_ENV": '"production"' } });
 const state = {
- version: "1.0.1", mode: "autopilot", device: "Steam Deck OLED", gate: {state: "ready"},
+ version: "1.0.2", mode: "autopilot", device: "Steam Deck OLED", gate: {state: "ready"},
  live: {
   app: 12345, game: true, refresh: 90, policy: {state: "confirmed"},
   live: {fps: 90, real: 30, pace: 1, interpolating: true, extrapolating: true},
@@ -87,6 +87,14 @@ if(await page.locator(".phase .on").count()!==2)throw Error("missing active phas
 if(await page.locator(".gfg").evaluate(el=>el.scrollWidth>el.clientWidth))throw Error("content overflow");
 // Wait for each update using the normal once-per-second panel poll.
 const update = fn => page.evaluate(fn);
+await update(()=>{
+ __state.device="Steam Deck LCD";
+ __state.live.refresh=60;
+ __state.live.live={fps:60,real:30,pace:1,interpolating:true,extrapolating:false};
+});
+await page.waitForFunction(()=>document.querySelector(".ring .big").textContent==="60");
+if(await page.locator(".ring .sm").textContent()!=="30 REAL" || await page.locator(".phase .on").count()!==1)throw Error("LCD 30 to 60");
+await update(()=>{__state.device="Steam Deck OLED";__state.live.refresh=90;});
 await update(()=>{
  __state.live.live={fps:85,real:41,paused:true,pace:.998,interpolating:true,extrapolating:false};
  __state.live.engine.steam_ui=true;

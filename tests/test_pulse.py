@@ -32,7 +32,7 @@ class PulseTest(unittest.TestCase):
         self.assertFalse(result["replace"])
 
     def test_patch_upgrade_and_reboot(self):
-        old, new = "kedavra-1.0.0", "kedavra-1.0.1"
+        old, new = "kedavra-1.0.1", "kedavra-1.0.2"
         result = gate(old, new, True, "before", {})
         self.assertEqual(result["state"], "install")
         self.assertTrue(result["update"])

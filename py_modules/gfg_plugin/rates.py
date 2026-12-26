@@ -109,7 +109,7 @@ def live_for(st: Dict[str, Any], rates: Optional[Dict[str, float]]) -> Dict[str,
         # Path counters are decisions in this measurement interval. Only
         # confirmed flips contribute to the output rate.
         paths = {}
-        if st.get("predictive_version") == 7:
+        if st.get("predictive_version") == 8:
             paths = {"interpolating": rates.get("predict_bridge",0) + rates.get("predict_settle",0) > 0,
                      "extrapolating": rates.get("predict_project",0) > 0}
         return {**paths, "fps": lower, "real": real, "output_lower":lower,
