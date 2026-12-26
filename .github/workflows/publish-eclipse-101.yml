@@ -1,0 +1,97 @@
+name: Publish GFG Eclipse 1.0.1
+on:
+  push:
+    branches: [release/eclipse-1.0.1]
+    paths: ['.github/workflows/publish-eclipse-101.yml']
+permissions: {}
+concurrency: publish-eclipse-101
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    permissions:
+      contents: write
+      actions: read
+    env:
+      TAG: v1.0.1-Eclipse
+      TESTED: 8cc6cd764626158b20d1a77b37b9d581826431cd
+      DECKY_RUN: "51896980262"
+      CI_RUN: "51896980207"
+      ZIP: GFG-Eclipse-1.0.1.zip
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Require exact passing package and unchanged runtime inputs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          git merge-base --is-ancestor "$TESTED" HEAD
+          git diff --exit-code "$TESTED" HEAD -- . ':(exclude)docs/eclipse-1.0.1/**' ':(exclude).github/workflows/publish-eclipse-101.yml' ':(exclude)RELEASE_DESCRIPTION_ECLIPSE_1_0_1.md'
+          for run in "$DECKY_RUN" "$CI_RUN"; do
+            test "$(gh run view "$run" --json headSha,conclusion --jq '.headSha + ":" + .conclusion')" = "$TESTED:success"
+          done
+      - uses: actions/download-artifact@v4
+        with:
+          name: GFG-Eclipse-Decky
+          run-id: ${{ env.DECKY_RUN }}
+          github-token: ${{ github.token }}
+          path: out
+      - uses: actions/download-artifact@v4
+        with:
+          name: Eclipse-camera-comparison
+          run-id: ${{ env.DECKY_RUN }}
+          github-token: ${{ github.token }}
+          path: review
+      - uses: actions/download-artifact@v4
+        with:
+          name: predictive-engine
+          run-id: "51896576804"
+          github-token: ${{ github.token }}
+          path: native
+      - name: Match every replayed shader to the executable inside the tested ZIP
+        shell: bash
+        run: |
+          (cd review && sha256sum -c SHA256SUMS.txt && test -s Eclipse-1.0.1-turns.mp4)
+          tar -xzf native/engine-input.tar.gz bench
+          (cd bench && sha256sum -c ../review/ship.sha256)
+          unzip -p "out/$ZIP" GFG-Eclipse/runtime/bin/gamescope > gamescope.bin
+          python3 - <<'PYTHON'
+          from pathlib import Path
+          binary = Path('gamescope.bin').read_bytes()
+          modules = sorted(Path('bench').glob('kfg_*.spv'))
+          assert len(modules) == 6 and len(Path('review/ship.sha256').read_text().splitlines()) == 6
+          import json, hashlib
+          proof = json.loads(Path('docs/eclipse-1.0.1/shaders.json').read_text())
+          for p in modules:
+              data = p.read_bytes()
+              assert data and data in binary, p
+              assert [len(data), hashlib.sha256(data).hexdigest()] == proof[p.name], p
+          for k in (b'flip_ontime', b'flip_ns', b'predict_queued_bridge', b'shutter_pause'):
+              assert k in binary, k
+          PYTHON
+      - name: Verify the tested package and release without replacing earlier versions
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          (cd out && sha256sum -c SHA256SUMS.txt && unzip -qt "$ZIP" && sha256sum "$ZIP" | cmp - SHA256SUMS.txt)
+          unzip -p "out/$ZIP" GFG-Eclipse/package.json | jq -e '.name=="gfg-eclipse" and .version=="1.0.1"'
+          test "$(unzip -p "out/$ZIP" GFG-Eclipse/runtime/VERSION)" = kedavra-1.0.1
+          if gh release view "$TAG" >/dev/null 2>&1; then exit 1; fi
+          existing=$(git ls-remote origin "refs/tags/$TAG" | cut -f1)
+          if [[ -z "$existing" ]]; then
+            git tag "$TAG" "$GITHUB_SHA"
+            git push origin "refs/tags/$TAG"
+          else
+            test "$existing" = "$GITHUB_SHA"
+          fi
+          gh release create "$TAG" --verify-tag --title "GFG Eclipse 1.0.1" --notes-file RELEASE_DESCRIPTION_ECLIPSE_1_0_1.md --draft --latest=false "out/$ZIP" out/SHA256SUMS.txt review/Eclipse-1.0.1-turns.mp4
+          gh release download "$TAG" -D verify
+          (cd verify && sha256sum -c SHA256SUMS.txt)
+          cmp "verify/$ZIP" "out/$ZIP"
+          cmp verify/SHA256SUMS.txt out/SHA256SUMS.txt
+          cmp verify/Eclipse-1.0.1-turns.mp4 review/Eclipse-1.0.1-turns.mp4
+          gh release edit "$TAG" --draft=false --prerelease=false --latest
+          gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" | jq -e '.draft==false and .prerelease==false and ([.assets[].name]|sort)==["Eclipse-1.0.1-turns.mp4","GFG-Eclipse-1.0.1.zip","SHA256SUMS.txt"]'
