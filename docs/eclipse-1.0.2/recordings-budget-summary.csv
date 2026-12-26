@@ -1,0 +1,5 @@
+scene,model,slots,mae,delta_error,over30_pct,lap_var_ratio,repeats,projections
+play90,1.0.2 fallback,102,3.76218,7.5199,2.46747,1.04968,3,0
+play90,1.0.2 headroom,102,2.96304,5.94657,1.93394,0.9332,2,0
+playB90,1.0.2 fallback,102,2.73634,5.46375,1.85473,1.04762,4,0
+playB90,1.0.2 headroom,102,1.90871,3.841,1.0162,0.97282,2,0

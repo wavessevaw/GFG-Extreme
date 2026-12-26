@@ -1,0 +1,26 @@
+{
+  "kfg_copy.spv": [
+    1924,
+    "0243aa14572874d5a56459b612be02d8251876843aa6597be72d429233e5acd0"
+  ],
+  "kfg_me.spv": [
+    34208,
+    "bb6115787055e64e612e15167aff110b1b5bb9f4065968620365c46b377c984b"
+  ],
+  "kfg_reduce.spv": [
+    8624,
+    "8613fbde3e59a6ea6dcf90ac0422cf40265e70a630422ff956d8bf538935c7f5"
+  ],
+  "kfg_select.spv": [
+    79764,
+    "90c6ae012d6b8192e90a52262533fed9024a09f158f97a3ef823a7bbccf4f955"
+  ],
+  "kfg_stats.spv": [
+    73240,
+    "03e5a98a3171e924e41801ed6ee9b1f8af72149e21080918e339c2d2102f859d"
+  ],
+  "kfg_warp.spv": [
+    166164,
+    "a72fea6fa71122692272964818adaedb7999ab4865fe127bc9312b88a748c8d9"
+  ]
+}
