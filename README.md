@@ -8,9 +8,9 @@
 
 **Frame generation inside Gamescope for Steam Deck**
 
-[![Download 4.1.1 Pro](docs/img/editions/get-pro.en.svg)](https://github.com/wavessevaw/GFG-Extreme/releases/download/v4.1.1-Pro/GFG-Extreme-v4_1_1-Pro.zip) [![Download 4.1.2 Lite](docs/img/editions/get-lite.en.svg)](https://github.com/wavessevaw/GFG-Extreme/releases/download/v4.1.2-Lite/GFG-Extreme-v4_1_2-Lite.zip) [![Download 1.0.1 Eclipse](docs/img/editions/get-eclipse.en.svg)](https://github.com/wavessevaw/GFG-Extreme/releases/download/v1.0.1-Eclipse/GFG-Eclipse-1.0.1.zip)
+[![Download 4.1.1 Pro](docs/img/editions/get-pro.en.svg)](https://github.com/wavessevaw/GFG-Extreme/releases/download/v4.1.1-Pro/GFG-Extreme-v4_1_1-Pro.zip) [![Download 4.1.2 Lite](docs/img/editions/get-lite.en.svg)](https://github.com/wavessevaw/GFG-Extreme/releases/download/v4.1.2-Lite/GFG-Extreme-v4_1_2-Lite.zip) [![Download 1.0.2 Eclipse](docs/img/editions/get-eclipse.en.svg)](https://github.com/wavessevaw/GFG-Extreme/releases/download/v1.0.2-Eclipse/GFG-Eclipse-1.0.2.zip)
 
-Release notes &nbsp; [Pro 4.1.1](https://github.com/wavessevaw/GFG-Extreme/releases/tag/v4.1.1-Pro) · [Lite 4.1.2](https://github.com/wavessevaw/GFG-Extreme/releases/tag/v4.1.2-Lite) · [Eclipse 1.0.1](https://github.com/wavessevaw/GFG-Extreme/releases/tag/v1.0.1-Eclipse)
+Release notes &nbsp; [Pro 4.1.1](https://github.com/wavessevaw/GFG-Extreme/releases/tag/v4.1.1-Pro) · [Lite 4.1.2](https://github.com/wavessevaw/GFG-Extreme/releases/tag/v4.1.2-Lite) · [Eclipse 1.0.2](https://github.com/wavessevaw/GFG-Extreme/releases/tag/v1.0.2-Eclipse)
 
 </div>
 
@@ -30,20 +30,21 @@ Release notes &nbsp; [Pro 4.1.1](https://github.com/wavessevaw/GFG-Extreme/relea
 
 **GSF Kedavra** runs where the game image meets the display. Inside Gamescope, Vulkan compute shaders estimate motion between game frames and reconstruct intermediate views. The scheduler decides what reaches the next refresh. All three plugins work without game patches, custom launch commands or Lossless Scaling.
 
-On a **90 Hz Steam Deck OLED**, each refresh comes just **11.1 ms** after the last. A game running at 45 FPS supplies a frame every 22.2 ms. That leaves room for one more image between each pair. The three editions take different approaches to making that interval useful.
+On a **90 Hz Steam Deck OLED**, each refresh comes just **11.1 ms** after the last. A game running at 45 FPS supplies a frame every 22.2 ms. That leaves room for one more image between each pair. The three editions take different approaches to making that interval useful. At **60 Hz on LCD**, a 30 FPS game has the same ×2 cadence.
 
 ### Editions
 
-- **[GFG Eclipse 1.0.1](#gfg-eclipse)** adds short forward prediction and right-stick timing to interpolation. Pick Eclipse for camera motion and a single control, with SteamOS managing power.
+- **[GFG Eclipse 1.0.2](#gfg-eclipse)** adds short forward prediction and right-stick timing to interpolation. Pick Eclipse for camera motion and a single control, with SteamOS managing power.
 - **[GFG Extreme Lite 4.1.2](#04--gfg-autopilot)** combines interpolation with a four-mode Governor. Pick Lite to tune battery life and native frame rate from a single Dash.
 - **[GFG Extreme Pro 4.1.1](#07--image-processing)** combines generation and power control with spatial reconstruction, filters and a benchmark. Pick Pro for image processing and detailed control of the APU.
 
-| Feature | Pro 4.1.1 | Lite 4.1.2 | Eclipse 1.0.1 |
+| Feature | Pro 4.1.1 | Lite 4.1.2 | Eclipse 1.0.2 |
 |---|---|---|---|
 | Frame generation | Interpolation | Interpolation | Interpolation + short extrapolation |
 | Camera input | Optional Boost 2.0 adjusts the multiplier | Image motion | Automatic Kedavra Pulse adjusts timing |
-| Speed-dependent turn blur | No | No | Automatic on fast turns at 90 Hz |
+| Speed-dependent turn blur | No | No | Automatic on fast turns at 60 and 90 Hz |
 | 90 Hz policy | Up to ×3, opt-in ×3.75 | Up to ×3 | 45 FPS source ceiling, adapts to actual arrivals |
+| 60 Hz policy | 30 → 60 | 30 → 60 | Automatic 30 → 60 with turn prediction |
 | Power | Governor + resource controls | Governor | SteamOS |
 | Controls | 4 modes, profiles, 4 tabs | 4 modes on Dash | 1 tile |
 | SDR / HDR generation and PACE | Yes | Yes | Yes |
@@ -52,7 +53,7 @@ On a **90 Hz Steam Deck OLED**, each refresh comes just **11.1 ms** after the la
 | In-game HUD | Minimal / Standard | FPS and TDP | Automatic FPS and REAL |
 | Original interface | [Dash](docs/img/editions/pro-dash.png) | [Dash](docs/img/editions/lite.png) | [Panel](docs/img/editions/eclipse.png) |
 
-**Where it works.** Gamescope sees the surface presented in Gaming Mode. This can include native games, Windows games under Proton, emulators such as shadPS4, RPCS3, PCSX2, Dolphin, Cemu, PPSSPP and DuckStation, and streaming clients such as Greenlight, Chiaki and Moonlight. Compatibility depends on the surface, game and SteamOS version. Pro and Lite also support Steam Deck LCD and docked 60 Hz. Eclipse targets the OLED display at 90 Hz.
+**Where it works.** Gamescope sees the surface presented in Gaming Mode. This can include native games, Windows games under Proton, emulators such as shadPS4, RPCS3, PCSX2, Dolphin, Cemu, PPSSPP and DuckStation, and streaming clients such as Greenlight, Chiaki and Moonlight. Compatibility depends on the surface, game and SteamOS version. Eclipse targets 60 Hz on Steam Deck LCD and 90 Hz on OLED. Pro and Lite also support docked 60 Hz.
 
 ### Inside Pro and Lite
 
@@ -64,7 +65,7 @@ On a **90 Hz Steam Deck OLED**, each refresh comes just **11.1 ms** after the la
 
 **Switching editions.** All three use the same Gamescope path. Disable the previous generator, let any power limits restore, uninstall the previous plugin via Decky and reboot. Then install the new ZIP and its matching engine. The same applies to standalone GSF Kedavra. Run only one controller at a time.
 
-1. Close the game. Download **one** Decky ZIP &nbsp; [Pro](https://github.com/wavessevaw/GFG-Extreme/releases/download/v4.1.1-Pro/GFG-Extreme-v4_1_1-Pro.zip) · [Lite](https://github.com/wavessevaw/GFG-Extreme/releases/download/v4.1.2-Lite/GFG-Extreme-v4_1_2-Lite.zip) · [Eclipse](https://github.com/wavessevaw/GFG-Extreme/releases/download/v1.0.1-Eclipse/GFG-Eclipse-1.0.1.zip). Each release includes its own **SHA256SUMS.txt**.
+1. Close the game. Download **one** Decky ZIP &nbsp; [Pro](https://github.com/wavessevaw/GFG-Extreme/releases/download/v4.1.1-Pro/GFG-Extreme-v4_1_1-Pro.zip) · [Lite](https://github.com/wavessevaw/GFG-Extreme/releases/download/v4.1.2-Lite/GFG-Extreme-v4_1_2-Lite.zip) · [Eclipse](https://github.com/wavessevaw/GFG-Extreme/releases/download/v1.0.2-Eclipse/GFG-Eclipse-1.0.2.zip). Each release includes its own **SHA256SUMS.txt**.
 2. Open **Decky → Settings → Developer → Install Plugin from ZIP**. Select the downloaded ZIP without extracting it.
 3. Open the plugin and choose **Install engine**, then **Reboot now**. To update Pro, use **Setup → Engine Install → Reinstall**. Lite and Eclipse show **Update engine** or **Replace engine** directly when required. Reboot after changing engines.
 4. Set the SteamOS refresh rate. Check for a second FPS limiter or a manual TDP limit. In Pro or Lite, select a mode on Dash. In Eclipse, press the **Eclipse** tile. **Disable generation** means it is running.
@@ -81,7 +82,7 @@ On a **90 Hz Steam Deck OLED**, each refresh comes just **11.1 ms** after the la
 
 ## GFG Eclipse
 
-<p align="center"><img src="docs/img/editions/eclipse-cover.png" alt="GFG Eclipse 1.0.1 · Beyond Interpolation" width="900"></p>
+<p align="center"><img src="docs/img/editions/eclipse-cover.png" alt="GFG Eclipse 1.0.2 · Beyond Interpolation" width="900"></p>
 
 ### Beyond interpolation
 
@@ -95,41 +96,43 @@ On a **90 Hz Steam Deck OLED**, each refresh comes just **11.1 ms** after the la
 
 | Decision | Data available | What Kedavra does |
 |---|---|---|
-| **Bridge** | A new frame has just arrived | Checks previous motion against the two real endpoints and builds an intermediate view. |
+| **Bridge** | A new frame has just arrived | Checks previous motion against the two real endpoints or, with GPU time available, solves both directions on the new pair. |
 | **Settle** | There is time for another view inside the pair | Uses the updated analysis of that pair for a second intermediate position. |
 | **Project** | The next real frame has yet to arrive | Extends supported motion briefly. The engine can hold the current view if the pair is unreliable. |
 
 **Keeping the scene together.** Kedavra checks camera motion across all four quadrants, refines the camera fit and recalculates the change in speed. At a character outline, it compares possible paths against both real images. Separate checks protect stationary foreground details and the aiming dot. Newly visible backgrounds, particles and transparent edges remain difficult to predict.
 
-#### Camera turns in Eclipse 1.0.1
+#### Smoother turns at 60 and 90 Hz
+
+**Eclipse 1.0.2** targets **30 → 60 on LCD** and **45 → 90 on OLED**. When two real frame pairs agree on turn speed and perspective, Eclipse can cover a second late refresh. Both projections start from the last real image. The next interpolation accounts for the distance already shown.
 
 During a fast turn, Eclipse applies a short directional blur that follows camera speed. It treats real and generated views together to reduce changes in sharpness between them. The real source history stays untouched. The effect can pause when GPU time is tight.
 
-<p align="center"><img src="docs/img/editions/eclipse-turn.png" alt="Turn past a patterned awning. The 90 Hz reference is on the left, Eclipse 1.0.0 in the middle and 1.0.1 on the right." width="960"></p>
+<p align="center"><img src="docs/img/editions/eclipse-turn.png" alt="Late frame at 90 Hz. The reference, Eclipse 1.0.1 repeating a view and 1.0.2 projecting the turn." width="960"></p>
 
-At 20 FPS input, compare the cable, lamp and awning stripes. From left to right, the independent 90 Hz reference, Eclipse 1.0.0 and 1.0.1. These are crops from a synthetic 1280 × 800 replay on software Vulkan. Actual presentation on Steam Deck depends on the game. [Normal speed and ⅛ speed](https://github.com/wavessevaw/GFG-Extreme/releases/download/v1.0.1-Eclipse/Eclipse-1.0.1-turns.mp4) · [Lossless images, measurements and limitations](https://github.com/wavessevaw/GFG-Extreme/tree/v1.0.1-Eclipse/docs/eclipse-1.0.1)
+Watch the lamp and the edge of the awning. From left to right, the separately rendered reference, Eclipse 1.0.1 and Eclipse 1.0.2. In slot 9 the game is still late. The middle image repeats slot 8 while the right one continues the turn. The video also compares Pro and Lite at steady ×2. All images come from a synthetic 1280 × 800 replay on software Vulkan. [Slow-motion comparison](https://github.com/wavessevaw/GFG-Extreme/releases/download/v1.0.2-Eclipse/Eclipse-1.0.2-turns.mp4) · [Lossless images, measurements and limitations](https://github.com/wavessevaw/GFG-Extreme/tree/v1.0.2-Eclipse/docs/eclipse-1.0.2)
 
 ### Kedavra Pulse
 
 <p align="center"><img src="docs/img/diagrams/pulse.en.svg" alt="A right turn agrees with the right stick. Releasing it can shorten the projection." width="900"></p>
 
-**The right stick tells Eclipse when your turn changes.** Pulse checks stick direction, including diagonals, against camera motion measured from real images. A steady turn can match on the first reliable pair. As you change speed, Pulse can retime an interpolated view. Release or reverse the stick and it can shorten the projection to reduce overshoot.
+**The right stick tells Eclipse when your turn changes.** Pulse checks stick direction, including diagonals, against camera motion measured from real images. A steady turn can match on the first reliable pair. As you change speed, Pulse can retime an interpolated view. Release or reverse the stick and it can shorten the projection to reduce overshoot. Pulse can use the time of each controller report. After two matching pairs at normal ×2 it can brake on the first missing refresh. With an extra buffered refresh, it applies the input that belongs to the displayed instant.
 
 - **Connected** confirms access to a gamepad. **Matched pairs** counts verified directional matches. **Timing corrections** counts adjustments requested by the scheduler. A steady turn can match without needing a correction.
 - Pulse works automatically with right-stick gamepad input. It reads axes without taking control or writing raw input to disk. Opening Steam pauses the reader. A trigger transition temporarily suspends corrections for 180 ms.
-- Mouse emulation and direct gyro input are outside this path. If access or direction is uncertain, generation continues using image motion. [Controller and timing details](https://github.com/wavessevaw/GSF_Kedavra/blob/330811c3798687acfc73af4a8d03584d01efeedd/kedavra/predictive/INPUT_ASSIST.md)
+- Mouse emulation and direct gyro input are outside this path. If access or direction is uncertain, generation continues using image motion. [Controller and timing details](https://github.com/wavessevaw/GFG-Extreme/tree/v1.0.2-Eclipse/docs/eclipse-1.0.2#pulse)
 
 ### A 90 Hz display, one refresh at a time
 
 <p align="center"><img src="docs/img/diagrams/timing.en.svg" alt="A late C allows one prediction at slot 4, then interpolation at slot 5 and the real C at slot 6." width="900"></p>
 
-At a steady **45 → 90**, interpolation normally covers every gap. In the lower example **C** arrives one refresh late. At slot **4**, Kedavra projects forward from **A → B**. Pulse can shorten that projection when the stick returns to center. At **5**, the arrival of **C** lets Kedavra interpolate between **B** and **C**. At **6**, it displays **C**. This diagram follows the [Eclipse scheduler](https://github.com/wavessevaw/GSF_Kedavra/blob/330811c3798687acfc73af4a8d03584d01efeedd/kedavra/gamescope/src/kfg/kfg_forecast.hpp) under valid motion and sufficient GPU time.
+At a steady **45 → 90**, interpolation normally covers every gap. In the lower example **C** arrives one refresh late. At slot **4**, Kedavra projects forward from **A → B**. Pulse can shorten that projection when the stick returns to center. At **5**, the arrival of **C** lets Kedavra interpolate between **B** and **C**. At **6**, it displays **C**. This diagram follows the [Eclipse scheduler](https://github.com/wavessevaw/GSF_Kedavra/blob/2eb39fe5b29e5dd2c49a7fecbe0425544eb0205e/kedavra/gamescope/src/kfg/kfg_forecast.hpp) under valid motion and sufficient GPU time.
 
-**When the source slows down.** At 90 Hz the game cap stays at 45 FPS. Three consecutive intervals of 3–5 refreshes or repeated delays during a turn can add one slot (**11.1 ms**) for more interpolation. When a frame arrives after a forecast, the scheduler accounts for the distance already shown and spreads the correction over the remaining views. Cuts, missing history or GPU pressure can still cause repeats. At 20–25 real FPS, errors at moving edges can be more visible.
+**When the source slows down.** Regular ×2 uses a one-refresh offset. Three consecutive intervals of 3–5 refreshes or repeated delays during a turn can add another refresh for interpolation (**11.1 ms** at 90 Hz or **16.7 ms** at 60 Hz). The scheduler spreads the correction over the remaining views. Cuts, missing history or GPU pressure can still cause repeats. At 20–25 real FPS, moving edges are harder to reconstruct.
 
 **Read the panel.** Both method indicators can light during the same measurement interval. They track scheduling decisions. Output FPS counts confirmed new presentations. Repeats and unknown presentations do not add to that count. **LAST FPS** marks the previous sample for up to five seconds when Steam opens. The in-game HUD is automatic. **PACE** is the share of refresh slots with a fresh, timely presentation. Repeats and missed slots reduce it. Incomplete readings can leave it blank.
 
-[Open the Eclipse panel](docs/img/editions/eclipse.png) · [Release notes](https://github.com/wavessevaw/GFG-Extreme/releases/tag/v1.0.1-Eclipse) · [Back to the comparison](#editions)
+[Open the Eclipse panel](docs/img/editions/eclipse.png) · [Release notes](https://github.com/wavessevaw/GFG-Extreme/releases/tag/v1.0.2-Eclipse) · [Back to the comparison](#editions)
 
 ---
 
@@ -153,7 +156,7 @@ A fractional multiplier describes the ratio of refresh rate to source cap. At 90
 
 ### Compositor-native generation
 
-Each plugin ships its own [Pro](https://github.com/wavessevaw/GSF_Kedavra/tree/501dbd126ad321862baa6f4fc71fd1433c303e47/kedavra), [Lite](https://github.com/wavessevaw/GSF_Kedavra/tree/885989424d041cae0859bdac1477e7e4e97516a7/kedavra) or [Eclipse](https://github.com/wavessevaw/GSF_Kedavra/tree/330811c3798687acfc73af4a8d03584d01efeedd/kedavra) version of GSF Kedavra. The game supplies real images. Gamescope stores their history, estimates motion at multiple resolutions and schedules a real frame, a reconstructed frame or a repeat at each display opportunity. The separate HUD is composed after game-layer processing.
+Each plugin ships its own [Pro](https://github.com/wavessevaw/GSF_Kedavra/tree/501dbd126ad321862baa6f4fc71fd1433c303e47/kedavra), [Lite](https://github.com/wavessevaw/GSF_Kedavra/tree/885989424d041cae0859bdac1477e7e4e97516a7/kedavra) or [Eclipse](https://github.com/wavessevaw/GSF_Kedavra/tree/2eb39fe5b29e5dd2c49a7fecbe0425544eb0205e/kedavra) version of GSF Kedavra. The game supplies real images. Gamescope stores their history, estimates motion at multiple resolutions and schedules a real frame, a reconstructed frame or a repeat at each display opportunity. The separate HUD is composed after game-layer processing.
 
 <p align="center"><img src="docs/img/diagrams/pipeline.en.svg" alt="Kedavra estimates motion in Gamescope, schedules frames, then composites the HUD. Only Pro offers SR, Focus and Blade." width="900"></p>
 
@@ -613,7 +616,7 @@ The core technologies stay part of the open Linux graphics stack.
 
 ## Development & Validation
 
-**Eclipse 1.0.1** passed [package and shader checks](https://github.com/wavessevaw/GFG-Extreme/actions/runs/51896980262) and [release verification](https://github.com/wavessevaw/GFG-Extreme/actions/runs/51897706604). Software Vulkan tests covered camera turns, stops, occlusion, scene changes, reticles, HDR and controller timing. The panel and HUD images above were rendered from the published plugins with demonstration data.
+**Eclipse 1.0.2** passed [package and shader checks](https://github.com/wavessevaw/GFG-Extreme/actions/runs/52020679433) and [release verification](https://github.com/wavessevaw/GFG-Extreme/actions/runs/52021430728). Software Vulkan tests covered camera turns, stops, occlusion, scene changes, reticles, HDR and controller timing. The panel and HUD images above were rendered from the published plugins with demonstration data.
 
 Compare editions in the same scene with the same game settings, source frame rate, display refresh and power limit. Track real FPS, P95/P99 presentation intervals, missed deadlines, GPU time, input latency, APU power, SDR/HDR image quality and stability over a full session. For Pro, also compare native 800p and reconstructed 800p at the same target. The output FPS counter alone cannot establish latency or power savings.
 
@@ -650,7 +653,7 @@ Lite 4.1.1 passed backend and integration tests, 4,096 simulated fault scenarios
 |---|---|---|
 | Pro | [v4.1.1-Pro](https://github.com/wavessevaw/GFG-Extreme/tree/v4.1.1-Pro) | [4.1.1](https://github.com/wavessevaw/GSF_Kedavra/tree/501dbd126ad321862baa6f4fc71fd1433c303e47/kedavra) |
 | Lite | [v4.1.2-Lite](https://github.com/wavessevaw/GFG-Extreme/tree/v4.1.2-Lite) | [4.1.2](https://github.com/wavessevaw/GSF_Kedavra/tree/885989424d041cae0859bdac1477e7e4e97516a7/kedavra) |
-| Eclipse | [v1.0.1-Eclipse](https://github.com/wavessevaw/GFG-Extreme/tree/v1.0.1-Eclipse) | [1.0.1](https://github.com/wavessevaw/GSF_Kedavra/tree/330811c3798687acfc73af4a8d03584d01efeedd/kedavra) |
+| Eclipse | [v1.0.2-Eclipse](https://github.com/wavessevaw/GFG-Extreme/tree/v1.0.2-Eclipse) | [1.0.2](https://github.com/wavessevaw/GSF_Kedavra/tree/2eb39fe5b29e5dd2c49a7fecbe0425544eb0205e/kedavra) |
 
 ---
 
@@ -658,6 +661,6 @@ Lite 4.1.1 passed backend and integration tests, 4,096 simulated fault scenarios
 
 <img src="docs/img/logo.png" alt="GFG Extreme" width="56">
 
-<sub>GFG EXTREME PRO 4.1.1 · LITE 4.1.2 · GFG ECLIPSE 1.0.1 · GSF KEDAVRA · GPL-3.0-or-later</sub>
+<sub>GFG EXTREME PRO 4.1.1 · LITE 4.1.2 · GFG ECLIPSE 1.0.2 · GSF KEDAVRA · GPL-3.0-or-later</sub>
 
 </div>
