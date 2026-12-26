@@ -55,6 +55,19 @@ def main(root,control,candidate,out):
                 for i in range(16,69):
                     blob=head+row(data[n],n,i,x,y)
                     dest.write(blob)
+        # One more 53-slot segment. Keep a fixed one-slot reference even
+        # through a delay change so that the added latency remains visible.
+        for repeat in (1,8):
+            for case,label,x,y,ticks in [('bank:45',45,202,34,range(8,39)),
+                                         ('orbit:jitter','Variable',60,68,range(4,26))]:
+                ref=frames(root/'visual'/(case.split(':')[0]+'.raw'))
+                cols=[ref]+[frames(root/model/(case+'.raw')) for model in (control,candidate)]
+                head=banner(label,'real time' if repeat==1 else '1/8 speed')
+                if label==45 and repeat==1:
+                    sp.run(ff+['-frames:v','1','-pix_fmt','rgb24',str(out/'forest.png')],
+                           input=banner(label,'slot 16')+row(cols,45,16,x,y),check=True)
+                for i in ticks:
+                    dest.write(head+row(cols,45,i,x,y))
     assert movie.wait()==0
 
 if __name__=='__main__':

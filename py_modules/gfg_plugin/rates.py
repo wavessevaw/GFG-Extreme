@@ -55,6 +55,30 @@ class Rates:
                 if a is None or b is None or b < a:
                     return None
                 out[k] = (b - a) / dt
+        # Both endpoints of this measurement were captured under the
+        # presentation mutex. Wall-clock time includes variable work
+        # between a KMS event and the status write. Use actual vblanks
+        # for pace only. Never smooth, clamp up or round away a miss.
+        if "flip_ontime" in st or "flip_ns" in st:
+            out["kms_pace"] = None
+            first, last = _num(prev.get("flip_ns")), _num(st.get("flip_ns"))
+            begin, end = _num(prev.get("flip_ontime")), _num(st.get("flip_ontime"))
+            period = _num(st.get("refresh_ns"))
+            if (first and last and last > first and period and
+                    begin is not None and end is not None and end >= begin and
+                    "flip_real" in out and out["flip_unknown"] == 0):
+                def count(key):
+                    return st[key] - prev[key]
+                new = count("flip_real") + count("flip_gen")
+                shown = new + count("flip_repeat")
+                regular = shown - count("flip_uneven")
+                good = end - begin
+                slots = max(shown + count("flip_missed"), round((last-first)/period))
+                # Fail closed on incomplete counters or a detached clock.
+                # A stale KMS timestamp must not produce a perfect result.
+                if (shown == count("flips") and 0 <= good <= min(new, regular)
+                        and slots > 0 and abs(last-first-dt*1e9) <= 1.5*period):
+                    out["kms_pace"] = good / slots
         return out
 
 
@@ -90,7 +114,7 @@ def live_for(st: Dict[str, Any], rates: Optional[Dict[str, float]]) -> Dict[str,
                      "extrapolating": rates.get("predict_project",0) > 0}
         return {**paths, "fps": lower, "real": real, "output_lower":lower,
                 "output_upper":upper, "output_unknown":unknown,
-                "pace": min(new, max(0., presented-rates["flip_uneven"])) / expected if known else None,
+                "pace": rates.get("kms_pace", min(new, max(0., presented-rates["flip_uneven"])) / expected) if known else None,
                 "gen_share": rates["flip_gen"]/presented if known else None,
                 "unsupported": rates.get("unsupported", 0.)}
     shown = rates["real"] + rates["gen"] + rates["repeat"]

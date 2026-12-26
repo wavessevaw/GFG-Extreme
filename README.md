@@ -2,7 +2,7 @@
 
 # GFG Eclipse 1.0.1
 
-[Русский](README.ru.md) · [Decky ZIP](https://github.com/wavessevaw/GFG-Extreme/releases/download/v1.0.1-Eclipse/GFG-Eclipse-1.0.1.zip) · [Release notes](RELEASE_DESCRIPTION_ECLIPSE_1_0_1.md) · [SHA-256](https://github.com/wavessevaw/GFG-Extreme/releases/download/v1.0.1-Eclipse/SHA256SUMS.txt) · [GSF Kedavra source](https://github.com/wavessevaw/GSF_Kedavra/tree/cd775c73d47086a48a8105a57a98c9fa405b4ce9/kedavra)
+[Русский](README.ru.md) · [Decky ZIP](https://github.com/wavessevaw/GFG-Extreme/releases/download/v1.0.1-Eclipse/GFG-Eclipse-1.0.1.zip) · [Release notes](RELEASE_DESCRIPTION_ECLIPSE_1_0_1.md) · [SHA-256](https://github.com/wavessevaw/GFG-Extreme/releases/download/v1.0.1-Eclipse/SHA256SUMS.txt) · [GSF Kedavra source](https://github.com/wavessevaw/GSF_Kedavra/tree/f5035de708880b4939dac21c64177b7b01de665d/kedavra)
 
 GFG Eclipse is a standalone Decky plugin for Steam Deck OLED. It schedules real and generated frames in Gamescope. SteamOS controls power and clock speeds. The source ceiling is half the refresh rate, or 45 FPS at 90 Hz. The game may run below that ceiling.
 
@@ -23,7 +23,7 @@ GFG Eclipse is a standalone Decky plugin for Steam Deck OLED. It schedules real 
 * **Interpolation** reconstructs an instant between two real images. When a real image arrives, the engine tests the preceding motion against both images. Once the new analysis completes, another in-between phase can use the updated motion.
 * **Extrapolation** fills a missing display slot with a short projection of the last completed real pair. Predictions never feed later predictions. A steady 45 → 90 cadence normally needs interpolation alone.
 * Both indicators can light during one sample interval. These reflect scheduling decisions. Output FPS counts confirmed new presentations separately, excluding duplicates and unknown flips.
-* At 90 Hz, three successive real intervals of 3–5 display slots increase the presentation offset from one to two slots. This can add **11.1 ms** to allow more in-pair reconstruction. A two-slot arrival removes the extra offset. Repeats remain possible across cuts, missing history and GPU pressure.
+* Steady 45 → 90 uses a one-slot offset. Repeated late arrivals in a turn or three consecutive 3–5 slot intervals can add a second slot at 90 Hz, costing up to **11.1 ms** of additional latency. A single punctual arrival mid-turn no longer forces an abrupt catch-up. Repeats remain possible across cuts, missing history and GPU pressure.
 
 ## Kedavra Pulse
 
@@ -47,6 +47,10 @@ The reader never grabs the device or sends game commands. Axis samples live in m
 The lantern, fabric and wires should move together during a turn. Kedavra checks motion across the screen and tries additional samples where repeated detail confuses the fit. A confirmed turn gives neighbouring background pixels one continuous camera path. Local motion, object boundaries and a fixed reticle receive separate checks.
 
 Both sources contribute according to visibility. When one ray falls outside the screen, the other image can cover that edge. If neither source is available, Kedavra keeps a real pixel. Confirmed deceleration shortens the projection. When the presentation offset changes, the scheduler accounts for motion already displayed.
+
+Directional blur follows the speed of a confirmed turn. It runs on both real and synthetic presentations to reduce the change in sharpness between them. The original images still drive motion estimation. Masks protect the sight and static detail. Under timing pressure the effect can pause.
+
+**PACE** reports the share of refresh slots with a fresh, timely presentation from DRM timestamps. Skips, repeats and irregular intervals lower the result. Incomplete data can hide the reading. Even 100% in a window cannot certify the trajectory of every object.
 
 [Watch the comparison](https://github.com/wavessevaw/GFG-Extreme/releases/download/v1.0.1-Eclipse/Eclipse-1.0.1-turns.mp4) · [Lossless crops and method](https://github.com/wavessevaw/GFG-Extreme/tree/v1.0.1-Eclipse/docs/eclipse-1.0.1)
 

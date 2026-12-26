@@ -7,9 +7,9 @@ permissions:
   actions: read
   contents: read
 env:
-  NATIVE_RUN: "50775338571"
-  NATIVE_COMMIT: c2c053dea67cb1fb602c4f57b722cbaecb960433
-  ENGINE_SHA: cd775c73d47086a48a8105a57a98c9fa405b4ce9
+  NATIVE_RUN: "51895231000"
+  NATIVE_COMMIT: 8fbebe08b25c5450441c6f8fa57789d06f24401e
+  ENGINE_SHA: f5035de708880b4939dac21c64177b7b01de665d
 jobs:
   package:
     runs-on: ubuntu-24.04
@@ -84,7 +84,7 @@ jobs:
           "$RUNNER_TEMP/qa-python/bin/python" "$p/predictive/input_replay.py" "$RUNNER_TEMP/pad" bench bench 22.5 -22.5
           "$RUNNER_TEMP/qa-python/bin/python" "$p/predictive/low.py" "$RUNNER_TEMP/lowrate" eclipse slow whip --quick
           "$RUNNER_TEMP/qa-python/bin/python" "$p/predictive/steadiness.py" "$RUNNER_TEMP/lowrate" eclipse | tee pose.log
-          test "$(grep -c 'stalls 0 backsteps 0' pose.log)" -ge 5
+          test "$(grep -c 'stalls 0 backsteps 0' pose.log)" -eq 6
           "$RUNNER_TEMP/qa-python/bin/python" "$p/predictive/flicker.py" "$RUNNER_TEMP/lowrate" eclipse orbit:45 slow:45 whip:45 cloak:45
           (cd out && sha256sum -c SHA256SUMS.txt)
       - uses: actions/upload-artifact@v4
@@ -112,11 +112,11 @@ jobs:
           name: predictive-engine
           run-id: ${{ env.NATIVE_RUN }}
           github-token: ${{ github.token }}
-      - name: Replay the independent 90 Hz market pan through both embedded shader sets
+      - name: Replay the independent 90 Hz market, forest and irregular pans through both embedded shader sets
         shell: bash
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y libcairo2 ffmpeg fonts-dejavu-core libvulkan-dev mesa-vulkan-drivers python3-numpy
+          sudo apt-get install -y libcairo2 ffmpeg fonts-dejavu-core libvulkan-dev mesa-vulkan-drivers python3-numpy python3-opencv
           export PATH="/usr/bin:$PATH"
           curl -fLSs --retry 3 https://github.com/wavessevaw/GFG-Extreme/releases/download/v1.0.0-Eclipse/GFG-Eclipse-1.0.0.zip -o control.zip
           echo "5cc421debd91f3da55e1b5ab41aab93428a287dde23e4c8073a4467a13cee102  control.zip" | sha256sum -c -

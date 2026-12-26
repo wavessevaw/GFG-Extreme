@@ -9,6 +9,7 @@ import helpers
 from gfg_plugin.coexist import Coexistence
 from gfg_plugin.eclipse import Eclipse, valid
 from gfg_plugin.paths import VERSION
+from gfg_plugin.rates import Rates, live_for
 from gfg_plugin.lite_hud import Hud, items_for
 
 
@@ -39,6 +40,26 @@ class EclipseTests(unittest.TestCase):
         self.st.update(kw)
         self.st["time_ns"] += 10**9
         return self.engine.tick()
+
+    def test_pace_tracks_presentations_instead_of_poll_jitter(self):
+        def replay(**kw):
+            rates = Rates()
+            rates.update(dict(self.st, flip_ns=10**9, flip_ontime=0))
+            snap = dict(self.st, time_ns=2007000000, flips=90, flip_real=45,
+                        flip_gen=45, flip_ontime=90, flip_ns=1999999990)
+            snap.update(kw)
+            return live_for(snap, rates.update(snap))
+        # A late poll is not a late presentation. FPS still uses elapsed time.
+        self.assertEqual(replay()["pace"], 1.)
+        self.assertLess(replay()["fps"], 90.)
+        self.assertAlmostEqual(replay(flip_repeat=1, flip_gen=44, flip_ontime=89)["pace"],89/90)
+        # One missed interval with a late arrival, plus one regular repeat.
+        self.assertAlmostEqual(replay(flips=89, flip_repeat=1, flip_gen=43, flip_missed=1,
+                                      flip_uneven=1, flip_ontime=87)["pace"],87/90)
+        self.assertIsNone(replay(flip_unknown=1)["pace"])
+        self.assertIsNone(replay(flip_ns=1600000000)["pace"])
+        self.assertIsNone(replay(flip_ontime=91)["pace"])
+        self.assertIsNone(replay(flip_gen=44, flip_repeat=1)["pace"])
 
     def test_ceiling_never_follows_telemetry_down(self):
         self.assertEqual(self.step()["policy"]["state"], "applying")

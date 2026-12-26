@@ -95,5 +95,6 @@ class Eclipse:
                 "gpu_us_avg", "predict_delay_slots", "predict_cooldown", "predict_pressure",
                 "predict_bridge", "predict_project", "predict_settle", "predict_late", "predict_duplicate",
                 "predict_cut", "predict_quiet", "flip_real", "flip_gen", "flip_repeat",
-                "flip_unknown", "flip_missed", "flip_uneven")
+                "flip_unknown", "flip_missed", "flip_uneven", "flip_ontime", "flip_ns",
+                "predict_queued_bridge", "shutter_pause")
         return {key: st[key] for key in keys if key in st}
