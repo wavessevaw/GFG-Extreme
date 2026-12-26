@@ -2,7 +2,7 @@
 
 # GFG Eclipse 1.0.2
 
-[Русский](README.ru.md) · [Decky ZIP](https://github.com/wavessevaw/GFG-Extreme/releases/download/v1.0.2-Eclipse/GFG-Eclipse-1.0.2.zip) · [Release notes](RELEASE_DESCRIPTION_ECLIPSE_1_0_2.md) · [SHA-256](https://github.com/wavessevaw/GFG-Extreme/releases/download/v1.0.2-Eclipse/SHA256SUMS.txt) · [GSF Kedavra source](https://github.com/wavessevaw/GSF_Kedavra/tree/2c4015f30a2f2273e937947b726983119f050495/kedavra)
+[Русский](README.ru.md) · [Decky ZIP](https://github.com/wavessevaw/GFG-Extreme/releases/download/v1.0.2-Eclipse/GFG-Eclipse-1.0.2.zip) · [Release notes](RELEASE_DESCRIPTION_ECLIPSE_1_0_2.md) · [SHA-256](https://github.com/wavessevaw/GFG-Extreme/releases/download/v1.0.2-Eclipse/SHA256SUMS.txt) · [GSF Kedavra source](https://github.com/wavessevaw/GSF_Kedavra/tree/2eb39fe5b29e5dd2c49a7fecbe0425544eb0205e/kedavra)
 
 GFG Eclipse is a standalone Decky plugin for Steam Deck LCD and OLED. Gamescope schedules real and generated frames. SteamOS controls power and clock speeds. The automatic ×2 target is **30 → 60** at 60 Hz and **45 → 90** at 90 Hz. The game can run below the source ceiling.
 
@@ -29,7 +29,7 @@ GFG Eclipse is a standalone Decky plugin for Steam Deck LCD and OLED. Gamescope 
 
 <p align="center"><img src="https://raw.githubusercontent.com/wavessevaw/GFG-Extreme/5141a9fb8b535778df2950d008a7a9f6bc95c0c7/docs/img/diagrams/pulse.en.svg" alt="A right turn agrees with the right stick. Releasing it can shorten the projection." width="900"></p>
 
-Eclipse compares the direction of the right stick, including diagonals, with measured camera motion. The first supported real pair can establish a match even during a constant turn. Changes in speed can retime an interpolated view. A release or reversal can shorten an extrapolation. With sufficient variation the engine refines the lag, axis and sensitivity estimate. A trigger transition suspends corrections for 180 ms. Pulse keeps the times of individual controller reports when available. After two consecutive direction matches, a sharp release or reversal can already brake the first projection before sensitivity calibration finishes.
+Eclipse compares the direction of the right stick, including diagonals, with measured camera motion. The first supported real pair can establish a match even during a constant turn. Changes in speed can retime an interpolated view. A release or reversal can shorten an extrapolation. With sufficient variation the engine refines the lag, axis and sensitivity estimate. A trigger transition suspends corrections for 180 ms. Pulse keeps the times of individual controller reports when available. At the normal one-refresh offset after two consecutive direction matches, a sharp release or reversal can already brake the first projection before sensitivity calibration finishes. Buffered views use input aligned to the time being reconstructed.
 
 | Panel field | Meaning |
 |---|---|

@@ -44,6 +44,13 @@ done
 cat "$d/review/ship.sha256"
 stat -c '%n %s' "$d/new/"*.spv
 python3 "$tool/score.py" "$d"
+# Isolate field selection from panel scheduling. Do not infer GPU
+# execution time or simulate missed deadlines on the software driver.
+mkdir -p "$d/base"
+cp "$d/new/"*.spv "$d/new/trace" "$d/base/"
+KFG_REPLAY_SPARE=0 python3 "$tool/replay102.py" "$d" base market90 market60
+python3 "$tool/score.py" "$d" --budget
+python3 "$tool/motion.py" "$d"
 python3 "$tool/movie.py" "$d"
 test "$(ffprobe -v error -select_streams v:0 -show_entries stream=nb_frames -of csv=p=0 "$d/review/Eclipse-1.0.2-turns.mp4")" = 365
 (cd "$d/review" && sha256sum *.mp4 *.png *.csv >SHA256SUMS.txt)

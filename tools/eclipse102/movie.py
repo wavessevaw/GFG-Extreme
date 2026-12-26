@@ -59,7 +59,7 @@ scenes=[
  ('market90','45 → 90     /     FENCE AND FABRIC',870,5,71,('detail',20)),
  ('market60','30 → 60     /     TURN AND STOP',303,5,47,('lcd',18)),
  ('market90-uneven','IRREGULAR INPUT     /     LATE ARRIVAL',684,5,47,('arrival',9)),
- ('market60-uneven','IRREGULAR INPUT     /     LATE ARRIVAL',280,5,47,None),
+ ('market60-uneven','IRREGULAR INPUT     /     LATE ARRIVAL',280,5,47,('recovery',30)),
  ('market90-25','25 FPS INPUT     /     TURN AND REVERSAL',365,16,70,('reverse',48)),
  ('market90-20','20 FPS INPUT     /     EDGE DETAIL',720,16,69,('edge',23)),
  ('market90','45 → 90     /     FOREGROUND AND SIGHT',320,5,71,('sight',22))]

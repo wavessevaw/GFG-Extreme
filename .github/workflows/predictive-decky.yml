@@ -7,9 +7,9 @@ permissions:
   actions: read
   contents: read
 env:
-  NATIVE_RUN: "51948707498"
-  NATIVE_COMMIT: f6bea85dfef38a13043e30c27b052445fbd3d960
-  ENGINE_SHA: 2c4015f30a2f2273e937947b726983119f050495
+  NATIVE_RUN: "52020266358"
+  NATIVE_COMMIT: 4ef4a9151d9e97c681d638f702502ef2d5ac591e
+  ENGINE_SHA: 2eb39fe5b29e5dd2c49a7fecbe0425544eb0205e
 jobs:
   package:
     runs-on: ubuntu-24.04

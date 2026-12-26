@@ -14,6 +14,10 @@ cases=['market90','market60','market90-uneven','market60-uneven','market90-20','
 gameplay='--recordings' in sys.argv
 if gameplay:
     cases=['play90','playB90']
+budget='--budget' in sys.argv
+if budget:
+    control={'base':'1.0.2 fallback','new':'1.0.2 headroom'}
+    if not gameplay:cases=['market90','market60']
 dest=root/'review'
 dest.mkdir(exist_ok=True)
 def score(scene,model,writer):
@@ -50,6 +54,7 @@ def score(scene,model,writer):
     return [len(a),*a[:,:4].mean(0),*a[:,4:].sum(0).astype(int)]
 
 stem='recordings' if gameplay else 'turns'
+if budget:stem+='-budget'
 with (dest/(stem+'.csv')).open('w',newline='') as f,(dest/(stem+'-summary.csv')).open('w',newline='') as o:
     writer=csv.writer(f,lineterminator='\n')
     summary=csv.writer(o,lineterminator='\n')
@@ -64,7 +69,7 @@ with (dest/(stem+'.csv')).open('w',newline='') as f,(dest/(stem+'-summary.csv'))
             entry=[scene,control[model],*[round(v,5) for v in row]]
             print(*entry,flush=True)
             summary.writerow(entry)
-        if gameplay:continue
+        if gameplay or budget:continue
         if '-' not in scene:
             assert results['new'][5]==0
             for other in ('pro','lite','old'):
