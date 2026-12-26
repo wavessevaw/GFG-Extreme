@@ -1,9 +1,9 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="238" height="36" role="img" aria-label="DOWNLOAD 1.0.0 ECLIPSE" viewBox="0 0 238 36">
-<title>DOWNLOAD 1.0.0 ECLIPSE</title>
+<svg xmlns="http://www.w3.org/2000/svg" width="238" height="36" role="img" aria-label="DOWNLOAD 1.0.1 ECLIPSE" viewBox="0 0 238 36">
+<title>DOWNLOAD 1.0.1 ECLIPSE</title>
 <path fill="#54545b" d="M0 0h119v36H0z"/>
 <path fill="#914de3" d="M119 0h119v36H119z"/>
 <path d="M16 10v10m-4-4 4 4 4-4M10 22v3h12v-3" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
 <g fill="white" font-family="DejaVu Sans,Verdana,sans-serif" font-weight="700" font-size="11.5" letter-spacing=".7" text-anchor="middle">
 <text x="70" y="22">DOWNLOAD</text>
-<text x="178.5" y="22">1.0.0 ECLIPSE</text>
+<text x="178.5" y="22">1.0.1 ECLIPSE</text>
 </g></svg>
