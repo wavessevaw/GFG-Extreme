@@ -58,8 +58,8 @@ def main(root,control,candidate,out):
         # One more 53-slot segment. Keep a fixed one-slot reference even
         # through a delay change so that the added latency remains visible.
         for repeat in (1,8):
-            for case,label,x,y,ticks in [('bank:45',45,202,34,range(8,39)),
-                                         ('orbit:jitter','Variable',60,68,range(4,26))]:
+            for case,label,x,y,ticks in [('bank:45',45,202,34,range(8,38)),
+                                         ('orbit:late','Variable',60,68,range(4,27))]:
                 ref=frames(root/'visual'/(case.split(':')[0]+'.raw'))
                 cols=[ref]+[frames(root/model/(case+'.raw')) for model in (control,candidate)]
                 head=banner(label,'real time' if repeat==1 else '1/8 speed')

@@ -15,13 +15,14 @@ export OMP_NUM_THREADS=2 PYTHONDONTWRITEBYTECODE=1 OPENBLAS_NUM_THREADS=1
 python3 "$tool/forest.py" >"$d/visual/bank.raw"
 PYTHONPATH="$4/predictive" python3 -c 'import sys;from orbit import make; [a.tofile(sys.stdout.buffer) for a in make("orbit",27,.81)]' >"$d/visual/orbit.raw"
 for model in base ship; do
-  python3 "$tool/replay.py" "$d" "$model" market:20 market:25 market:30 market:45 bank:30 bank:45 orbit:jitter
+  python3 "$tool/replay.py" "$d" "$model" market:20 market:25 market:30 market:45 bank:30 bank:45 orbit:jitter orbit:late
   (cd "$d/$model" && sha256sum *.spv) > "$d/review/$model.sha256"
   for rate in 20 25 30 45; do
     awk '$1=="T"{print $2,$3,$4,$5,$6}' "$d/$model/market:$rate.log" >"$d/review/$model-$rate.txt"
   done
 done
 python3 "$tool/pace.py" "$d" base ship "$d/review/pace.csv" --check
+PYTHONPATH="$4/predictive" python3 "$tool/travel.py" "$d" base ship "$d/review/travel.csv" --check
 python3 "$tool/measure.py" "$d" base ship "$d/review/slots.csv" --check
 python3 "$tool/compare.py" "$d" base ship "$d/review"
 test "$(ffprobe -v error -select_streams v:0 -show_entries stream=nb_frames -of csv=p=0 "$d/Eclipse-1.0.1-turns.mp4")" = 636

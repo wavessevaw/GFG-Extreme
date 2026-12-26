@@ -7,9 +7,9 @@ permissions:
   actions: read
   contents: read
 env:
-  NATIVE_RUN: "51895231000"
-  NATIVE_COMMIT: 8fbebe08b25c5450441c6f8fa57789d06f24401e
-  ENGINE_SHA: f5035de708880b4939dac21c64177b7b01de665d
+  NATIVE_RUN: "51896576804"
+  NATIVE_COMMIT: 7ab3e7754ef7af21f265052a6b7f72d29461b3e4
+  ENGINE_SHA: 330811c3798687acfc73af4a8d03584d01efeedd
 jobs:
   package:
     runs-on: ubuntu-24.04
@@ -84,7 +84,7 @@ jobs:
           "$RUNNER_TEMP/qa-python/bin/python" "$p/predictive/input_replay.py" "$RUNNER_TEMP/pad" bench bench 22.5 -22.5
           "$RUNNER_TEMP/qa-python/bin/python" "$p/predictive/low.py" "$RUNNER_TEMP/lowrate" eclipse slow whip --quick
           "$RUNNER_TEMP/qa-python/bin/python" "$p/predictive/steadiness.py" "$RUNNER_TEMP/lowrate" eclipse | tee pose.log
-          test "$(grep -c 'stalls 0 backsteps 0' pose.log)" -eq 6
+          test "$(grep -c 'stalls 0 backsteps 0' pose.log)" -eq 7
           "$RUNNER_TEMP/qa-python/bin/python" "$p/predictive/flicker.py" "$RUNNER_TEMP/lowrate" eclipse orbit:45 slow:45 whip:45 cloak:45
           (cd out && sha256sum -c SHA256SUMS.txt)
       - uses: actions/upload-artifact@v4

@@ -2,7 +2,7 @@
 
 # GFG Eclipse 1.0.1
 
-[English](README.md) · [Скачать ZIP для Decky](https://github.com/wavessevaw/GFG-Extreme/releases/download/v1.0.1-Eclipse/GFG-Eclipse-1.0.1.zip) · [Релиз](RELEASE_DESCRIPTION_ECLIPSE_1_0_1.md) · [SHA-256](https://github.com/wavessevaw/GFG-Extreme/releases/download/v1.0.1-Eclipse/SHA256SUMS.txt) · [Исходники GSF Kedavra](https://github.com/wavessevaw/GSF_Kedavra/tree/f5035de708880b4939dac21c64177b7b01de665d/kedavra)
+[English](README.md) · [Скачать ZIP для Decky](https://github.com/wavessevaw/GFG-Extreme/releases/download/v1.0.1-Eclipse/GFG-Eclipse-1.0.1.zip) · [Релиз](RELEASE_DESCRIPTION_ECLIPSE_1_0_1.md) · [SHA-256](https://github.com/wavessevaw/GFG-Extreme/releases/download/v1.0.1-Eclipse/SHA256SUMS.txt) · [Исходники GSF Kedavra](https://github.com/wavessevaw/GSF_Kedavra/tree/330811c3798687acfc73af4a8d03584d01efeedd/kedavra)
 
 Отдельный плагин Decky для Steam Deck OLED. Генерация работает в Gamescope. Eclipse управляет подачей кадров, а мощностью и частотами распоряжается SteamOS. Для 90 Гц потолок исходной частоты составляет 45 FPS. Игра может выдавать меньше.
 

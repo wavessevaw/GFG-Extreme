@@ -12,8 +12,13 @@ def frames(path):
 def render(root,model,case):
     scene,rate=case.split(':')
     src=frames(root/'visual'/(scene+'.raw'))
-    n=0 if rate=="jitter" else int(2*float(rate))
-    ticks=[0,2,5,9,12,14,16,20,25] if not n else [(180*i+n-1)//n for i in range(len(src)) if (180*i+n-1)//n<len(src)]
+    if rate=="jitter":
+        ticks=[0,2,5,9,12,14,16,20,25]
+    elif rate=="late":
+        ticks=[0,2,5,9,12,14,16,21,24,26]
+    else:
+        n=int(2*float(rate))
+        ticks=[(180*i+n-1)//n for i in range(len(src)) if (180*i+n-1)//n<len(src)]
     folder=root/model
     proc=subprocess.run([folder/'trace',folder,'45',*map(str,ticks)],input=src[ticks].tobytes(),
                         capture_output=True,check=True,env={**os.environ,'KFG_REPLAY_PRESENT':'1'})

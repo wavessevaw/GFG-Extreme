@@ -35,10 +35,10 @@ def report(root,models,out,strict):
         writer=csv.writer(f,lineterminator="\n")
         writer.writerow("version scene slot phase repeat endpoint_copy".split())
         for model in models:
-            for case in ('market:20','market:25','market:30','market:45','bank:45','bank:30','orbit:jitter'):
+            for case in ('market:20','market:25','market:30','market:45','bank:45','bank:30','orbit:jitter','orbit:late'):
                 rows=list(check(root,model,case))
                 writer.writerows(rows)
-                start,end=(16,34) if case.startswith('market') else (5,25) if case.startswith('orbit') else (9,36)
+                start,end=(16,34) if case.startswith('market') else (5,len(rows)) if case.startswith('orbit') else (9,36)
                 window=[r for r in rows if start<=r[2]<=end]
                 assert len(window)==end-start+1
                 bad=[r[2] for r in window if r[4] or r[5]]
