@@ -1,12 +1,12 @@
-name: Eclipse native engine
+name: Eclipse 2 native engine
 on:
   push:
-    branches: [release/eclipse-1.0.2]
+    branches: [experiment/eclipse-2.0]
     paths: ['.github/workflows/predictive-engine.yml']
 permissions:
   contents: read
 env:
-  ENGINE_SHA: 2eb39fe5b29e5dd2c49a7fecbe0425544eb0205e
+  ENGINE_SHA: 897924d70341f90ed8b68bd6d5370bb3fc121a95
 jobs:
   runtime:
     runs-on: ubuntu-24.04
@@ -79,7 +79,8 @@ jobs:
           /tmp/lite-plan-bindings
           c++ -std=c++17 -O2 -Iengine/kedavra/sched -Iengine/kedavra/gamescope/src/kfg engine/kedavra/sched/test_forecast.cpp -o /tmp/pfg && /tmp/pfg
           c++ -std=c++20 -O3 -ffast-math -fno-exceptions -Iengine/kedavra/gamescope/src/kfg engine/kedavra/sched/test_intent.cpp -pthread -ludev -o /tmp/intent && /tmp/intent
-          version=1.0.2
+          c++ -std=c++20 -O3 -ffast-math -fno-exceptions -Iengine/kedavra/sched -Iengine/kedavra/gamescope/src/kfg engine/kedavra/sched/test_eclipse2.cpp -o /tmp/motion && /tmp/motion
+          version=2.0.0-beta.1
           sh engine/kedavra/gamescope/bundle.sh gamescope/build runtime "kedavra-$version"
           grep -aFq predictive_version runtime/bin/gamescope
           cp -R notices runtime/share
