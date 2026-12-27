@@ -8,9 +8,9 @@
 
 **Генерация кадров внутри Gamescope для Steam Deck**
 
-[![Скачать 4.1.1 Pro](docs/img/editions/get-pro.ru.svg)](https://github.com/wavessevaw/GFG-Extreme/releases/download/v4.1.1-Pro/GFG-Extreme-v4_1_1-Pro.zip) [![Скачать 4.1.2 Lite](docs/img/editions/get-lite.ru.svg)](https://github.com/wavessevaw/GFG-Extreme/releases/download/v4.1.2-Lite/GFG-Extreme-v4_1_2-Lite.zip) [![Скачать 1.0.2 Eclipse](docs/img/editions/get-eclipse.ru.svg)](https://github.com/wavessevaw/GFG-Extreme/releases/download/v1.0.2-Eclipse/GFG-Eclipse-1.0.2.zip)
+[![Скачать 4.1.2 Pro](docs/img/editions/get-pro.ru.svg)](https://github.com/wavessevaw/GFG-Extreme/releases/download/v4.1.2-Pro/GFG-Extreme-v4_1_2-Pro.zip) [![Скачать 4.1.2 Lite](docs/img/editions/get-lite.ru.svg)](https://github.com/wavessevaw/GFG-Extreme/releases/download/v4.1.2-Lite/GFG-Extreme-v4_1_2-Lite.zip) [![Скачать 1.0.2 Eclipse](docs/img/editions/get-eclipse.ru.svg)](https://github.com/wavessevaw/GFG-Extreme/releases/download/v1.0.2-Eclipse/GFG-Eclipse-1.0.2.zip)
 
-Релизы &nbsp; [Pro 4.1.1](https://github.com/wavessevaw/GFG-Extreme/releases/tag/v4.1.1-Pro) · [Lite 4.1.2](https://github.com/wavessevaw/GFG-Extreme/releases/tag/v4.1.2-Lite) · [Eclipse 1.0.2](https://github.com/wavessevaw/GFG-Extreme/releases/tag/v1.0.2-Eclipse)
+Релизы &nbsp; [Pro 4.1.2](https://github.com/wavessevaw/GFG-Extreme/releases/tag/v4.1.2-Pro) · [Lite 4.1.2](https://github.com/wavessevaw/GFG-Extreme/releases/tag/v4.1.2-Lite) · [Eclipse 1.0.2](https://github.com/wavessevaw/GFG-Extreme/releases/tag/v1.0.2-Eclipse)
 
 </div>
 
@@ -36,13 +36,13 @@
 
 - **[GFG Eclipse 1.0.2](#gfg-eclipse)** объединяет интерполяцию, короткий прогноз и коррекцию по правому стику. Подойдёт для динамичных поворотов камеры. Генерация включается одной кнопкой, питанием управляет SteamOS.
 - **[GFG Extreme Lite 4.1.2](#04--gfg-autopilot)** сочетает интерполяцию с четырьмя режимами Governor. Выбирайте Lite, если хотите управлять расходом батареи и базовой частотой кадров на одной панели.
-- **[GFG Extreme Pro 4.1.1](#07--image-processing)** дополняет генерацию и управление питанием пространственной реконструкцией, фильтрами и бенчмарком. Подойдёт для детальной настройки изображения и ресурсов APU.
+- **[GFG Extreme Pro 4.1.2](#07--image-processing)** дополняет генерацию и управление питанием пространственной реконструкцией, фильтрами и бенчмарком. Подойдёт для детальной настройки изображения и ресурсов APU.
 
-| Возможность | Pro 4.1.1 | Lite 4.1.2 | Eclipse 1.0.2 |
+| Возможность | Pro 4.1.2 | Lite 4.1.2 | Eclipse 1.0.2 |
 |---|---|---|---|
-| Генерация | Интерполяция | Интерполяция | Интерполяция и короткая экстраполяция |
+| Генерация | Интерполяция с проекцией камеры в SDR | Интерполяция | Интерполяция и короткая экстраполяция |
 | Поворот камеры | Опциональный Boost 2.0 меняет множитель | Движение на изображении | Kedavra Pulse автоматически корректирует момент реконструкции |
-| Размытие по скорости поворота | Нет | Нет | Автоматически при быстром повороте на 60 и 90 Гц |
+| Размытие в движении | Локальное, меньше на подтверждённых поворотах | Локальное | Автоматически при быстром повороте на 60 и 90 Гц |
 | Экран 90 Гц | До ×3, по желанию ×3,75 | До ×3 | Потолок 45 FPS, адаптация к поступлению кадров |
 | Экран 60 Гц | 30 → 60 | 30 → 60 | Автоматически 30 → 60 с прогнозом поворота |
 | Питание | Governor и управление ресурсами | Governor | SteamOS |
@@ -65,9 +65,9 @@
 
 **Переход между редакциями.** Все три используют один путь Gamescope. Выключите предыдущий генератор, дождитесь возврата лимитов питания, удалите старый плагин в Decky и перезагрузитесь. Установите новый ZIP и поставляемый с ним движок. То же правило действует для отдельного GSF Kedavra. Одновременно управлять движком должен один плагин.
 
-1. Закройте игру. Скачайте **один** ZIP для Decky &nbsp; [Pro](https://github.com/wavessevaw/GFG-Extreme/releases/download/v4.1.1-Pro/GFG-Extreme-v4_1_1-Pro.zip) · [Lite](https://github.com/wavessevaw/GFG-Extreme/releases/download/v4.1.2-Lite/GFG-Extreme-v4_1_2-Lite.zip) · [Eclipse](https://github.com/wavessevaw/GFG-Extreme/releases/download/v1.0.2-Eclipse/GFG-Eclipse-1.0.2.zip). В каждом релизе есть файл **SHA256SUMS.txt**.
+1. Закройте игру. Скачайте **один** ZIP для Decky &nbsp; [Pro](https://github.com/wavessevaw/GFG-Extreme/releases/download/v4.1.2-Pro/GFG-Extreme-v4_1_2-Pro.zip) · [Lite](https://github.com/wavessevaw/GFG-Extreme/releases/download/v4.1.2-Lite/GFG-Extreme-v4_1_2-Lite.zip) · [Eclipse](https://github.com/wavessevaw/GFG-Extreme/releases/download/v1.0.2-Eclipse/GFG-Eclipse-1.0.2.zip). В каждом релизе есть файл **SHA256SUMS.txt**.
 2. Откройте **Decky → Settings → Developer → Install Plugin from ZIP**. Выберите скачанный ZIP без распаковки.
-3. Откройте плагин, нажмите **Install engine**, затем **Reboot now**. При обновлении Pro используйте **Setup → Engine Install → Reinstall**. В Lite и Eclipse при необходимости появится **Update engine** или **Replace engine**. После смены движка перезагрузите консоль.
+3. Откройте плагин, нажмите **Install engine**, затем **Reboot now**. При обновлении Pro нажмите **Update engine**. Повторная установка доступна в **Setup → Engine Install → Reinstall**. В Lite и Eclipse при необходимости появится **Update engine** или **Replace engine**. После смены движка перезагрузите консоль.
 4. Задайте частоту экрана в SteamOS. Проверьте, не остались ли второй ограничитель FPS или ручной лимит TDP. В Pro и Lite выберите режим на Dash. В Eclipse нажмите плитку **Eclipse**. Надпись **Disable generation** означает, что генерация включена.
 
 **Обновление Eclipse.** Закройте игру, установите ZIP поверх предыдущей версии Eclipse и выберите **Update engine → Reboot now**. Изменения подачи кадров и поворота находятся в движке. Если Decky удалил прежнюю установку, выберите **Install engine**.
@@ -156,9 +156,13 @@
 
 ### Генерация внутри композитора
 
-Каждый плагин содержит свою версию GSF Kedavra для [Pro](https://github.com/wavessevaw/GSF_Kedavra/tree/501dbd126ad321862baa6f4fc71fd1433c303e47/kedavra), [Lite](https://github.com/wavessevaw/GSF_Kedavra/tree/885989424d041cae0859bdac1477e7e4e97516a7/kedavra) или [Eclipse](https://github.com/wavessevaw/GSF_Kedavra/tree/2eb39fe5b29e5dd2c49a7fecbe0425544eb0205e/kedavra). Игра поставляет реальные изображения. Gamescope хранит их историю, оценивает движение на нескольких масштабах и выбирает для очередного обновления экрана реальный кадр, реконструкцию или повтор. Отдельный HUD добавляется после обработки игрового слоя.
+Каждый плагин содержит свою версию GSF Kedavra для [Pro](https://github.com/wavessevaw/GSF_Kedavra/tree/4e5f303192d90fe43dba572111e46c1a76a7ad7f/kedavra), [Lite](https://github.com/wavessevaw/GSF_Kedavra/tree/885989424d041cae0859bdac1477e7e4e97516a7/kedavra) или [Eclipse](https://github.com/wavessevaw/GSF_Kedavra/tree/2eb39fe5b29e5dd2c49a7fecbe0425544eb0205e/kedavra). Игра поставляет реальные изображения. Gamescope хранит их историю, оценивает движение на нескольких масштабах и выбирает для очередного обновления экрана реальный кадр, реконструкцию или повтор. Отдельный HUD добавляется после обработки игрового слоя.
 
 <p align="center"><img src="docs/img/diagrams/pipeline.ru.svg" alt="Kedavra оценивает движение, планирует показ кадров и добавляет HUD в Gamescope. Только Pro предлагает SR, Focus и Blade." width="900"></p>
+
+**Повороты камеры в Pro 4.1.2.** В SDR Kedavra проверяет движение по 256 участкам каждой пары реальных кадров. При согласованном повороте движок вычисляет положение фона в обоих кадрах с учётом перспективы. Локальный поиск остаётся для независимого движения. Дополнительная проверка в центре экрана защищает неподвижную точку прицела. Для HDR сохранена прежняя реконструкция.
+
+**Pace и Governor.** Pro проверяет, пришёл ли каждый новый кадр вовремя, по событиям вывода Gamescope. В режимах Battery и Autopilot при нагрузке вблизи лимита проверяется шаг в 1 Вт. Если после пробного снижения мощности подача ухудшилась в двух последовательных замерах, Governor может вернуть предыдущее значение с учётом температурных ограничений.
 
 **Pro и Lite на 60 Гц.** Автоматическая генерация ориентируется на 30 исходных FPS и ×2 во всех четырёх режимах, включая Battery и работу в доке. Сюда входят 59,94 Гц с округлением до 60. Отключение генерации имеет приоритет. Boost в Pro уступает политике 60 Гц, а при активации прерывает незавершённую пробу снижения TDP.
 
@@ -321,7 +325,7 @@ Governor контролирует TDP. Power Split и потолок часто�
 
 Доступен в **Engine → Resource Optimizer**. GFG измеряет системное давление CPU и активность допустимых служб, отображает CPU и дисковый ввод-вывод. Может временно снизить вес CPU проверенных процессов Baloo/Syncthing, ограничить продолжительную индексацию Baloo и отложить поддерживаемые плановые копии Borg/restic. Изменения условны и обратимы; неподдерживаемые службы не затрагиваются. Массовое завершение процессов не используется.
 
-[Resource Manager — техническое описание](https://github.com/wavessevaw/GFG-Extreme/blob/v4.1.1-Pro/RESOURCE_OPTIMIZER.md)
+[Resource Manager — техническое описание](https://github.com/wavessevaw/GFG-Extreme/blob/v4.1.2-Pro/RESOURCE_OPTIMIZER.md)
 
 ---
 
@@ -559,7 +563,7 @@ SEP6 — единственная активируемая модель спец
 
 [Pro · Dash](docs/img/editions/pro-dash.png) · [Graphics](docs/img/editions/pro-graphics.png) · [Engine](docs/img/editions/pro-engine.png) · [Setup](docs/img/editions/pro-setup.png) · [Lite](docs/img/editions/lite.png) · [Eclipse](docs/img/editions/eclipse.png)
 
-GFG Extreme Pro 4.1.1 — единая система кадровой генерации, пространственной реконструкции и управления производительностью через Decky Loader. Один zip, устанавливается из Decky, без скриптов в Desktop Mode.
+GFG Extreme Pro 4.1.2 — единая система кадровой генерации, пространственной реконструкции и управления производительностью через Decky Loader. Один zip, устанавливается из Decky, без скриптов в Desktop Mode.
 
 Kedavra интегрируется на уровне Gamescope, поэтому в штатном Gaming Mode генерация не требует отдельной команды запуска для каждой игры.
 
@@ -615,6 +619,8 @@ GSF Kedavra оценивает движение, реконструирует и
 
 ## Разработка и проверка
 
+**Pro 4.1.2** · [Проверка установки и генерации](https://github.com/wavessevaw/GFG-Extreme/actions/runs/52057789949) · [Сравнение с 4.1.1 в замедлении](https://github.com/wavessevaw/GFG-Extreme/releases/download/v4.1.2-Pro/Pro-4.1.2-turns.mp4). Сцена отрисована в 1280×800. Сравнение на программном Vulkan показывает различия в изображении. Скорость работы и расход энергии на Steam Deck требуют отдельных замеров.
+
 **Eclipse 1.0.2** прошёл [проверки пакета и шейдеров](https://github.com/wavessevaw/GFG-Extreme/actions/runs/52020679433) и [проверку релиза](https://github.com/wavessevaw/GFG-Extreme/actions/runs/52021430728). На программном Vulkan проверены повороты и остановки камеры, перекрытия, смена сцен, прицел, HDR и коррекция по стику. Панели и HUD выше отрисованы кодом опубликованных плагинов с демонстрационными данными.
 
 Для сравнения редакций используйте одинаковую сцену, графические настройки, исходную частоту кадров, частоту дисплея и лимит мощности. Сравнивайте реальный FPS, P95/P99 интервалов показа, пропущенные такты, время GPU, задержку управления, мощность APU, качество SDR/HDR и стабильность на протяжении сессии. В Pro дополнительно сравните нативные и восстановленные 800p при одинаковой целевой частоте. По одному счётчику FPS нельзя определить задержку или экономию энергии.
@@ -650,7 +656,7 @@ Lite 4.1.1 прошла backend- и интеграционные тесты, 4 0
 
 | Редакция | Плагин Decky | GSF Kedavra |
 |---|---|---|
-| Pro | [v4.1.1-Pro](https://github.com/wavessevaw/GFG-Extreme/tree/v4.1.1-Pro) | [4.1.1](https://github.com/wavessevaw/GSF_Kedavra/tree/501dbd126ad321862baa6f4fc71fd1433c303e47/kedavra) |
+| Pro | [v4.1.2-Pro](https://github.com/wavessevaw/GFG-Extreme/tree/v4.1.2-Pro) | [4.1.2](https://github.com/wavessevaw/GSF_Kedavra/tree/4e5f303192d90fe43dba572111e46c1a76a7ad7f/kedavra) |
 | Lite | [v4.1.2-Lite](https://github.com/wavessevaw/GFG-Extreme/tree/v4.1.2-Lite) | [4.1.2](https://github.com/wavessevaw/GSF_Kedavra/tree/885989424d041cae0859bdac1477e7e4e97516a7/kedavra) |
 | Eclipse | [v1.0.2-Eclipse](https://github.com/wavessevaw/GFG-Extreme/tree/v1.0.2-Eclipse) | [1.0.2](https://github.com/wavessevaw/GSF_Kedavra/tree/2eb39fe5b29e5dd2c49a7fecbe0425544eb0205e/kedavra) |
 
@@ -660,6 +666,6 @@ Lite 4.1.1 прошла backend- и интеграционные тесты, 4 0
 
 <img src="docs/img/logo.png" alt="GFG Extreme" width="56">
 
-<sub>GFG EXTREME PRO 4.1.1 · LITE 4.1.2 · GFG ECLIPSE 1.0.2 · GSF KEDAVRA · GPL-3.0-or-later</sub>
+<sub>GFG EXTREME PRO 4.1.2 · LITE 4.1.2 · GFG ECLIPSE 1.0.2 · GSF KEDAVRA · GPL-3.0-or-later</sub>
 
 </div>
