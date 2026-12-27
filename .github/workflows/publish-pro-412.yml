@@ -1,0 +1,104 @@
+name: Publish GFG Extreme Pro 4.1.2
+on:
+  push:
+    branches: [release/4.1.2-pro]
+    paths: ['.github/workflows/publish-pro-412.yml']
+permissions: {}
+concurrency: publish-pro-412
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    permissions:
+      contents: write
+      actions: read
+    env:
+      TAG: v4.1.2-Pro
+      TESTED: a886531f856d5067fada847173ab742256232254
+      DECKY_RUN: "52057789949"
+      CI_RUN: "52057789911"
+      ZIP: GFG-Extreme-v4_1_2-Pro.zip
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Require exact passing package and unchanged runtime inputs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          git merge-base --is-ancestor "$TESTED" HEAD
+          git diff --exit-code "$TESTED" HEAD -- . ':(exclude)docs/pro-4.1.2/**' ':(exclude).github/workflows/publish-pro-412.yml' ':(exclude)RELEASE_DESCRIPTION_V4_1_2_PRO.md'
+          for run in "$DECKY_RUN" "$CI_RUN"; do
+            test "$(gh run view "$run" --json headSha,conclusion --jq '.headSha + ":" + .conclusion')" = "$TESTED:success"
+          done
+      - uses: actions/download-artifact@v4
+        with:
+          name: GFG-Pro-412-Decky
+          run-id: ${{ env.DECKY_RUN }}
+          github-token: ${{ github.token }}
+          path: out
+      - uses: actions/download-artifact@v4
+        with:
+          name: pro412-replay
+          run-id: ${{ env.DECKY_RUN }}
+          github-token: ${{ github.token }}
+          path: review
+      - uses: actions/download-artifact@v4
+        with:
+          name: pro412-engine
+          run-id: "52057331642"
+          github-token: ${{ github.token }}
+          path: native
+      - name: Match every replayed shader to the executable inside the tested ZIP
+        shell: bash
+        run: |
+          (cd review && sha256sum -c SHA256SUMS.txt && test -s Pro-4.1.2-turns.mp4)
+          for f in turns.csv frames.csv detail.png aim.png lcd.png restart.png stress.png hdr-A.hashes hdr-B.hashes; do
+            test -s "review/$f"
+          done
+          cmp review/hdr-A.hashes review/hdr-B.hashes
+          cmp review/turns.csv docs/pro-4.1.2/packaged.csv
+          test "$(wc -l < review/frames.csv)" = 501
+          tar -xzf native/engine-input.tar.gz bench
+          (cd bench && sha256sum -c ../review/new.sha256)
+          python3 - <<'PYTHON'
+          import zipfile, pathlib, os
+          with zipfile.ZipFile("out/"+os.environ["ZIP"]) as z:
+              root="GFG-Extreme/"
+              binary=z.read(root+"runtime/bin/gamescope")
+              spvs=list(pathlib.Path("bench").glob("*.spv"))
+              assert len(spvs)==13
+              for p in spvs:
+                  data=p.read_bytes()
+                  assert data and data == z.read(root+'bench/'+p.name) and data in binary, p
+              for key in (b'flip_ns',b'flip_ontime',b'analysis_before_wait',b'blade_active',b'sr_single_capable'):
+                  assert key in binary, key
+              for file in ("package.json","plugin.json","dist/index.js","py_modules/gfg_plugin/paths.py"):
+                  assert z.read(root+file)==pathlib.Path(file).read_bytes(), file
+          PYTHON
+      - name: Verify the tested package and release without replacing earlier versions
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          echo "6d7849bd553c97ad4c8bf5cfd8a6250c24c00d072c524f47f42a20ac9e501a8d  out/$ZIP" | sha256sum -c -
+          (cd out && sha256sum -c SHA256SUMS.txt && unzip -qt "$ZIP" && sha256sum "$ZIP" | cmp - SHA256SUMS.txt)
+          unzip -p "out/$ZIP" GFG-Extreme/package.json | jq -e '.name=="gfg-extreme-plugin" and .version=="4.1.2-Pro"'
+          test "$(unzip -p "out/$ZIP" GFG-Extreme/runtime/VERSION)" = kedavra-4.1.2-Pro
+          if gh release view "$TAG" >/dev/null 2>&1; then exit 1; fi
+          existing=$(git ls-remote origin "refs/tags/$TAG" | cut -f1)
+          if [[ -z "$existing" ]]; then
+            git tag "$TAG" "$GITHUB_SHA"
+            git push origin "refs/tags/$TAG"
+          else
+            test "$existing" = "$GITHUB_SHA"
+          fi
+          gh release create "$TAG" --verify-tag --title "GFG Extreme 4.1.2 Pro" --notes-file RELEASE_DESCRIPTION_V4_1_2_PRO.md --draft --latest=false "out/$ZIP" out/SHA256SUMS.txt review/Pro-4.1.2-turns.mp4
+          gh release download "$TAG" -D verify
+          (cd verify && sha256sum -c SHA256SUMS.txt)
+          cmp "verify/$ZIP" "out/$ZIP"
+          cmp verify/SHA256SUMS.txt out/SHA256SUMS.txt
+          cmp verify/Pro-4.1.2-turns.mp4 review/Pro-4.1.2-turns.mp4
+          gh release edit "$TAG" --draft=false --prerelease=false --latest
+          gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" | jq -e '.draft==false and .prerelease==false and ([.assets[].name]|sort)==["GFG-Extreme-v4_1_2-Pro.zip","Pro-4.1.2-turns.mp4","SHA256SUMS.txt"]'
