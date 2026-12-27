@@ -6,7 +6,7 @@ on:
 permissions:
   contents: read
 env:
-  ENGINE_SHA: 897924d70341f90ed8b68bd6d5370bb3fc121a95
+  ENGINE_SHA: ca58e0d6e9693a24be083f58d94936fbdb64c648
 jobs:
   runtime:
     runs-on: ubuntu-24.04
@@ -80,7 +80,9 @@ jobs:
           c++ -std=c++17 -O2 -Iengine/kedavra/sched -Iengine/kedavra/gamescope/src/kfg engine/kedavra/sched/test_forecast.cpp -o /tmp/pfg && /tmp/pfg
           c++ -std=c++20 -O3 -ffast-math -fno-exceptions -Iengine/kedavra/gamescope/src/kfg engine/kedavra/sched/test_intent.cpp -pthread -ludev -o /tmp/intent && /tmp/intent
           c++ -std=c++20 -O3 -ffast-math -fno-exceptions -Iengine/kedavra/sched -Iengine/kedavra/gamescope/src/kfg engine/kedavra/sched/test_eclipse2.cpp -o /tmp/motion && /tmp/motion
-          version=2.0.0-beta.1
+          python3 engine/kedavra/predictive/test_latch.py
+          cc -std=c11 -Iengine/kedavra/engine engine/kedavra/predictive/test_oracle.c -lm -o /tmp/oracle && /tmp/oracle
+          version=2.0.0-beta.2
           sh engine/kedavra/gamescope/bundle.sh gamescope/build runtime "kedavra-$version"
           grep -aFq predictive_version runtime/bin/gamescope
           cp -R notices runtime/share
