@@ -20,7 +20,7 @@ def assess(root,model,case,writer):
     scene=case.split('-')[0]
     src=frames(root/'visual'/(scene+'.raw'))
     assert len(trace)==len(out)
-    step=.012 if scene=='market90' else .018
+    step=1.08/int(scene[-2:])
     # Keep every startup slot in the CSV. Summarise the same steady intervals
     # as 1.0.2. Compare the entire frame (including brake/reverse) for error.
     start=16 if case.endswith(('-20','-25')) else 5
