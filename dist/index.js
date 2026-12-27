@@ -188,7 +188,8 @@ var call = (name) => {
   const f = callable(name);
   return async (...a) => {
     const mutation = ["set_core", "set_profile", "drop_game_profile", "set_section"].includes(name);
-    const request = name === "get_state" || mutation ? ++stateVersion : 0;
+    const fullState = name === "get_state" && a[0] !== true;
+    const request = fullState || mutation ? ++stateVersion : 0;
     if (mutation) {
       mutationsInFlight++;
       policyRevision++;
@@ -199,7 +200,7 @@ var call = (name) => {
         ++stateVersion;
         launchSettings = r?.settings;
       }
-      if (request === stateVersion && name === "get_state" && r?.settings) launchSettings = r.settings;
+      if (fullState && request === stateVersion && r?.settings) launchSettings = r.settings;
       if (errs.last && errs.last.name === name) {
         errs.last = null;
         errs.subs.forEach((g) => g());
@@ -865,8 +866,9 @@ function Content() {
   const load = useCallback(async () => {
     const request = ++latest.current;
     try {
-      const state = await rpc.state();
-      if (request === latest.current) setS(state);
+      const revision = policyRevision;
+      const state = await rpc.state(true);
+      if (request === latest.current && revision === policyRevision && !mutationsInFlight) setS(state);
     } catch (e) {
     }
   }, []);
@@ -875,7 +877,7 @@ function Content() {
     let active = true;
     let pending = false;
     const poll = async () => {
-      if (pending) return;
+      if (pending || mutationsInFlight) return;
       pending = true;
       try {
         await load();

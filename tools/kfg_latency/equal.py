@@ -34,7 +34,7 @@ with tempfile.TemporaryDirectory() as work:
     exe = tmp / "probe"
     subprocess.run(["cc","-O2","-std=c11","-I",str(src),str(build),str(src/"kfg_vk.c"), *os.getenv("LDFLAGS","").split(), "-lvulkan","-lm","-o",str(exe)],check=True)
     for scenario in (sys.argv[5:] or ["normal"]):
-        args = dict(normal=[],low=["--lowbase"],odd=["--scene","objects_hud","--per-phase"],hard=["--hard","--scene","h_turn64"])[scenario]
+        args = dict(hdr=["--scene","hdr"],normal=[],low=["--lowbase"],odd=["--scene","objects_hud","--per-phase"],hard=["--hard","--scene","h_turn64"])[scenario]
         size = "1279x799" if scenario=="odd" else "1280x800"
         for label, spv in [("A",original),("B",candidate)]:
             p = proof / (scenario+"-"+label)

@@ -247,7 +247,9 @@ class Rates:
         prev = self.prev
         # Counters are process-global. Never attribute a cross-game or Steam
         # UI interval to either game, nor combine different display modes.
-        context = ("app_id", "steam_ui", "refresh_ns", "state")
+        context = ("app_id", "steam_ui", "refresh_ns", "state", "policy",
+                   "req_multiplier", "req_base_fps", "req_auto_floor", "cap_fps",
+                   "sr_model_active", "focus_active", "blade_active")
         if prev is None or _num(prev.get("time_ns")) is None or any(prev.get(k) != st.get(k) for k in context):
             self.prev = dict(st)
             return None
@@ -272,6 +274,31 @@ class Rates:
                 if a is None or b is None or b < a:
                     return None
                 out[k] = (b - a) / dt
+        # Both endpoints of this measurement were captured under the
+        # presentation mutex. Wall-clock time includes variable work
+        # between a KMS event and the status write. Use actual vblanks
+        # for pace only. Never smooth, clamp up or round away a miss.
+        if "flip_ontime" in st or "flip_ns" in st:
+            out["kms_pace"] = None
+            first, last = _num(prev.get("flip_ns")), _num(st.get("flip_ns"))
+            begin, end = _num(prev.get("flip_ontime")), _num(st.get("flip_ontime"))
+            period = _num(st.get("refresh_ns"))
+            if (first and last and last > first and period and
+                    begin is not None and end is not None and end >= begin and
+                    "flip_real" in out and out["flip_unknown"] == 0):
+                def count(key):
+                    return st[key] - prev[key]
+                new = count("flip_real") + count("flip_gen")
+                shown = new + count("flip_repeat")
+                regular = shown - count("flip_uneven")
+                good = end - begin
+                slots = max(shown + count("flip_missed"), round((last-first)/period))
+                # Fail closed on incomplete counters or a detached clock.
+                # A stale KMS timestamp must not produce a perfect result.
+                if (shown == count("flips") and 0 <= good <= min(new, regular)
+                        and slots > 0 and abs(last-first-dt*1e9) <= 1.5*period):
+                    out["kms_pace"] = good / slots
+                    out["kms_fps"] = new * 1e9 / (last-first)
         return out
 
 
@@ -302,8 +329,11 @@ def live_for(st: Dict[str, Any], rates: Optional[Dict[str, float]]) -> Dict[str,
         # missing slot. Count the target grid over this status window as well.
         expected = max(presented + rates["flip_missed"], refresh_hz)
         known = presented > 0 and not rates["flip_unknown"]
-        return {"fps": new if known else None, "real": real,
-                "pace": min(new, max(0., presented-rates["flip_uneven"])) / expected if known else None,
+        # Older engines do not export presentation endpoints. If the
+        # active engine does, keep any unverified window unknown.
+        pace = rates.get("kms_pace", min(new, max(0., presented-rates["flip_uneven"])) / expected) if known else None
+        return {"fps": rates.get("kms_fps", new) if known else None, "real": real,
+                "pace": pace,
                 "gen_share": rates["flip_gen"]/presented if known else None,
                 "unsupported": rates.get("unsupported", 0.)}
     shown = rates["real"] + rates["gen"] + rates["repeat"]

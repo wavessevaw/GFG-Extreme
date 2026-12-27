@@ -400,6 +400,9 @@ class Service:
             "epoch": (coord["epoch"], self.split.changes if self.split else 0, self.gclock.changes if self.gclock else 0, sr_mode, sr_pending),
             "real": live.get("real"), "pace": live.get("pace"),
             "pace_required": fresh and st.get("state") == "active" and not st.get("steam_ui"),
+            "kms_active": fresh and st.get("state") == "active" and not st.get("steam_ui")
+                          and ("flip_ontime" in st or "flip_ns" in st),
+            "cut_repeat": (rates or {}).get("flip_cut", 0.0),
             "probe_active": bool((self.split and self.split.settling()) or (self.gclock and self.gclock.settling())),
             "over_budget": (rates or {}).get("over_budget", 0.0), "ring_miss": 0.0, "temp_c": temp,
             "draw_w": gov.status().get("draw_w"),
@@ -511,7 +514,7 @@ class Service:
 
     @staticmethod
     def _engine_view(st: Dict[str, Any]) -> Dict[str, Any]:
-        keys = ("sr_single_capable", "sr_model_active", "sr_path_reason", "sr_reconstruction_frames", "sr_gpu_over_budget", "gpu_sr_us_last", "gpu_focus_chain_us_last", "gpu_blade_us_last", "sr_active", "focus_active", "filtered_reuse", "flip_real","flip_gen","flip_repeat","flip_cut","flip_unknown","flip_missed","flip_uneven","over_budget","degrade","ring_miss","bypass","source_late","blade_capable", "blade_active", "blade_enabled", "blade_applied", "blade_path_reason", "blade_frames", "blade_presented_frames", "blade_phase", "blade_with_focus", "sr_capable", "sr_selected", "sr_cascade_active", "sr_cascade_frames", "sr_inverse_active", "sr_inverse_frames", "sr_history_frames", "sr_gpu_limited", "sr_cache_builds", "sr_width", "sr_height", "sr_output_width", "sr_output_height",
+        keys = ("flip_ns", "flip_ontime", "sr_single_capable", "sr_model_active", "sr_path_reason", "sr_reconstruction_frames", "sr_gpu_over_budget", "gpu_sr_us_last", "gpu_focus_chain_us_last", "gpu_blade_us_last", "sr_active", "focus_active", "filtered_reuse", "flip_real","flip_gen","flip_repeat","flip_cut","flip_unknown","flip_missed","flip_uneven","over_budget","degrade","ring_miss","bypass","source_late","blade_capable", "blade_active", "blade_enabled", "blade_applied", "blade_path_reason", "blade_frames", "blade_presented_frames", "blade_phase", "blade_with_focus", "sr_capable", "sr_selected", "sr_cascade_active", "sr_cascade_frames", "sr_inverse_active", "sr_inverse_frames", "sr_history_frames", "sr_gpu_limited", "sr_cache_builds", "sr_width", "sr_height", "sr_output_width", "sr_output_height",
                 "sr_managed_app", "sr_virtual_width", "sr_virtual_height", "engine", "fresh", "state", "multiplier", "cap_fps", "base_fps", "auto", "auto_floor",
                 "focus_status", "focus_frames", "post", "post_active", "post_error", "gpu_us_avg", "gpu_post_us_avg", "gpu_analysis_us_avg", "analysis_pairs", "last_problem",
                 "steam_ui", "width", "height", "message", "trace", "transfer", "hdr_enabled", "post_hdr_limited")

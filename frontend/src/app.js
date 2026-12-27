@@ -19,13 +19,16 @@ const srFor = (id, settings = launchSettings) =>
 const errs = { last: null, subs: new Set() };
 const call = (name) => { const f = callable(name); return async (...a) => {
   const mutation = ["set_core","set_profile","drop_game_profile","set_section"].includes(name);
-  const request = name === "get_state" || mutation ? ++stateVersion : 0;
+  // A scoped poll cannot authorize SR for a different game. Keep it
+  // outside the full launch-policy sequence, including late replies.
+  const fullState = name === "get_state" && a[0] !== true;
+  const request = fullState || mutation ? ++stateVersion : 0;
   if (mutation) { mutationsInFlight++; policyRevision++; }
   try { const r = await f(...a);
     // Invalidate all requests started before a committed mutation. The next
     // authoritative state read must not be overwritten by a pre-OFF snapshot.
     if (mutation) { ++stateVersion; launchSettings = r?.settings; }
-    if (request === stateVersion && name === "get_state" && r?.settings) launchSettings = r.settings;
+    if (fullState && request === stateVersion && r?.settings) launchSettings = r.settings;
     if (errs.last && errs.last.name === name) { errs.last = null; errs.subs.forEach((g) => g()); } return r; }
   catch (e) { errs.last = { name, message: String((e && e.message) || e) }; errs.subs.forEach((g) => g()); throw e; }
   finally { if (mutation) { mutationsInFlight--; policyRevision++; } } }; };
@@ -468,8 +471,9 @@ function Content() {
   const load = useCallback(async () => {
     const request = ++latest.current;
     try {
-      const state = await rpc.state();
-      if (request === latest.current) setS(state);
+      const revision = policyRevision;
+      const state = await rpc.state(true);
+      if (request === latest.current && revision === policyRevision && !mutationsInFlight) setS(state);
     } catch (e) { /* rpc reports the operation in the panel. */ }
   }, []);
   useEffect(() => {
@@ -477,7 +481,7 @@ function Content() {
     let active = true;
     let pending = false;
     const poll = async () => {
-      if (pending) return;
+      if (pending || mutationsInFlight) return;
       pending = true;
       try { await load(); } finally { pending = false; }
     };

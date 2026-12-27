@@ -4,18 +4,18 @@
 
 <img src="docs/img/logo.png" alt="GFG Extreme" width="144">
 
-# GFG EXTREME 4.0.3
+# GFG EXTREME PRO 4.1.2
 
-**4.0.3 — Independent Kedavra Focus.** PG.3 и его адаптивное усиление текстур сохранены. Оригинальный Focus работает дополнительно после SR на 1280×800. При включении SR Focus активируется автоматически; его можно отключить вручную. Без SR сохраняется самостоятельная настройка профиля. Дополнительный проход требует GPU-ресурсов.
+**4.1.2 Pro — повороты камеры, прицел и подача кадров.** В SDR Kedavra проверяет движение камеры по всему кадру и восстанавливает промежуточные положения по двум реальным изображениям. Для независимо движущихся объектов остаётся локальный поиск. Pace учитывает фактически показанные кадры. Governor учитывает качество подачи при снижении мощности. [Сравнение с 4.1.1 и ограничения](https://github.com/wavessevaw/GFG-Extreme/releases/tag/v4.1.2-Pro).
 
 
 **MOST POWERFUL DECKY PLUGIN EVER.**
 
 Compositor-Native Frame Generation · Intelligent APU Control · Gamescope Integration · Super Resolution
 
-[**Скачать последнюю**](https://github.com/wavessevaw/GFG-Extreme/releases/tag/v4.0.3) · [Установка](#установка) · [Kedavra](#02--gsf-kedavra) · [Super Resolution](#super-resolution) · [Autopilot](#04--gfg-autopilot) · [Режимы](#06--performance-modes) · [HUD](#08--observability)
+[**Скачать последнюю**](https://github.com/wavessevaw/GFG-Extreme/releases/tag/v4.1.2-Pro) · [Установка](#установка) · [Kedavra](#02--gsf-kedavra) · [Super Resolution](#super-resolution) · [Autopilot](#04--gfg-autopilot) · [Режимы](#06--performance-modes) · [HUD](#08--observability)
 
-[![Release](https://img.shields.io/badge/release-4.0.3-fb0d00?style=flat-square)](https://github.com/wavessevaw/GFG-Extreme/releases/tag/v4.0.3)
+[![Release](https://img.shields.io/badge/release-4.1.2--Pro-fb0d00?style=flat-square)](https://github.com/wavessevaw/GFG-Extreme/releases/tag/v4.1.2-Pro)
 [![Downloads](https://img.shields.io/github/downloads/wavessevaw/GFG-Extreme/total?style=flat-square&color=20242e)](https://github.com/wavessevaw/GFG-Extreme/releases)
 [![Steam Deck](https://img.shields.io/badge/Steam%20Deck-OLED%20%7C%20LCD-20242e?style=flat-square)](#установка)
 [![Decky](https://img.shields.io/badge/Decky%20Loader-plugin-20242e?style=flat-square)](https://github.com/SteamDeckHomebrew/decky-loader)
@@ -75,12 +75,12 @@ Lossless Scaling и сторонние слои генерации не нужн
 
 ## Установка
 
-1. Скачайте **GFG-Extreme-v4_0_3.zip** со страницы [актуального релиза](https://github.com/wavessevaw/GFG-Extreme/releases/tag/v4.0.3).
+1. Скачайте **GFG-Extreme-v4_1_2-Pro.zip** со страницы [актуального релиза](https://github.com/wavessevaw/GFG-Extreme/releases/tag/v4.1.2-Pro).
 2. В Decky Loader: **Settings → Developer → Install Plugin from ZIP**, выберите файл.
-3. Откройте GFG Extreme. При первой установке выберите **Install engine**, затем **Reboot now**. При обновлении со старой версии выполните **Setup → Engine Install → Reinstall** и перезагрузку. Вкладки откроются после запуска соответствующего Gamescope Kedavra.
+3. Откройте плагин и нажмите **Install engine** при первой установке или **Update engine** при обновлении. Затем нажмите **Reboot now**. Если доступна полная панель, повторная установка находится в **Setup → Engine Install → Reinstall**.
 4. Запустите игру и выберите режим на вкладке **Dash**. Больше ничего настраивать не нужно: ни параметров запуска, ни скриптов в Desktop Mode.
 
-Для Super Resolution включите **Graphics → Super Resolution → Auto** перед запуском игры из библиотеки Steam. Специализированный режим рассчитан на вывод 1280×800. После обновления или изменения SR и настроек графики [повторите внутриигровой бенчмарк](#in-game-benchmark).
+Для Super Resolution включите **Dash → Kedavra Core → Super Resolution** перед запуском игры из библиотеки Steam. Специализированный режим рассчитан на вывод 1280×800. После обновления или изменения SR и настроек графики [повторите внутриигровой бенчмарк](#in-game-benchmark).
 
 Контрольная сумма SHA256: файл `SHA256SUMS.txt` на странице релиза.
 
@@ -685,7 +685,7 @@ GFG Extreme 4.0.0 использует собственный графическ
 * Platform: Steam Deck / SteamOS
 * License: GPL-3.0-or-later, с соблюдением лицензий используемых компонентов
 
-README описывает базовую архитектуру 4.0.0 и изменения 4.0.3.
+Исторические разделы сохраняют описание предыдущих версий. [Актуальная документация](https://github.com/wavessevaw/GFG-Extreme/blob/main/README.ru.md).
 
 ---
 
@@ -693,6 +693,6 @@ README описывает базовую архитектуру 4.0.0 и изм�
 
 <img src="docs/img/logo.png" alt="GFG Extreme" width="56">
 
-<sub>GFG EXTREME 4.0.3 · POWERED BY GSF KEDAVRA · Сделано для Steam Deck · GPL-3.0-or-later</sub>
+<sub>GFG EXTREME PRO 4.1.2 · POWERED BY GSF KEDAVRA · Сделано для Steam Deck · GPL-3.0-or-later</sub>
 
 </div>

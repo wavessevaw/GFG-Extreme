@@ -78,6 +78,10 @@ def search_backoff(objective: str, repeats: int) -> float:
     base, maximum = SEARCH_BACKOFF.get(objective, (FLOOR_BACKOFF_S, FLOOR_BACKOFF_MAX_S))
     return min(maximum, base * 2 ** min(8, max(0, repeats - 1)))
 
+# Actual physical scanout, only with the new Gamescope counters. The
+# minimum for *keeping* a point is distinct from permission to probe below it.
+PROBE_PACE = .99
+DELIVERY_DIP = .97
 PACE_MIN = 0.99              # the pilot locks points at the same pace
 COVERAGE = 0.6               # share of a window's seconds with a real-frame reading
 BALANCED_MARGIN_W = 1.0
@@ -136,6 +140,13 @@ def healthy(window: List[Dict[str, Any]], cap: int, temp_ok: bool, hold: float =
     p5 = sorted(reals)[int(0.05 * len(reals))]
     out = {"real": round(real, 2), "low": round(min(reals), 2), "p5": round(p5, 2), "pace": None if pace is None else round(pace, 4),
            "over_budget": round(over, 2), "ring_miss": miss}
+    kms = [s for s in window if s.get("kms_active")]
+    if kms:
+        # A poor tail, even with a good median source FPS, rules out
+        # another cut. Missing counters never establish spare capacity.
+        out["delivery_ready"] = (len(kms) == n and len(paces) == n and
+                                 min(paces) >= DELIVERY_DIP and pace >= PROBE_PACE and
+                                 over == 0 and miss == 0)
     if real < hold * cap:
         return {**out, "ok": False, "reason": "below-cap"}
     if pace is not None and pace < (pace_min or PACE_MIN):
@@ -205,6 +216,7 @@ class PowerGovernor:
         self.started: set = set()
         self.fast_at = -1e9
         self.changed_at = -1e9
+        self.delivery_dip_at = None
         self.healthy_since: Optional[float] = None
         self.epoch: Any = -1
         self.cap = 0
@@ -357,6 +369,7 @@ class PowerGovernor:
         self.tdp = float(observed) if isinstance(observed, (int, float)) and math.isfinite(observed) and observed > 0 else target
         self.held_at_tdp = False
         self.changed_at = self.clock()
+        self.delivery_dip_at = None
         self.window = []
         return True
 
@@ -517,6 +530,7 @@ class PowerGovernor:
             first = cap > 0 and cap != self.cap
             self.epoch = sample.get("epoch")
             self.cap = cap
+            self.delivery_dip_at = None
             self.window = []
             self.window_start = now
             self.healthy_since = None
@@ -542,7 +556,7 @@ class PowerGovernor:
             if now - self.changed_at >= 2 * WINDOW_S:
                 self._finish_search(now, False)
                 return self.status()
-        elif self._fast_guard(now, sample):
+        elif self._delivery_guard(now, sample) or self._fast_guard(now, sample):
             return self.status()
         if self._probing(sample):
             # Its A/B windows need a fixed TDP; our own verdict starts over once it is done.
@@ -820,6 +834,7 @@ class PowerGovernor:
         pace = verdict.get("pace")
         return bool(verdict.get("ok") is True
                     and verdict.get("search_coverage") is True
+                    and verdict.get("delivery_ready", True)
                     and verdict.get("real", 0) >= .985 * self.cap
                     and verdict.get("p5", 0) >= .97 * self.cap
                     and (pace is None or pace >= .99)
@@ -860,6 +875,26 @@ class PowerGovernor:
                 self.probe_from = None
                 self._unlock("actuator-recovery")
                 self._pause("TDP rollback could not be verified; player limits restored if owned")
+
+    def _delivery_guard(self, now: float, sample: Dict[str, Any]) -> bool:
+        """Undo only our own down-step after two adjacent proven delivery dips."""
+        last = self.delivery_dip_at
+        self.delivery_dip_at = None
+        pace = sample.get("pace")
+        if (self.probe_from is None or self.tdp is None or self.probe_from <= self.tdp or
+                not sample.get("kms_active") or self._probing(sample) or sample.get("cut_repeat") or
+                not isinstance(pace, (float, int)) or not 0 <= pace < DELIVERY_DIP or
+                now - self.changed_at < .75 or (sample.get("temp_c") or 0) >= HOT_C):
+            return False
+        # The service collects a fresh counter window about once a second.
+        # Neither a stale snapshot nor a long interruption pairs with a dip.
+        if last is None or not .5 <= now - last <= 1.75:
+            self.delivery_dip_at = now
+            return False
+        self.healthy_since = None
+        self.fail_streak = 0
+        self._restore_acquisition(self.probe_from, "delivery-dip")
+        return True
 
     def _fast_guard(self, now: float, sample: Dict[str, Any]) -> bool:
         """Up fast: the last 3 s short of the cap at a binding limit get watts back at once."""
@@ -947,6 +982,15 @@ class PowerGovernor:
             # to the level it came from, a floor here.
             self._restore_acquisition(self.probe_from, "step-dipped")
             return
+        if verdict.get("delivery_ready") is False:
+            # FPS is within tolerance but there is no evidence for a new
+            # reduction. Do not mark this as a proven point for next time.
+            self.healthy_since = None
+            self.same_windows = 0
+            self.fail_streak = 0
+            if self.probe_from is not None:
+                self._restore_acquisition(self.probe_from, "delivery-margin")
+            return
         # The level holds a whole window.
         self.fail_streak = 0
         self.same_windows = self.same_windows + 1 if self.held_at_tdp else 1
@@ -981,6 +1025,11 @@ class PowerGovernor:
         if isinstance(draw, (int, float)) and self.tdp - draw >= DRAW_JUMP_W:
             # The game uses clearly less than the limit: the limit goes to what it draws.
             target = min(target, draw + DRAW_MARGIN_W)
+        if verdict.get("delivery_ready") and self.objective in SEARCH_BACKOFF:
+            # Even a transient low power reading must not collapse the limit.
+            # Close to the draw limit (or with no sensor) try only one watt.
+            limit = STEP_DOWN_W if self._binding(draw) else FAST_STEP_W
+            target = max(target, self.tdp - limit)
         target = max(target, floor)
         if target > self.tdp - 0.45:
             return

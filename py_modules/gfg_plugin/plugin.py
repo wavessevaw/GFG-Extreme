@@ -225,26 +225,38 @@ class Plugin:
     def _panel_info(self):
         return self._host(), self._gate()
 
-    async def get_state(self) -> Dict[str, Any]:
+    async def get_state(self, panel: bool = False) -> Dict[str, Any]:
         now = time.monotonic()
         if (self._host_cache and self._gate_cache and now - self._host_at < 5.0
                 and now - self._gate_at < 5.0):
             host, gate = self._host_cache, self._gate_cache
         else:
             host, gate = await self._worker(self._panel_info)
+        # Hidden launch hooks and older frontends keep the complete API.
+        # The visible panel needs just its editable profiles, even for
+        # libraries with thousands of stored benchmarks and SR entries.
+        settings = self.settings.data
+        profiles = self._profiles(panel)
+        if panel:
+            scoped = {key: settings["profiles"][key] for key in profiles["names"]}
+            settings = {key: value for key, value in settings.items()
+                        if key not in ("profiles", "benchmarks", "sr_profiles")}
+            settings["profiles"] = scoped
         return {"version": paths.VERSION, "codename": paths.CODENAME, "live": self.state,
                 "gate": gate,
                 "device": host["device"],
-                "settings": self.settings.data, "profiles": self._profiles(),
+                "settings": settings, "profiles": profiles,
                 "migration": self.migration_report, "coexist": host["coexist"],
                 "capture": self.ctl._capture_info()}
 
-    def _profiles(self) -> Dict[str, Any]:
+    def _profiles(self, panel: bool = False) -> Dict[str, Any]:
         app = (self.state or {}).get("app") or 0
         profiles = self.settings.data["profiles"]
         game_key = profile_key(app)
         key = game_key if game_key and game_key in profiles else DEFAULT_PROFILE
-        return {"active": key, "game_key": game_key, "names": {k: v["name"] for k, v in profiles.items()}}
+        keys = (DEFAULT_PROFILE, key) if panel else profiles
+        names = {k: profiles[k]["name"] for k in keys if k in profiles}
+        return {"active": key, "game_key": game_key, "names": names}
 
     async def set_blade(self, enabled: bool) -> Dict[str, Any]:
         if not isinstance(enabled, bool):

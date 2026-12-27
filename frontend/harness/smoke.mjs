@@ -61,6 +61,7 @@ await page.addScriptTag({ content: mock + "\n" + app.outputFiles[0].text.replace
 await page.evaluate(() => { const p = window.__P.default(); window.__plugin = p; window.__createRoot(document.getElementById("r")).render(p.content); });
 await page.waitForTimeout(500);
 const idleCalls = () => page.evaluate(() => window.__calls.filter(([n]) => ["get_state","get_sr_policy","get_catalog"].includes(n)).length);
+if (!await page.evaluate(() => window.__calls.some(([n,a]) => n === "get_state" && a[0] === true))) errors.push("Dash did not request the scoped state");
 const beforeHide = await idleCalls();
 await page.evaluate(() => window.__showPanel?.(false));
 await page.waitForTimeout(4250);
