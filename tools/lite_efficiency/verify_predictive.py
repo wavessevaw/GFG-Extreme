@@ -21,24 +21,36 @@ def plugin_only(files):
 
 
 a,b = plugin_only(old),plugin_only(new)
-assert json.loads((base/"package.json").read_text())["version"] == "1.0.1"
+previous = "1.0.2"
+version = "2.0.0-beta.1"
+assert json.loads((base/"package.json").read_text())["version"] == previous
+assert (base/"runtime/VERSION").read_text().strip() == "kedavra-" + previous
+assert b'"predictive_version":8,' in (base/"runtime/bin/gamescope").read_bytes()
 assert "py_modules/gfg_plugin/eclipse.py" in b
 assert not any("governor" in p or "kng" in p or "power" in p or "steamos_tdp" in p for p in b)
 for path in b:
     assert (source / path).read_bytes() == (final / path).read_bytes(), path
 assert old["runtime/bin/gamescope"] != new["runtime/bin/gamescope"]
 engine=(final/"runtime/bin/gamescope").read_bytes()
-assert b'"predictive_version":8' in engine and b'pulse_turns' in engine
+assert b'"predictive_version":9,' in engine
+for field in (b"pulse_turns", b"motion_lock", b"motion_locks", b"projection_checks",
+              b"projection_misses", b"pulse_lead_samples", b"motion_safety"):
+    assert b'"' + field + b'":' in engine, field
 if os.environ.get("KFG_MATCH_LIBS"):
     assert {p for p in new.keys() | old.keys() if p.startswith("runtime/") and
             new.get(p) != old.get(p)} == {"runtime/VERSION","runtime/bin/gamescope"}
 assert json.loads((final / "plugin.json").read_text())["name"] == "GFG Eclipse"
-version = "1.0.2"
 assert json.loads((final / "package.json").read_text())["version"] == version
 sys.path.insert(0, str(final / "py_modules"))
 from gfg_plugin.engine_gate import gate
 from gfg_plugin.kedavra.install import Installer, _run, LOADER
 from gfg_plugin import paths
+
+# Load the rollback ZIP's code under a separate package name. Its original
+# gate correctly treats a newer, unknown runtime as a replacement.
+sys.path.insert(0, str(base))
+from py_modules.gfg_plugin.engine_gate import gate as previous_gate
+from py_modules.gfg_plugin.kedavra.install import Installer as PreviousInstaller
 
 
 def run(argv, **kwargs):
@@ -62,7 +74,7 @@ with tempfile.TemporaryDirectory() as work:
     assert paths.VERSION == version
     assert v == "kedavra-" + version
     assert gate(None, v, False, "now", {})["state"] == "install"
-    prev = Installer(base, sandbox / "home", root=sandbox / "system", run=run)
+    prev = PreviousInstaller(base, sandbox / "home", root=sandbox / "system", run=run)
     prev.install()
     upgrade=gate(prev.installed_version(), v, True, "now", {"boot_id":"previous"})
     assert upgrade["state"] == "install" and upgrade["update"] and not upgrade["replace"]
@@ -73,8 +85,13 @@ with tempfile.TemporaryDirectory() as work:
         assert files(app.runtime) == files(final / "runtime")
         assert app.target.read_text() == "stock"
         assert not (app.var / "runtime.new").exists()
-    prev.install()
-    assert prev.installed_version() == "kedavra-" + json.loads((base/"package.json").read_text())["version"]
+    rollback = previous_gate(v, prev.bundled_version(), True, "now", {})
+    assert rollback["state"] == "install" and rollback["update"] and rollback["replace"]
+    assert prev.install()["replaced_previous"]
+    assert prev.installed_version() == "kedavra-" + previous
+    record = {"version": prev.bundled_version(), "boot_id": "now"}
+    assert previous_gate(prev.installed_version(), prev.bundled_version(), False, "now", record)["state"] == "reboot"
+    assert previous_gate(prev.installed_version(), prev.bundled_version(), True, "next", record)["state"] == "ready"
     assert app.target.read_text() == "stock"
     assert files(prev.runtime) == files(base / "runtime")
     app.install()

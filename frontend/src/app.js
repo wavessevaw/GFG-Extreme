@@ -33,8 +33,8 @@ const gameName = (app) => { try { const o = window.appStore && window.appStore.G
 const svg = (...c) => h("svg", { viewBox: "0 0 24 24", width: 16, height: 16, fill: "none", stroke: "currentColor", strokeWidth: 2, strokeLinecap: "round", strokeLinejoin: "round" }, ...c);
 const autopilotIcon = svg(h("path", { d: "M12 2.5l2.2 5.3 5.3 2.2-5.3 2.2L12 17.5l-2.2-5.3L4.5 10l5.3-2.2z", fill: "currentColor", stroke: "none" }), h("path", { d: "M18.5 15.5l.9 2.1 2.1.9-2.1.9-.9 2.1-.9-2.1-2.1-.9 2.1-.9z", fill: "currentColor", stroke: "none" }));
 
-// A real-pair match is different from a timing change. Steady pans can
-// accumulate many matches without needing any correction.
+// Neither matched pairs nor requests for a late camera sample confirm
+// a timing correction. Motion Lock is the current turn's delay in ticks.
 function Pulse({ eng, paused, on, game }) {
   const available = game && on;
   const status = !on ? "Off" : !game ? "Idle" : eng.steam_ui && !paused ? "Steam menu" : ({
@@ -43,8 +43,11 @@ function Pulse({ eng, paused, on, game }) {
   })[eng.input_source] || "—";
   const retimed = num(eng.input_retimed), braked = num(eng.input_braked);
   const corrections = retimed === null || braked === null ? null : retimed + braked;
-  return h(Card, { title: "KEDAVRA PULSE", cls: "pulse" },
+  const lock = !available || (eng.steam_ui && !paused) ? "—"
+    : eng.motion_lock === 0 ? "Idle" : eng.motion_lock === 1 ? "1 tick" : eng.motion_lock === 2 ? "2 ticks" : "—";
+  return h(Card, { title: "KEDAVRA PULSE 2.0", cls: "pulse" },
     h(Row, { k: available && paused ? "Right stick (last)" : "Right stick", v: status, first: true }),
+    h(Row, { k: available && paused ? "Motion Lock (last)" : "Motion Lock", v: lock }),
     h(Row, { k: "Matched pairs", v: available ? fmt(eng.pulse_turns) : "—" }),
     h(Row, { k: "Timing corrections", v: available ? fmt(corrections) : "—" }));
 }
@@ -86,10 +89,10 @@ function Dash({ s, act, busy }) {
 }
 
 function Gate({g,act,busy,version}) {
-  const reboot=g.state==="reboot";
+  const reboot=g.state==="reboot", update=g.update && !g.replace;
   const tiles=(a,b)=>h("div",{className:"steps"},h("div",{className:"st "+a},h("b",null,"1"),"Install"),h("div",{className:"st "+b},h("b",null,"2"),"Reboot"),h("div",{className:"st"},h("b",null,"3"),"Play"));
   const label=reboot?"Reboot now":g.replace?"Replace engine":g.state==="failed"?"Try again":g.update?"Update engine":"Install engine";
-  return h("div",{className:"card hero col gate"},h("img",{className:"wolf",src:LOGO}),h("div",{className:"gh"},reboot?"Reboot to start the engine":g.replace?"Replace the KEDAVRA engine":"Install the KEDAVRA engine"),h("div",{className:"gp"},reboot?"Installed. Gamescope KEDAVRA starts with the next boot.":g.replace?"Replace the previous engine and reboot once.":"Install the generation-only engine, then reboot."),tiles(reboot?"done":"on",reboot?"on":""),h(Focusable,{className:"btn red",label,disabled:busy,onClick:()=>act(reboot?"reboot":"engine_install")},busy?"Applying…":label),g.error?h("div",{className:"note bad"},g.error):null,h("div",{className:"small"},"GFG Eclipse " + version));
+  return h("div",{className:"card hero col gate"},h("img",{className:"wolf",src:LOGO}),h("div",{className:"gh"},reboot?"Reboot to start the engine":g.replace?"Replace the KEDAVRA engine":update?"Update the KEDAVRA engine":"Install the KEDAVRA engine"),h("div",{className:"gp"},reboot?"Installed. Gamescope KEDAVRA starts with the next boot.":g.replace?"Replace the previous engine and reboot once.":update?"Update the engine, then reboot to start Eclipse "+version+".":"Install the generation-only engine, then reboot."),tiles(reboot?"done":"on",reboot?"on":""),h(Focusable,{className:"btn red",label,disabled:busy,onClick:()=>act(reboot?"reboot":"engine_install")},busy?"Applying…":label),g.error?h("div",{className:"note bad"},g.error):null,h("div",{className:"small"},"GFG Eclipse " + version));
 }
 // Keep the panel unmounted when Decky allows it. Some versions also
 // retain a mounted view across QAM transitions.

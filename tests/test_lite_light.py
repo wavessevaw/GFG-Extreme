@@ -60,14 +60,15 @@ class Panel(unittest.IsolatedAsyncioTestCase):
         plugin.device = "Steam Deck OLED"
         plugin.settings = types.SimpleNamespace(data={"mode":"balanced","hud":True})
         plugin.state = {"game":True, "dock":False, "engine":{"state":"active","transfer":"pq",
-                        "multiplier":3, "flip_gen":42}, "governor":{"tdp_w":None,
+                        "multiplier":3, "flip_gen":42, "motion_lock":2, "pulse_lead_samples":41}, "governor":{"tdp_w":None,
                         "observed_tdp_w":8.5, "journal":[1,2]}, "live":{"fps":0,"pace":.97},
                         "sensors":{"fan_rpm":0}, "power":{"energy_uwh":42}}
         complete = await plugin.get_state()
         compact = await plugin.get_state(True)
         self.assertIn("power",complete["live"])
         self.assertNotIn("power",compact["live"])
-        self.assertEqual(compact["live"]["engine"], {"state":"active","transfer":"pq","multiplier":3})
+        self.assertEqual(compact["live"]["engine"], {"state":"active","transfer":"pq","multiplier":3,"motion_lock":2})
+        self.assertEqual(complete["live"]["engine"]["pulse_lead_samples"],41)
         self.assertEqual(compact["live"]["governor"], {"tdp_w":None,"observed_tdp_w":8.5})
         self.assertEqual(compact["live"]["live"]["fps"],0)
         self.assertEqual(compact["live"]["sensors"]["fan_rpm"],0)

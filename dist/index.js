@@ -2,7 +2,7 @@
 // @ts-ignore
 
 // Prevents it from being duplicated in output.
-const manifest = {"name":"GFG Eclipse","author":"Eugenio Segala","flags":["root"],"api_version":1,"publish":{"tags":["frame-generation","framegen","gamescope","kedavra","steam-deck","gfg-extreme"],"description":"Hybrid interpolation and short extrapolation in Gamescope with automatic Kedavra Pulse camera timing and an in-game HUD. SteamOS manages power."}};
+const manifest = {"name":"GFG Eclipse","author":"Eugenio Segala","flags":["root"],"api_version":1,"publish":{"tags":["frame-generation","framegen","gamescope","kedavra","steam-deck","gfg-extreme"],"description":"Hybrid interpolation and short extrapolation in Gamescope with automatic Kedavra Pulse 2.0 camera timing, Motion Lock and an in-game HUD. SteamOS manages power."}};
 const API_VERSION = 2;
 const internalAPIConnection = window.__DECKY_SECRET_INTERNALS_DO_NOT_USE_OR_YOU_WILL_BE_FIRED_deckyLoaderAPIInit;
 // Initialize
@@ -172,10 +172,12 @@ function Pulse({ eng, paused, on, game }) {
   }[eng.input_source] || "\u2014";
   const retimed = num(eng.input_retimed), braked = num(eng.input_braked);
   const corrections = retimed === null || braked === null ? null : retimed + braked;
+  const lock = !available || eng.steam_ui && !paused ? "\u2014" : eng.motion_lock === 0 ? "Idle" : eng.motion_lock === 1 ? "1 tick" : eng.motion_lock === 2 ? "2 ticks" : "\u2014";
   return h(
     Card,
-    { title: "KEDAVRA PULSE", cls: "pulse" },
+    { title: "KEDAVRA PULSE 2.0", cls: "pulse" },
     h(Row, { k: available && paused ? "Right stick (last)" : "Right stick", v: status, first: true }),
+    h(Row, { k: available && paused ? "Motion Lock (last)" : "Motion Lock", v: lock }),
     h(Row, { k: "Matched pairs", v: available ? fmt(eng.pulse_turns) : "\u2014" }),
     h(Row, { k: "Timing corrections", v: available ? fmt(corrections) : "\u2014" })
   );
@@ -240,10 +242,10 @@ function Dash({ s, act, busy }) {
   );
 }
 function Gate({ g, act, busy, version }) {
-  const reboot = g.state === "reboot";
+  const reboot = g.state === "reboot", update = g.update && !g.replace;
   const tiles = (a, b) => h("div", { className: "steps" }, h("div", { className: "st " + a }, h("b", null, "1"), "Install"), h("div", { className: "st " + b }, h("b", null, "2"), "Reboot"), h("div", { className: "st" }, h("b", null, "3"), "Play"));
   const label = reboot ? "Reboot now" : g.replace ? "Replace engine" : g.state === "failed" ? "Try again" : g.update ? "Update engine" : "Install engine";
-  return h("div", { className: "card hero col gate" }, h("img", { className: "wolf", src: LOGO }), h("div", { className: "gh" }, reboot ? "Reboot to start the engine" : g.replace ? "Replace the KEDAVRA engine" : "Install the KEDAVRA engine"), h("div", { className: "gp" }, reboot ? "Installed. Gamescope KEDAVRA starts with the next boot." : g.replace ? "Replace the previous engine and reboot once." : "Install the generation-only engine, then reboot."), tiles(reboot ? "done" : "on", reboot ? "on" : ""), h(Focusable, { className: "btn red", label, disabled: busy, onClick: () => act(reboot ? "reboot" : "engine_install") }, busy ? "Applying\u2026" : label), g.error ? h("div", { className: "note bad" }, g.error) : null, h("div", { className: "small" }, "GFG Eclipse " + version));
+  return h("div", { className: "card hero col gate" }, h("img", { className: "wolf", src: LOGO }), h("div", { className: "gh" }, reboot ? "Reboot to start the engine" : g.replace ? "Replace the KEDAVRA engine" : update ? "Update the KEDAVRA engine" : "Install the KEDAVRA engine"), h("div", { className: "gp" }, reboot ? "Installed. Gamescope KEDAVRA starts with the next boot." : g.replace ? "Replace the previous engine and reboot once." : update ? "Update the engine, then reboot to start Eclipse " + version + "." : "Install the generation-only engine, then reboot."), tiles(reboot ? "done" : "on", reboot ? "on" : ""), h(Focusable, { className: "btn red", label, disabled: busy, onClick: () => act(reboot ? "reboot" : "engine_install") }, busy ? "Applying\u2026" : label), g.error ? h("div", { className: "note bad" }, g.error) : null, h("div", { className: "small" }, "GFG Eclipse " + version));
 }
 var useVisible = typeof api.useQuickAccessVisible === "function" ? api.useQuickAccessVisible : () => true;
 function sameView(a, b) {

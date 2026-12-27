@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """One acknowledged presentation policy. No power actuator or sensor loop."""
 import time
+from .kedavra import compatible_status
 from .policy import Policy, PolicyCoordinator
 from .rates import Rates, live_for
 
@@ -9,9 +10,9 @@ HALF_REFRESH = Policy(2, 0, 0)
 
 
 def valid(st):
-    if not (st.get("fresh") and st.get("lite_capable") and st.get("predictive_version") == 8):
+    if not st.get("fresh") or not compatible_status(st):
         return False
-    for key in ("pulse_turns", "time_ns", "policy", "req_multiplier", "req_base_fps", "req_auto_floor",
+    for key in ("time_ns", "policy", "req_multiplier", "req_base_fps", "req_auto_floor",
                 "app_id", "refresh_ns"):
         if type(st.get(key)) is not int or not 0 <= st[key] <= 0xffffffffffffffff:
             return False
@@ -65,9 +66,10 @@ class Eclipse:
             self.rates = Rates()
             if self.last_live and 0 <= now-self.last_live[0] <= 5:
                 live = dict(self.last_live[1], paused=True)
-                # No axis data survives the Steam overlay. Keep the last
-                # source label alongside the short-lived paused reading.
-                engine["input_source"] = self.last_live[2].get("input_source")
+                # The menu interrupts both stick sampling and turn tracking.
+                # Preserve the last labels, but leave session totals current.
+                for key in ("input_source", "motion_lock"):
+                    engine[key] = self.last_live[2].get(key)
         elif live["fps"] is not None:
             self.last_live = now, live, engine
         return {"app":app, "game":bool(app), "refresh":hz, "live":live,
@@ -92,10 +94,21 @@ class Eclipse:
     def _engine_view(st):
         keys = ("lite_capable", "state", "fresh", "steam_ui", "output_height", "transfer",
                 "multiplier", "cap_fps", "predictive", "predictive_version", "pulse_turns",
-                "input_source", "input_confidence", "input_pairs", "input_braked", "input_retimed",
+                "input_source", "input_confidence", "input_pairs",
                 "gpu_us_avg", "predict_delay_slots", "predict_cooldown", "predict_pressure",
                 "predict_bridge", "predict_project", "predict_settle", "predict_late", "predict_duplicate",
                 "predict_cut", "predict_quiet", "flip_real", "flip_gen", "flip_repeat",
                 "flip_unknown", "flip_missed", "flip_uneven", "flip_ontime", "flip_ns",
                 "predict_queued_bridge", "shutter_pause", "predict_current_pair")
-        return {key: st[key] for key in keys if key in st}
+        view = {key: st[key] for key in keys if key in st}
+        # Optional diagnostics never gate the controller. A requested camera
+        # lead is neither a verified GPU correction nor a presented frame.
+        for key in ("input_braked", "input_retimed", "motion_locks", "projection_checks",
+                    "projection_misses", "pulse_lead_samples", "motion_safety"):
+            value = st.get(key)
+            if type(value) is int and 0 <= value <= 0xffffffffffffffff:
+                view[key] = value
+        lock = st.get("motion_lock")
+        if type(lock) is int and 0 <= lock <= 2:
+            view["motion_lock"] = lock
+        return view

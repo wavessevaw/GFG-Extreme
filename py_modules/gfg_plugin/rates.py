@@ -1,6 +1,7 @@
 """Frame cadence counters used by the Governor and Dash."""
 import math
 from typing import Any, Dict, Optional
+from .kedavra import PREDICTIVE_VERSION
 
 def _num(v: Any) -> Optional[float]:
     if isinstance(v, bool) or not isinstance(v, (int, float)) or v < 0:
@@ -109,7 +110,7 @@ def live_for(st: Dict[str, Any], rates: Optional[Dict[str, float]]) -> Dict[str,
         # Path counters are decisions in this measurement interval. Only
         # confirmed flips contribute to the output rate.
         paths = {}
-        if st.get("predictive_version") == 8:
+        if st.get("predictive_version") == PREDICTIVE_VERSION:
             paths = {"interpolating": rates.get("predict_bridge",0) + rates.get("predict_settle",0) > 0,
                      "extrapolating": rates.get("predict_project",0) > 0}
         return {**paths, "fps": lower, "real": real, "output_lower":lower,

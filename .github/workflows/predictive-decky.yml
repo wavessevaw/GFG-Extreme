@@ -1,15 +1,15 @@
-name: Eclipse Decky
+name: Eclipse 2 beta Decky
 on:
   push:
-    branches: [release/eclipse-1.0.2]
+    branches: [experiment/eclipse-2.0]
     paths: ['.github/workflows/predictive-decky.yml']
 permissions:
   actions: read
   contents: read
 env:
-  NATIVE_RUN: "52020266358"
-  NATIVE_COMMIT: 4ef4a9151d9e97c681d638f702502ef2d5ac591e
-  ENGINE_SHA: 2eb39fe5b29e5dd2c49a7fecbe0425544eb0205e
+  NATIVE_RUN: "52089166380"
+  NATIVE_COMMIT: 02b1ddf64f986f353db4c77c897fb24eb70f6319
+  ENGINE_SHA: 897924d70341f90ed8b68bd6d5370bb3fc121a95
 jobs:
   package:
     runs-on: ubuntu-24.04
@@ -30,8 +30,8 @@ jobs:
           [[ "$NATIVE_RUN" =~ ^[0-9]+$ ]]
           test "$(gh run view "$NATIVE_RUN" --json headSha,conclusion --jq '.headSha + ":" + .conclusion')" = "$NATIVE_COMMIT:success"
           git diff --exit-code "$NATIVE_COMMIT" HEAD -- .github/workflows/predictive-engine.yml tools/audit41/stack.c tools/audit41/build_bench.sh
-          curl -fLSs --retry 3 https://github.com/wavessevaw/GFG-Extreme/releases/download/v1.0.1-Eclipse/GFG-Eclipse-1.0.1.zip -o control.zip
-          echo "186b6cef89a34e020d8a1cfaa62e18f51327c9910ff5094b4b6585f96d95450d  control.zip" | sha256sum -c -
+          curl -fLSs --retry 3 https://github.com/wavessevaw/GFG-Extreme/releases/download/v1.0.2-Eclipse/GFG-Eclipse-1.0.2.zip -o control.zip
+          echo "ee77969a4929cc1ecc087de173b276022248e314e3343d2c1479e89243627314  control.zip" | sha256sum -c -
           unzip -q control.zip -d "$RUNNER_TEMP/base"
           echo "BASE=$RUNNER_TEMP/base/GFG-Eclipse" >> "$GITHUB_ENV"
       - uses: actions/download-artifact@v4
@@ -50,7 +50,7 @@ jobs:
           tar -xzf engine-input.tar.gz
           for p in bench/*.spv; do spirv-val --target-env vulkan1.3 --scalar-block-layout "$p"; done
           grep -aFq predictive_version runtime/bin/gamescope
-          test "$(cat runtime/VERSION)" = kedavra-1.0.2
+          test "$(cat runtime/VERSION)" = kedavra-2.0.0-beta.1
           python3 -m unittest discover -s tests
           bash scripts/build_lite.sh "$PWD/runtime" out
           unzip -q out/*.zip -d "$RUNNER_TEMP/new"
@@ -100,18 +100,8 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: wavessevaw/GSF_Kedavra
-          ref: 330811c3798687acfc73af4a8d03584d01efeedd
+          ref: 2eb39fe5b29e5dd2c49a7fecbe0425544eb0205e
           path: control-engine
-      - uses: actions/checkout@v4
-        with:
-          repository: wavessevaw/GSF_Kedavra
-          ref: 501dbd126ad321862baa6f4fc71fd1433c303e47
-          path: pro-engine
-      - uses: actions/checkout@v4
-        with:
-          repository: wavessevaw/GSF_Kedavra
-          ref: 885989424d041cae0859bdac1477e7e4e97516a7
-          path: lite-engine
       - uses: actions/checkout@v4
         with:
           repository: wavessevaw/GSF_Kedavra
@@ -122,20 +112,64 @@ jobs:
           name: predictive-engine
           run-id: ${{ env.NATIVE_RUN }}
           github-token: ${{ github.token }}
-      - name: Compare both panel clocks, late sources and the official Pro, Lite and Eclipse releases
-        shell: bash
+      - name: Replay 1.0.2 and beta on identical input and test Pulse release
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y libcairo2 ffmpeg fonts-dejavu-core libvulkan-dev mesa-vulkan-drivers python3-numpy python3-opencv python3-pil
-          export PATH="/usr/bin:$PATH"
-          curl -fLSs --retry 3 https://github.com/wavessevaw/GFG-Extreme/releases/download/v1.0.1-Eclipse/GFG-Eclipse-1.0.1.zip -o control.zip
-          echo "186b6cef89a34e020d8a1cfaa62e18f51327c9910ff5094b4b6585f96d95450d  control.zip" | sha256sum -c -
+          sudo apt-get install -y libcairo2 fonts-dejavu-core libvulkan-dev mesa-vulkan-drivers python3-numpy python3-opencv
+          curl -fLSs --retry 3 https://github.com/wavessevaw/GFG-Extreme/releases/download/v1.0.2-Eclipse/GFG-Eclipse-1.0.2.zip -o control.zip
+          echo "ee77969a4929cc1ecc087de173b276022248e314e3343d2c1479e89243627314  control.zip" | sha256sum -c -
           unzip -q control.zip -d "$RUNNER_TEMP/base"
           tar -xzf engine-input.tar.gz
           export VK_ICD_FILENAMES=$(find /usr/share/vulkan/icd.d -name 'lvp*.json' | head -1)
           test -f "$VK_ICD_FILENAMES"
-          bash tools/eclipse102/visual.sh "$RUNNER_TEMP/base/GFG-Eclipse/runtime/bin/gamescope" bench "$RUNNER_TEMP/pan"
+          export LP_NUM_THREADS=3 OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=2
+          d="$RUNNER_TEMP/pan"
+          mkdir -p "$d"/{visual,old,new,stick}
+          /usr/bin/python3 tools/eclipse101/modules.py "$RUNNER_TEMP/base/GFG-Eclipse/runtime/bin/gamescope" docs/eclipse-1.0.2/shaders.json "$d/old"
+          bash control-engine/kedavra/predictive/trace_build.sh "$d/old"
+          bash engine/kedavra/predictive/trace_build.sh "$d/new"
+          cp bench/kfg_*.spv "$d/new/"
+          cp "$d/new"/{trace,kfg_*.spv} "$d/stick/"
+          g++ -std=c++17 -O3 -ffp-contract=off -fopenmp -Wno-narrowing tools/eclipse101/market.cpp -l:libcairo.so.2 -o "$d/market"
+          "$d/market" 72 .012 >"$d/visual/market90.raw"
+          "$d/market" 48 .018 >"$d/visual/market60.raw"
+          /usr/bin/python3 tools/eclipse2/check.py "$d"
       - uses: actions/upload-artifact@v4
         with:
           name: Eclipse-camera-comparison
           path: ${{ runner.temp }}/pan/review/
+
+  test-download:
+    needs: [package, visual]
+    permissions:
+      contents: write
+      actions: read
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: GFG-Eclipse-Decky
+          path: out
+      - uses: actions/download-artifact@v4
+        with:
+          name: Eclipse-camera-comparison
+          path: out
+      - name: Stage the verified ZIP and comparison on a new experimental branch
+        run: |
+          cd out
+          zip=GFG-Eclipse-2.0.0-beta.1.zip
+          sha256sum -c SHA256SUMS.txt
+          sha256sum "$zip" | cmp SHA256SUMS.txt -
+          unzip -tq "$zip"
+          cd ..
+          git config user.name wavessevaw
+          git config user.email 135332888+wavessevaw@users.noreply.github.com
+          export GIT_INDEX_FILE="$RUNNER_TEMP/out.index"
+          git read-tree --empty
+          for name in "$zip" SHA256SUMS.txt frames.csv; do
+            blob=$(git hash-object -w "out/$name")
+            git update-index --add --cacheinfo 100644 "$blob" "$name"
+          done
+          sha=$(git commit-tree "$(git write-tree)" -m "Eclipse 2.0.0-beta.1 experimental Decky build from $GITHUB_SHA")
+          git push origin "$sha:refs/heads/experiment/eclipse-2.0-download"

@@ -27,7 +27,7 @@ PLUGIN_DIR = Path(__file__).resolve().parent.parent.parent
 # snapshot intact, including presentation and timing counters.
 _DASH_FIELDS = {
     "engine": ("state", "steam_ui", "multiplier", "transfer", "pulse_turns", "input_source", "predict_project", "predict_bridge", "predict_settle",
-               "input_confidence", "input_braked", "input_retimed", "predict_delay_slots", "predict_cooldown"),
+               "input_confidence", "input_braked", "input_retimed", "motion_lock", "predict_delay_slots", "predict_cooldown"),
     "live": ("fps", "real", "pace", "paused", "interpolating", "extrapolating"),
     "pilot": ("phase", "reason", "point"),
     "policy": ("state", "message"),

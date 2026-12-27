@@ -18,6 +18,8 @@ def render(root,model,case):
     if timing.isnumeric():
         rate=int(timing)
         ticks=[(hz*i+rate-1)//rate for i in range(len(src)) if (hz*i+rate-1)//rate<len(src)]
+    elif timing=='bursts':
+        ticks=[0,2,4,6,9,14,16,19,21,25,30,32,35,39,42,44,46]
     elif timing=='uneven':
         ticks=[0,2,4,6,10,12,15,19,21,23,26,30,34,36,38,40,42,44,46]
     else:

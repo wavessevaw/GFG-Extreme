@@ -1,4 +1,4 @@
-"""Eclipse 1.0 migration, display fields and read-only input."""
+"""Eclipse migration, display fields and read-only input."""
 from pathlib import Path
 import json
 import tempfile
@@ -31,17 +31,26 @@ class PulseTest(unittest.TestCase):
         self.assertTrue(result["update"])
         self.assertFalse(result["replace"])
 
-    def test_patch_upgrade_and_reboot(self):
-        old, new = "kedavra-1.0.1", "kedavra-1.0.2"
-        result = gate(old, new, True, "before", {})
-        self.assertEqual(result["state"], "install")
-        self.assertTrue(result["update"])
-        self.assertFalse(result["replace"])
+    def test_upgrade_and_reboot(self):
+        new = "kedavra-2.0.0-beta.1"
+        for old in ("kedavra-1.0.0", "kedavra-1.0.1", "kedavra-1.0.2"):
+            result = gate(old, new, True, "before", {})
+            self.assertEqual(result["state"], "install")
+            self.assertTrue(result["update"])
+            self.assertFalse(result["replace"])
         record = {"version": new, "boot_id": "before"}
         self.assertEqual(gate(new, new, True, "before", record)["state"], "reboot")
         self.assertEqual(gate(new, new, True, "after", record)["state"], "ready")
         self.assertTrue(gate("kedavra-4.1.2-Lite", new, True, "before", {})["replace"])
 
     def test_counters_only(self):
-        s=dict(pulse_turns=1,input_braked=1,input_retimed=0,input_source="virtual")
+        s=dict(pulse_turns=1,input_braked=1,input_retimed=0,input_source="virtual",
+               motion_lock=2,motion_locks=7,projection_checks=9,projection_misses=3,
+               pulse_lead_samples=41,motion_safety=2)
         self.assertEqual(Eclipse._engine_view(dict(s,axes=[0,0],buttons=123)),s)
+
+    def test_missing_or_malformed_diagnostics_do_not_look_like_a_lock(self):
+        for value in (None, -1, 3, 1.0, False, "2", []):
+            self.assertNotIn("motion_lock", Eclipse._engine_view({"motion_lock":value}))
+        self.assertEqual(Eclipse._engine_view(dict(motion_locks=-1, projection_checks=True,
+                         pulse_lead_samples=2**64, motion_safety="0", motion_lock=0)), {"motion_lock":0})
