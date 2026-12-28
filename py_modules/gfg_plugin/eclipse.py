@@ -68,7 +68,7 @@ class Eclipse:
                 live = dict(self.last_live[1], paused=True)
                 # The menu interrupts both stick sampling and turn tracking.
                 # Preserve the last labels, but leave session totals current.
-                for key in ("input_source", "motion_lock"):
+                for key in ("input_source", "motion_lock", "cap_fps"):
                     engine[key] = self.last_live[2].get(key)
         elif live["fps"] is not None:
             self.last_live = now, live, engine

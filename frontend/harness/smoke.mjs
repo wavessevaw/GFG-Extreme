@@ -11,11 +11,11 @@ const manifest = JSON.parse(fs.readFileSync(path.join(pluginRoot,"plugin.json"),
 const app = fs.readFileSync(path.join(pluginRoot,"dist/index.js"),"utf8");
 const rb = await build({ stdin: { contents: 'import * as React from "react"; import { createRoot } from "react-dom/client"; window.React = React; window.__createRoot = createRoot;', resolveDir: root }, bundle: true, format: "iife", write: false, define: { "process.env.NODE_ENV": '"production"' } });
 const state = {
- version: "2.0.0-beta.1", mode: "autopilot", device: "Steam Deck OLED", gate: {state: "ready"},
+ version: "2.0.0-beta.2", mode: "autopilot", device: "Steam Deck OLED", gate: {state: "ready"},
  live: {
   app: 12345, game: true, refresh: 90, policy: {state: "confirmed"},
   live: {fps: 90, real: 30, pace: 1, interpolating: true, extrapolating: true},
-  engine: {state:"active", transfer:"sdr", input_source:"virtual", pulse_turns:38, motion_lock:2,
+  engine: {state:"active", cap_fps:45, transfer:"sdr", input_source:"virtual", pulse_turns:38, motion_lock:2,
    motion_locks:11, pulse_lead_samples:31, projection_checks:10, projection_misses:2, motion_safety:1,
    input_retimed:7, input_braked:2, predict_project:19, predict_bridge:33, predict_settle:8}
  }
@@ -83,6 +83,8 @@ if(await page.locator(".ring").count()!==1 || await page.locator(".ring svg").ge
  || await page.locator(".tile.mode.on .mico svg").count()!==1)throw Error("classic ring and mode tile required");
 if(await page.locator(".tile.mode").evaluate(el=>el.clientHeight<38 || el.clientHeight>62))throw Error("mode tile height");
 if(await page.locator(".ring .big").textContent()!=="90")throw Error("measured output missing");
+const hasCap = cap => page.locator(".hero .st p", {hasText:"Base cap " + cap}).count();
+if(!await hasCap(45) || await page.locator(".ring .sm").textContent()!=="30 REAL")throw Error("cap confused with source rate");
 const pulse=async()=>(await page.locator(".pulse .v").allTextContents()).join("/");
 if(await page.locator(".pulse .sec").textContent()!=="KEDAVRA PULSE 2.0" ||
    await pulse()!=="Connected/2 ticks/38/9")throw Error("Pulse 2.0 feedback");
@@ -93,24 +95,27 @@ const update = fn => page.evaluate(fn);
 await update(()=>{
  __state.device="Steam Deck LCD";
  __state.live.refresh=60;
+ __state.live.engine.cap_fps=30;
  __state.live.engine.motion_lock=1;
  __state.live.live={fps:60,real:30,pace:1,interpolating:true,extrapolating:false};
 });
 await page.waitForFunction(()=>document.querySelector(".ring .big").textContent==="60");
-if(await page.locator(".ring .sm").textContent()!=="30 REAL" || await page.locator(".phase .on").count()!==1 ||
+if(!await hasCap(30) || await page.locator(".ring .sm").textContent()!=="30 REAL" || await page.locator(".phase .on").count()!==1 ||
    await pulse()!=="Connected/1 tick/38/9")throw Error("LCD 30 to 60");
 await update(()=>{
  __state.device="Steam Deck OLED";
  __state.live.refresh=80;
+ __state.live.engine.cap_fps=40;
  __state.live.engine.motion_lock=0;
  __state.live.live={fps:80,real:40,pace:1,interpolating:true,extrapolating:false};
 });
 await page.locator(".st h3",{hasText:"80 Hz"}).waitFor();
-if(await page.locator(".ring .big").textContent()!=="80" || await page.locator(".ring .sm").textContent()!=="40 REAL" ||
+if(!await hasCap(40) || await page.locator(".ring .big").textContent()!=="80" || await page.locator(".ring .sm").textContent()!=="40 REAL" ||
    await pulse()!=="Connected/Idle/38/9")throw Error("OLED 40 to 80");
 if(outDir)await page.locator("#r").screenshot({animations:"disabled",path:path.join(outDir,"oled80.png")});
 await update(()=>{
  __state.live.refresh=90;
+ __state.live.engine.cap_fps=45;
  __state.live.engine.motion_lock=1;
  __state.live.live={fps:85,real:41,paused:true,pace:.998,interpolating:true,extrapolating:false};
  __state.live.engine.steam_ui=true;
@@ -118,6 +123,7 @@ await update(()=>{
  window.appStore={GetAppOverviewByAppID:()=>({display_name:"A game with a very long title".repeat(12)})};
 });
 await page.locator(".ring .sm",{hasText:"LAST FPS"}).waitFor();
+if(!await hasCap(45))throw Error("missing last cap");
 if(await page.locator(".phase .on").allTextContents().then(x=>x.join("/"))!=="INTERPOLATION")throw Error("phase stuck on despite inactive interval");
 if(await pulse()!=="Connected/1 tick/49/9" || !await page.locator(".pulse").getByText("Motion Lock (last)").count()
  || !await page.locator(".pulse").getByText("Right stick (last)",{exact:false}).count())throw Error("overlay counter reset");
@@ -131,6 +137,7 @@ await update(()=>{
  __state.live.engine.input_source="off";
 });
 await page.locator(".st h3",{hasText:"Steam menu"}).waitFor();
+if(await hasCap(45))throw Error("stale cap in Steam UI");
 if(await page.locator(".phase .on").count() || await page.locator(".ring .big").textContent()!=="—")throw Error("stale overlay output");
 if(await pulse()!=="Steam menu/—/49/9")throw Error("stale overlay lock");
 await update(()=>{
@@ -154,6 +161,7 @@ for(const label of ["Disable generation","Enable generation","Disable generation
 }
 await page.getByRole("button",{name:"Enable generation",exact:true}).waitFor();
 if(await pulse()!=="Off/—/—/—")throw Error("stale Pulse status when off");
+if(await hasCap(45))throw Error("stale cap when off");
 if(outDir)await page.locator("#r").screenshot({animations:"disabled",path:path.join(outDir,"off.png")});
 await page.evaluate(()=>window.__state.gate={state:"install",update:true,replace:false});
 const upgrade=page.getByRole("button",{name:"Update engine",exact:true});

@@ -16,7 +16,7 @@ from gfg_plugin.lite_hud import Hud, items_for
 class EclipseTests(unittest.TestCase):
     def setUp(self):
         self.st = dict(app_id=123, time_ns=10**9, policy=0, req_multiplier=0, req_auto_floor=0,
-                       req_base_fps=0, lite_capable=True, predictive_version=9, fresh=True,
+                       req_base_fps=0, lite_capable=True, predictive_version=10, fresh=True,
                        refresh_ns=11111111, state="active", pulse_turns=0, input_source="virtual",
                        input_confidence=81, steam_ui=False, predictive=True,
                        flips=0, sources=0, real=0, gen=0, repeat=0, flip_real=0, flip_gen=0,
@@ -63,8 +63,9 @@ class EclipseTests(unittest.TestCase):
 
     def test_x2_lcd_and_oled_panel_change(self):
         self.assertIn("controller", self.step(predictive_version=8))
+        self.assertIn("controller", self.step(predictive_version=9))
         self.assertFalse(self.writes)
-        self.step(predictive_version=9, refresh_ns=16666667)
+        self.step(predictive_version=10, refresh_ns=16666667)
         self.step()
         view=self.step(sources=30,flips=60,flip_real=30,flip_gen=30,predict_bridge=30,
                        predict_current_pair=8)
@@ -108,17 +109,19 @@ class EclipseTests(unittest.TestCase):
     def test_pause_has_labeled_short_lived_reading_and_cannot_leak_across_games(self):
         self.step()
         self.step()
-        self.step(sources=31, flip_real=31, flip_gen=57, flip_repeat=2, motion_lock=2)
-        peek=self.step(steam_ui=True,input_source="off",motion_lock=0,pulse_turns=41)
+        self.step(sources=31, flip_real=31, flip_gen=57, flip_repeat=2, motion_lock=2, cap_fps=45)
+        peek=self.step(steam_ui=True,input_source="off",motion_lock=0,pulse_turns=41,cap_fps=0)
         self.assertTrue(peek["live"]["paused"])
         self.assertEqual(peek["live"]["fps"],88)
         self.assertEqual(peek["engine"]["input_source"],"virtual")
         self.assertEqual(peek["engine"]["motion_lock"],2)
+        self.assertEqual(peek["engine"]["cap_fps"],45)
         self.assertEqual(peek["engine"]["pulse_turns"],41)
         self.now+=6
         expired=self.step()
         self.assertIsNone(expired["live"]["fps"])
         self.assertEqual(expired["engine"]["motion_lock"],0)
+        self.assertEqual(expired["engine"]["cap_fps"],0)
         self.assertIsNone(self.step(app_id=888,steam_ui=False)["live"]["real"])
         for _ in range(11):
             self.step(app_id=769)
@@ -140,12 +143,12 @@ class EclipseTests(unittest.TestCase):
 
     def test_conflict_invalid_or_old_engine_never_writes(self):
         for key,value in (("app_id",True),("time_ns",None),("policy","0"),("predictive_version",5),
-                         ("predictive_version",9.0),("pulse_turns",True),("pulse_turns",-1)):
+                         ("predictive_version",10.0),("pulse_turns",True),("pulse_turns",-1)):
             self.assertFalse(valid({**self.st,key:value}))
         self.step(fresh=False)
         self.step(fresh=True,predictive_version=5)
         self.ctl.controller_lease.active=lambda:False
-        self.step(predictive_version=9)
+        self.step(predictive_version=10)
         self.assertEqual(self.writes,[])
         self.ctl.input_assist.assert_not_called()
 

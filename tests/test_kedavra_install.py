@@ -269,8 +269,19 @@ class InstallerTest(unittest.TestCase):
         (state / "healthy").unlink()
         self.assertFalse(self.inst.mark_healthy())
 
+    def test_eclipse_upgrade_recognizes_both_stable_and_beta(self):
+        for old in ("kedavra-1.0.2", "kedavra-2.0.0-beta.1"):
+            with self.subTest(old=old):
+                (self.inst.bundle / "VERSION").write_text(old)
+                self.inst.install()
+                (self.inst.bundle / "VERSION").write_text("kedavra-2.0.0-beta.2")
+                result = self.inst.install()
+                self.assertFalse(result["replaced_previous"])
+                self.assertEqual(self.inst.installed_version(), "kedavra-2.0.0-beta.2")
+                self.assertEqual(self.inst.target.read_text(), "stock")
+
     def test_eclipse_does_not_confirm_a_previous_engine(self):
-        (self.inst.bundle / "VERSION").write_text("kedavra-2.0.0-beta.1")
+        (self.inst.bundle / "VERSION").write_text("kedavra-2.0.0-beta.2")
         self.inst.install()
         (self.inst.state / "trial").touch()
         self.inst.target.unlink()
@@ -285,9 +296,11 @@ class InstallerTest(unittest.TestCase):
         self.assertFalse(self.inst.mark_healthy())
         st.write_text('{"lite_capable":true,"predictive_version":8,"pulse_turns":0}')
         self.assertFalse(self.inst.mark_healthy())
-        st.write_text('{"lite_capable":true,"predictive_version":9,"pulse_turns":false}')
-        self.assertFalse(self.inst.mark_healthy())
         st.write_text('{"lite_capable":true,"predictive_version":9,"pulse_turns":0}')
+        self.assertFalse(self.inst.mark_healthy())
+        st.write_text('{"lite_capable":true,"predictive_version":10,"pulse_turns":false}')
+        self.assertFalse(self.inst.mark_healthy())
+        st.write_text('{"lite_capable":true,"predictive_version":10,"pulse_turns":0}')
         self.assertTrue(self.inst.mark_healthy())
 
     def test_runtime_identity_after_atomic_switch(self):

@@ -198,8 +198,10 @@ function Dash({ s, act, busy }) {
     label: fmt(fps),
     sub: live.paused ? "LAST FPS" : real === null ? "FPS" : fmt(real, 0, " REAL")
   });
+  const cap = on && policy.state === "confirmed" && !fault && (live.paused || !eng.steam_ui && active) && Number.isInteger(eng.cap_fps) && eng.cap_fps > 0 && eng.cap_fps < hz ? eng.cap_fps : null;
   const details = [
     live.paused && real !== null && fmt(real, 0, " real FPS"),
+    cap !== null && "Base cap " + fmt(cap),
     pace !== null && fmt(pace * 100, 1, "% PACE"),
     !eng.steam_ui && eng.transfer && (eng.transfer === "sdr" ? "SDR" : "HDR")
   ].filter(Boolean).join(" \xB7 ");

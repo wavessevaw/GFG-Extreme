@@ -21,18 +21,18 @@ def plugin_only(files):
 
 
 a,b = plugin_only(old),plugin_only(new)
-previous = "1.0.2"
-version = "2.0.0-beta.1"
+previous = "2.0.0-beta.1"
+version = "2.0.0-beta.2"
 assert json.loads((base/"package.json").read_text())["version"] == previous
 assert (base/"runtime/VERSION").read_text().strip() == "kedavra-" + previous
-assert b'"predictive_version":8,' in (base/"runtime/bin/gamescope").read_bytes()
+assert b'"predictive_version":9,' in (base/"runtime/bin/gamescope").read_bytes()
 assert "py_modules/gfg_plugin/eclipse.py" in b
 assert not any("governor" in p or "kng" in p or "power" in p or "steamos_tdp" in p for p in b)
 for path in b:
     assert (source / path).read_bytes() == (final / path).read_bytes(), path
 assert old["runtime/bin/gamescope"] != new["runtime/bin/gamescope"]
 engine=(final/"runtime/bin/gamescope").read_bytes()
-assert b'"predictive_version":9,' in engine
+assert b'"predictive_version":10,' in engine
 for field in (b"pulse_turns", b"motion_lock", b"motion_locks", b"projection_checks",
               b"projection_misses", b"pulse_lead_samples", b"motion_safety"):
     assert b'"' + field + b'":' in engine, field
@@ -43,6 +43,7 @@ assert json.loads((final / "plugin.json").read_text())["name"] == "GFG Eclipse"
 assert json.loads((final / "package.json").read_text())["version"] == version
 sys.path.insert(0, str(final / "py_modules"))
 from gfg_plugin.engine_gate import gate
+from gfg_plugin.kedavra import compatible_status
 from gfg_plugin.kedavra.install import Installer, _run, LOADER
 from gfg_plugin import paths
 
@@ -50,7 +51,13 @@ from gfg_plugin import paths
 # gate correctly treats a newer, unknown runtime as a replacement.
 sys.path.insert(0, str(base))
 from py_modules.gfg_plugin.engine_gate import gate as previous_gate
+from py_modules.gfg_plugin.kedavra import compatible_status as previous_compatible
 from py_modules.gfg_plugin.kedavra.install import Installer as PreviousInstaller
+
+for protocol in (8, 9, 10):
+    status = dict(lite_capable=True, predictive_version=protocol, pulse_turns=0)
+    assert previous_compatible(status) == (protocol == 9)
+    assert compatible_status(status) == (protocol == 10)
 
 
 def run(argv, **kwargs):

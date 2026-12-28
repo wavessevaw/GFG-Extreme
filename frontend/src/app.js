@@ -65,7 +65,11 @@ function Dash({ s, act, busy }) {
     : live.paused ? "Last sample" : eng.steam_ui ? "Steam menu" : !active ? "Starting" : eng.predict_cooldown ? "Recovering" : "Active";
   const ring = h(Ring, { size: 176, stroke: 9, frac: hz ? (fps || 0) / hz : 0, label: fmt(fps),
     sub: live.paused ? "LAST FPS" : real === null ? "FPS" : fmt(real, 0, " REAL") });
+  // Show the engine's ceiling, separate from the measured source rate.
+  const cap = on && policy.state === "confirmed" && !fault && (live.paused || (!eng.steam_ui && active))
+    && Number.isInteger(eng.cap_fps) && eng.cap_fps > 0 && eng.cap_fps < hz ? eng.cap_fps : null;
   const details = [live.paused && real !== null && fmt(real, 0, " real FPS"),
+    cap !== null && "Base cap " + fmt(cap),
     pace !== null && fmt(pace * 100, 1, "% PACE"),
     !eng.steam_ui && eng.transfer && (eng.transfer === "sdr" ? "SDR" : "HDR")].filter(Boolean).join(" · ");
   // The backend computes these per sample. A lifetime projection counter

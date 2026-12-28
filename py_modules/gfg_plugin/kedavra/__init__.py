@@ -1,6 +1,6 @@
 """KEDAVRA engine control, installer and HUD, vendored from GSF Kedavra (GPL-3.0-or-later)."""
 
-PREDICTIVE_VERSION = 9
+PREDICTIVE_VERSION = 10
 
 
 def compatible_status(st):

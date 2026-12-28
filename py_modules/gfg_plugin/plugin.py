@@ -26,7 +26,7 @@ PLUGIN_DIR = Path(__file__).resolve().parent.parent.parent
 # Only values consumed by Dash. Keep the full diagnostic RPC and service
 # snapshot intact, including presentation and timing counters.
 _DASH_FIELDS = {
-    "engine": ("state", "steam_ui", "multiplier", "transfer", "pulse_turns", "input_source", "predict_project", "predict_bridge", "predict_settle",
+    "engine": ("state", "steam_ui", "multiplier", "cap_fps", "transfer", "pulse_turns", "input_source", "predict_project", "predict_bridge", "predict_settle",
                "input_confidence", "input_braked", "input_retimed", "motion_lock", "predict_delay_slots", "predict_cooldown"),
     "live": ("fps", "real", "pace", "paused", "interpolating", "extrapolating"),
     "pilot": ("phase", "reason", "point"),
