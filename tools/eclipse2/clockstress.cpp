@@ -27,6 +27,14 @@ int main() {
             bool arrival=t==next;
             unsigned cap=hz/2;
             auto s=arrival?f.arrive(++real,t,cap,hz,t%1271!=0,p):f.held(real,t,cap,hz,p);
+            const bool spare=t%59>1;
+            auto raw=s;
+            s=f.align(s,p,arrival,spare);
+            if(f.media.corrected){
+                assert(spare && !f.shutterPause && p.ready() && !p.cut && !p.quiet);
+                assert(s.analyze==raw.analyze);
+                if(s.phase==Phase::Project)assert(raw.phase==Phase::Project && F::horizon(s)<=F::horizon(raw));
+            }
             assert(f.delay<=2 && f.motion.fixed<=2);
             assert(s.den && std::isfinite(s.ratio) && s.ratio>0);
             if(s.generated()){
