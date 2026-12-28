@@ -9,7 +9,7 @@
 ## Install or update
 
 1. Save and close the game. If switching from GFG Extreme, Lite, Pro or standalone GSF Kedavra, disable the old mode, let its power limits restore, uninstall that plugin and reboot. They share the same Gamescope path.
-2. In Decky settings → Developer → **Install Plugin from ZIP**, select `GFG-Eclipse-2.0.0-beta.2.zip` without extracting it. You can install over Eclipse 1.0.2 or 2.0.0-beta.1.
+2. In Decky settings → Developer → **Install Plugin from ZIP**, select `GFG-Eclipse-2.0.0-beta.2-install-fix.zip` without extracting it. You can install over Eclipse 1.0.2, Beta 1 or Beta 2. If Beta 2 reported insufficient space, install this ZIP over it before retrying. The installer leaves license texts in the plugin and avoids copying them twice. The engine is unchanged.
 3. Open **GFG Eclipse**. Choose **Update engine** from 1.0.2 or 2.0.0-beta.1, **Install engine** for a fresh install or **Replace engine** if prompted. Select **Reboot now**. The beta requires engine protocol 10.
 4. Choose a refresh rate in SteamOS and check for a second FPS limiter. Try an offline game without anti-cheat. Map the right stick to gamepad camera control in Steam Input.
 5. The **Eclipse** tile is the only switch. **Disable generation** means generation is on. The HUD and Pulse run automatically.

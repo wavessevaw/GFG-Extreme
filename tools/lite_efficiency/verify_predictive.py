@@ -5,6 +5,8 @@ import os
 from pathlib import Path
 import sys
 import tempfile
+from types import SimpleNamespace
+from unittest.mock import patch
 
 base, final = (Path(p).resolve() for p in sys.argv[1:])
 source = Path(__file__).resolve().parents[2]
@@ -85,11 +87,18 @@ with tempfile.TemporaryDirectory() as work:
     prev.install()
     upgrade=gate(prev.installed_version(), v, True, "now", {"boot_id":"previous"})
     assert upgrade["state"] == "install" and upgrade["update"] and not upgrade["replace"]
+    bundle_files = files(final / "runtime")
+    expected = {p:h for p,h in bundle_files.items() if not p.startswith("share/licenses/")}
+    assert len(expected) < len(bundle_files), "missing bundled notices"
+    # Model the free blocks reported by the Deck after staging directories.
+    # Exercise the actual archive, loader and atomic exchange on disk.
     for _ in range(2):
-        result = app.install()
+        with patch.object(os, "statvfs", return_value=SimpleNamespace(f_frsize=4096, f_bavail=11*256)):
+            result = app.install()
         assert not result["replaced_previous"]
         assert result["installed"] == v == app.installed_version()
-        assert files(app.runtime) == files(final / "runtime")
+        assert files(app.runtime) == expected
+        assert files(final / "runtime") == bundle_files
         assert app.target.read_text() == "stock"
         assert not (app.var / "runtime.new").exists()
     rollback = previous_gate(v, prev.bundled_version(), True, "now", {})

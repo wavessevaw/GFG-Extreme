@@ -10,6 +10,7 @@ import time
 import unittest
 import zipfile
 from pathlib import Path
+from types import SimpleNamespace
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "py_modules"))
@@ -166,6 +167,38 @@ class InstallerTest(unittest.TestCase):
         self.assertEqual(inode, loader.stat().st_ino)
         self.assertEqual((self.inst.runtime / "lib/changed").read_bytes(), b"new")
         self.assertFalse(stale.exists())
+
+    def test_upgrade_with_11_mib_leaves_licenses_in_plugin_only(self):
+        self.inst.install()
+        share = self.inst.bundle / "share"
+        notice = share / "licenses/arch/COPYING"
+        notice.parent.mkdir(parents=True)
+        with notice.open("wb") as f:
+            f.truncate(4 * 1024**2)
+        (share / "libraries.txt").write_text("manifest")
+        with (self.inst.bundle / "bin/gamescope").open("wb") as f:
+            f.truncate(9 * 1024**2)
+        (self.inst.bundle / "VERSION").write_text("candidate")
+        fs = SimpleNamespace(f_frsize=4096, f_bavail=11 * 256)
+        with patch.object(os, "statvfs", return_value=fs):
+            self.inst.install()
+        self.assertEqual(self.inst.installed_version(), "candidate")
+        self.assertEqual(notice.stat().st_size, 4 * 1024**2)
+        self.assertFalse((self.inst.runtime / "share/licenses").exists())
+        self.assertEqual((self.inst.runtime / "share/libraries.txt").read_text(), "manifest")
+
+    def test_preflight_still_rejects_insufficient_space_before_switch(self):
+        self.inst.install()
+        (self.inst.bundle / "VERSION").write_text("candidate")
+        with (self.inst.bundle / "bin/gamescope").open("wb") as f:
+            f.truncate(11 * 1024**2)
+        fs = SimpleNamespace(f_frsize=4096, f_bavail=11 * 256)
+        with patch.object(os, "statvfs", return_value=fs):
+            with self.assertRaisesRegex(RuntimeError, "need 12 MiB, available 11 MiB"):
+                self.inst.install()
+        self.assertEqual(self.inst.installed_version(), "kedavra-test")
+        self.assertEqual((self.inst.runtime / "bin/gamescope").read_text(), "binary")
+        self.assertFalse((self.inst.var / "runtime.new").exists())
 
     def test_enospc_during_copy_preserves_previous_and_cleans_stage(self):
         self.inst.install()

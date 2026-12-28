@@ -243,6 +243,10 @@ class Installer:
         tmp.mkdir()
         for source in self.bundle.rglob("*"):
             relative = source.relative_to(self.bundle)
+            # The complete notices ship in the Decky tree. They aren't runtime
+            # inputs and a second copy can exhaust SteamOS's small /var.
+            if relative.parts[:2] == ("share", "licenses"):
+                continue
             dest = tmp / relative
             if source.is_dir():
                 dest.mkdir(exist_ok=True)
@@ -271,7 +275,7 @@ class Installer:
         free = fs.f_bavail * block
         if required > free:
             raise RuntimeError(f"Insufficient space on {self.var}: need {(required+1048575)//1048576} MiB, "
-                               f"available {free//1048576} MiB. Free space on this filesystem and retry.")
+                               f"available {free//1048576} MiB. No engine changes were applied.")
         for source, dest in copies:
             shutil.copy2(source, dest)
 
