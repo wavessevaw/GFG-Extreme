@@ -1,14 +1,16 @@
-# GFG Eclipse 2.0.0-beta.1
+# GFG Eclipse 2.0.0-beta.2
 
-[English](README.md) · [Исходники движка Kedavra](https://github.com/wavessevaw/GSF_Kedavra/tree/897924d70341f90ed8b68bd6d5370bb3fc121a95/kedavra) · [Инструкция и сравнения для Eclipse 1.0.2](https://github.com/wavessevaw/GFG-Extreme/blob/c9deaf478af96649aad6205fc3b25eecc991d2a8/README.ru.md) · [Тестовый ZIP](https://raw.githubusercontent.com/wavessevaw/GFG-Extreme/refs/heads/experiment/eclipse-2.0-download/GFG-Eclipse-2.0.0-beta.1.zip) · [SHA-256](https://raw.githubusercontent.com/wavessevaw/GFG-Extreme/refs/heads/experiment/eclipse-2.0-download/SHA256SUMS.txt) · [CSV](https://raw.githubusercontent.com/wavessevaw/GFG-Extreme/refs/heads/experiment/eclipse-2.0-download/frames.csv)
+[English](README.md) · [Инструкция и сравнения для Eclipse 1.0.2](https://github.com/wavessevaw/GFG-Extreme/blob/c9deaf478af96649aad6205fc3b25eecc991d2a8/README.ru.md) · Исходники движка `GSF_Kedavra@6fde6c5`
 
 **Экспериментальный плагин Decky для Steam Deck LCD и OLED.** Цель этой беты — уменьшить рывки при поворотах камеры, когда игра опаздывает с кадрами. Для подключения изменённого Gamescope при загрузке нужны права root. Частотой экрана, TDP и тактовыми частотами по-прежнему управляет SteamOS. Стабильность FPS, задержку ввода, автономность и совместимость ещё предстоит проверить на реальных устройствах.
+
+**Что изменилось в beta 2.** При повороте в SDR движок уточняет траекторию по текстурам двух реальных кадров. Если проверка по другим точкам изображения не подтверждает уточнение, движок сохраняет прежнюю оценку. При возобновлении поворота после паузы прогноз и интерполяция согласуют длительность движения. Это помогает уменьшить рябь на полосах и мелких деталях. В условиях высокой нагрузки движок может пропустить дополнительную проверку. Устранение всех артефактов и постоянные 60 или 90 кадров/с не гарантируются.
 
 ## Установка и обновление
 
 1. Сохраните игру и закройте её. При переходе с GFG Extreme, Lite, Pro или отдельного GSF Kedavra отключите прежний режим, дождитесь восстановления лимитов питания, удалите старый плагин и перезагрузитесь. Все эти плагины используют один путь Gamescope.
-2. В Decky откройте настройки → раздел разработчика → **Install Plugin from ZIP** и выберите `GFG-Eclipse-2.0.0-beta.1.zip`. Распаковывать архив не нужно. Бету можно поставить поверх Eclipse 1.0.2.
-3. Откройте **GFG Eclipse**. При обновлении с 1.0.2 выберите **Update engine**, при первой установке — **Install engine**. Если панель предложит заменить движок, нажмите **Replace engine**. Затем выберите **Reboot now**. Для беты нужен протокол движка версии 9.
+2. В Decky откройте настройки → раздел разработчика → **Install Plugin from ZIP** и выберите `GFG-Eclipse-2.0.0-beta.2.zip`. Распаковывать архив не нужно. Бету можно поставить поверх Eclipse 1.0.2 или 2.0.0-beta.1.
+3. Откройте **GFG Eclipse**. При обновлении с 1.0.2 или 2.0.0-beta.1 выберите **Update engine**, при первой установке — **Install engine**. Если панель предложит заменить движок, нажмите **Replace engine**. Затем выберите **Reboot now**. Для беты нужен протокол движка версии 10.
 4. Выберите частоту экрана в SteamOS и проверьте, нет ли второго ограничителя FPS. Начните с одиночной игры без античита. В Steam Input назначьте правый стик на управление камерой через геймпад.
 5. Плитка **Eclipse** — единственный переключатель. Надпись **Disable generation** означает, что генерация включена. HUD и Pulse работают автоматически.
 

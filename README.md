@@ -1,14 +1,16 @@
-# GFG Eclipse 2.0.0-beta.1
+# GFG Eclipse 2.0.0-beta.2
 
-[Русский](README.ru.md) · [Kedavra engine source](https://github.com/wavessevaw/GSF_Kedavra/tree/897924d70341f90ed8b68bd6d5370bb3fc121a95/kedavra) · [Eclipse 1.0.2 guide and comparisons](https://github.com/wavessevaw/GFG-Extreme/blob/c9deaf478af96649aad6205fc3b25eecc991d2a8/README.md) · [Test ZIP](https://raw.githubusercontent.com/wavessevaw/GFG-Extreme/refs/heads/experiment/eclipse-2.0-download/GFG-Eclipse-2.0.0-beta.1.zip) · [SHA-256](https://raw.githubusercontent.com/wavessevaw/GFG-Extreme/refs/heads/experiment/eclipse-2.0-download/SHA256SUMS.txt) · [CSV](https://raw.githubusercontent.com/wavessevaw/GFG-Extreme/refs/heads/experiment/eclipse-2.0-download/frames.csv)
+[Русский](README.ru.md) · [Eclipse 1.0.2 guide and comparisons](https://github.com/wavessevaw/GFG-Extreme/blob/c9deaf478af96649aad6205fc3b25eecc991d2a8/README.md) · Engine revision `GSF_Kedavra@6fde6c5`
 
 **Experimental Decky plugin for Steam Deck LCD and OLED.** This beta targets uneven camera turns when a game delivers frames late. It needs root access to mount a patched Gamescope at boot. SteamOS still controls refresh rate, TDP and clocks. Sustained FPS, input latency, battery life and compatibility on physical Decks remain unverified.
+
+**Changes in beta 2.** During SDR turns, the engine refines the camera path using texture from two real frames. It keeps the original estimate if other sample points do not confirm the refinement. Prediction and interpolation use the same moving interval when a pan resumes after a hold. This helps reduce shimmer on stripes and fine detail. The engine can skip extra checks under load. Artifacts and missed 60 or 90 Hz presentation slots remain possible.
 
 ## Install or update
 
 1. Save and close the game. If switching from GFG Extreme, Lite, Pro or standalone GSF Kedavra, disable the old mode, let its power limits restore, uninstall that plugin and reboot. They share the same Gamescope path.
-2. In Decky settings → Developer → **Install Plugin from ZIP**, select `GFG-Eclipse-2.0.0-beta.1.zip` without extracting it. You can install over Eclipse 1.0.2.
-3. Open **GFG Eclipse**. Choose **Update engine** from 1.0.2, **Install engine** for a fresh install or **Replace engine** if prompted. Select **Reboot now**. The beta requires engine protocol 9.
+2. In Decky settings → Developer → **Install Plugin from ZIP**, select `GFG-Eclipse-2.0.0-beta.2.zip` without extracting it. You can install over Eclipse 1.0.2 or 2.0.0-beta.1.
+3. Open **GFG Eclipse**. Choose **Update engine** from 1.0.2 or 2.0.0-beta.1, **Install engine** for a fresh install or **Replace engine** if prompted. Select **Reboot now**. The beta requires engine protocol 10.
 4. Choose a refresh rate in SteamOS and check for a second FPS limiter. Try an offline game without anti-cheat. Map the right stick to gamepad camera control in Steam Input.
 5. The **Eclipse** tile is the only switch. **Disable generation** means generation is on. The HUD and Pulse run automatically.
 
