@@ -1,0 +1,46 @@
+name: Verify and attach Sonic 2.0.0
+on:
+  push:
+    branches: [distribution/eclipse-2.0.0]
+    paths: ['.github/workflows/attach-sonic.yml']
+permissions: {}
+concurrency: eclipse-200-assets
+jobs:
+  attach:
+    if: github.repository == 'wavessevaw/GFG-Extreme'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Require exact release, official package and successful CI
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          sha=c3b75e1f1d3ce89247dac124bb1e6d5ff6dd75f0
+          test "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/52639610315" --jq '.head_sha + ":" + .conclusion')" = "$sha:success"
+          gh api "repos/$GITHUB_REPOSITORY/releases/503188011" | jq -e --arg sha "$sha" '.draft and .target_commitish==$sha and .tag_name=="v2.0.0-Eclipse" and (.assets|length)==0'
+          file=GFG-Eclipse-2.0.0.zip
+          echo "fb993ccce707d5b2cff4262be1bbe65ab55f06381527607b04ab3a96564545a5  $file" | cmp - SHA256SUMS.txt
+          sha256sum -c SHA256SUMS.txt
+          unzip -tq "$file"
+          test "$(unzip -p "$file" GFG-Eclipse/runtime/VERSION)" = kedavra-2.0.0
+          unzip -p "$file" GFG-Eclipse/package.json | jq -e '.version=="2.0.0" and .name=="gfg-eclipse"'
+          unzip -p "$file" GFG-Eclipse/runtime/bin/gamescope | sha256sum | grep -q '^133987c797466e92c97e9f25c8efd29838c541dafa0c35665a25714a6b76d181 '
+      - name: Attach both files to the draft and compare the downloads
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag=v2.0.0-Eclipse
+          test "$(gh release view "$tag" --json apiUrl --jq .apiUrl)" = "https://api.github.com/repos/$GITHUB_REPOSITORY/releases/503188011"
+          gh release upload "$tag" GFG-Eclipse-2.0.0.zip SHA256SUMS.txt
+          gh release download "$tag" -D verify
+          cmp GFG-Eclipse-2.0.0.zip verify/GFG-Eclipse-2.0.0.zip
+          cmp SHA256SUMS.txt verify/SHA256SUMS.txt
+          (cd verify && sha256sum -c SHA256SUMS.txt)
