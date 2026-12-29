@@ -8,12 +8,24 @@ from unittest.mock import Mock
 import helpers
 from gfg_plugin.coexist import Coexistence
 from gfg_plugin.eclipse import Eclipse, valid
-from gfg_plugin.paths import VERSION
+from gfg_plugin.paths import CODENAME, VERSION
 from gfg_plugin.rates import Rates, live_for
 from gfg_plugin.lite_hud import Hud, items_for
 
 
 class EclipseTests(unittest.TestCase):
+    def test_sonic_release_identity(self):
+        root = Path(__file__).resolve().parents[1]
+        package = json.loads((root / "package.json").read_text())
+        lock = json.loads((root / "package-lock.json").read_text())
+        manifest = json.loads((root / "plugin.json").read_text())
+        self.assertEqual((VERSION, CODENAME), ("2.0.0", "Sonic"))
+        self.assertEqual(package["version"], VERSION)
+        self.assertEqual(lock["version"], VERSION)
+        self.assertEqual(lock["packages"][""]["version"], VERSION)
+        self.assertEqual(manifest["name"], "GFG Eclipse")
+        self.assertIn(CODENAME, manifest["publish"]["description"])
+
     def setUp(self):
         self.st = dict(app_id=123, time_ns=10**9, policy=0, req_multiplier=0, req_auto_floor=0,
                        req_base_fps=0, lite_capable=True, predictive_version=10, fresh=True,

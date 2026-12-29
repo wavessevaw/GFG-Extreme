@@ -23,24 +23,27 @@ def plugin_only(files):
 
 
 a,b = plugin_only(old),plugin_only(new)
-previous = "2.0.0-beta.3"
-version = "2.0.0-beta.4"
-assert json.loads((base/"package.json").read_text())["version"] == previous
+previous = json.loads((base/"package.json").read_text())["version"]
+version = "2.0.0"
+assert previous in ("1.0.2", "2.0.0-beta.4")
+previous_protocol = 8 if previous == "1.0.2" else 10
 assert (base/"runtime/VERSION").read_text().strip() == "kedavra-" + previous
-assert b'"predictive_version":10,' in (base/"runtime/bin/gamescope").read_bytes()
+assert f'"predictive_version":{previous_protocol},'.encode() in (base/"runtime/bin/gamescope").read_bytes()
 assert "py_modules/gfg_plugin/eclipse.py" in b
 assert not any("governor" in p or "kng" in p or "power" in p or "steamos_tdp" in p for p in b)
 for path in b:
     assert (source / path).read_bytes() == (final / path).read_bytes(), path
-assert old["runtime/bin/gamescope"] != new["runtime/bin/gamescope"]
+if previous == "1.0.2":
+    assert old["runtime/bin/gamescope"] != new["runtime/bin/gamescope"]
 engine=(final/"runtime/bin/gamescope").read_bytes()
 assert b'"predictive_version":10,' in engine
 for field in (b"pulse_turns", b"motion_lock", b"motion_locks", b"projection_checks",
               b"projection_misses", b"pulse_lead_samples", b"motion_safety"):
     assert b'"' + field + b'":' in engine, field
 if os.environ.get("KFG_MATCH_LIBS"):
-    assert {p for p in new.keys() | old.keys() if p.startswith("runtime/") and
-            new.get(p) != old.get(p)} == {"runtime/VERSION","runtime/bin/gamescope"}
+    changed = {p for p in new.keys() | old.keys() if p.startswith("runtime/") and
+               new.get(p) != old.get(p)}
+    assert "runtime/VERSION" in changed and changed <= {"runtime/VERSION","runtime/bin/gamescope"}
 assert json.loads((final / "plugin.json").read_text())["name"] == "GFG Eclipse"
 assert json.loads((final / "package.json").read_text())["version"] == version
 sys.path.insert(0, str(final / "py_modules"))
@@ -53,12 +56,14 @@ from gfg_plugin import paths
 # gate correctly treats a newer, unknown runtime as a replacement.
 sys.path.insert(0, str(base))
 from py_modules.gfg_plugin.engine_gate import gate as previous_gate
-from py_modules.gfg_plugin.kedavra import compatible_status as previous_compatible
+from py_modules.gfg_plugin.eclipse import valid as previous_compatible
 from py_modules.gfg_plugin.kedavra.install import Installer as PreviousInstaller
 
 for protocol in (8, 9, 10, 11):
-    status = dict(lite_capable=True, predictive_version=protocol, pulse_turns=0)
-    assert previous_compatible(status) == (protocol == 10)
+    status = dict(lite_capable=True, predictive_version=protocol, pulse_turns=0,
+                  fresh=True, time_ns=1, policy=0, req_multiplier=2, req_base_fps=0,
+                  req_auto_floor=0, app_id=123, refresh_ns=11111111)
+    assert previous_compatible(status) == (protocol == previous_protocol)
     assert compatible_status(status) == (protocol == 10)
 
 
@@ -80,16 +85,16 @@ with tempfile.TemporaryDirectory() as work:
     app.target.parent.mkdir(parents=True)
     app.target.write_text("stock")
     v = app.bundled_version()
-    assert paths.VERSION == version
+    assert paths.VERSION == version and paths.CODENAME == "Sonic"
     assert v == "kedavra-" + version
     assert gate(None, v, False, "now", {})["state"] == "install"
     prev = PreviousInstaller(base, sandbox / "home", root=sandbox / "system", run=run)
     prev.install()
     previous_runtime = files(prev.runtime)
     previous_bundle = files(base / "runtime")
-    # Both builds keep the notices in Decky and save space in /var.
+    # Eclipse 1.0.2 copied the notices into /var as well as Decky.
     assert previous_runtime == {p:h for p,h in previous_bundle.items()
-                                if not p.startswith("share/licenses/")}
+                                if previous == "1.0.2" or not p.startswith("share/licenses/")}
     upgrade=gate(prev.installed_version(), v, True, "now", {"boot_id":"previous"})
     assert upgrade["state"] == "install" and upgrade["update"] and not upgrade["replace"]
     bundle_files = files(final / "runtime")
@@ -121,4 +126,4 @@ with tempfile.TemporaryDirectory() as work:
     app.install()
     assert app.uninstall()["ok"] and not app.unit.exists()
     assert app.target.read_text() == "stock"
-print("PASS", len(new), "files, new Gamescope, presentation only, sandbox install, update, rollback and uninstall")
+print("PASS", previous, "->", version, len(new), "files, presentation only, sandbox install, update, rollback and uninstall")
