@@ -74,7 +74,11 @@ function Dash({ s, act, busy }) {
     !eng.steam_ui && eng.transfer && (eng.transfer === "sdr" ? "SDR" : "HDR")].filter(Boolean).join(" · ");
   // The backend computes these per sample. A lifetime projection counter
   // would incorrectly light up extrapolation for the rest of the session.
-  const phases = [["INTERPOLATION", live.interpolating], ["EXTRAPOLATION", live.extrapolating]];
+  // Show the 60 Hz policy without masking a real projection if a mismatched
+  // engine ever reports one. Highlight the chip only on actual interpolation.
+  const pairOnly = hz === 60 && !live.extrapolating;
+  const phases = pairOnly ? [["INTERPOLATION ONLY", live.interpolating]]
+    : [["INTERPOLATION", live.interpolating], ["EXTRAPOLATION", live.extrapolating]];
   return h("div", null,
     h("div", { className: "card hero col" }, ring,
       h("div", { className: "st" },
@@ -89,7 +93,9 @@ function Dash({ s, act, busy }) {
         h("div", { className: "tile mode m-autopilot" + (on ? " on" : "") },
           h("div", { className: "mico" }, autopilotIcon),
           h("div", null, h("b", null, "Eclipse"), h("span", null, label)))))),
-    h(Pulse, { eng, paused: live.paused, on, game: data.game }));
+    // Previous session totals would suggest that Pulse is steering a
+    // real-pair-only output. Restore the original card on a refresh switch.
+    !pairOnly && h(Pulse, { eng, paused: live.paused, on, game: data.game }));
 }
 
 function Gate({g,act,busy,version}) {

@@ -2,7 +2,7 @@
 // @ts-ignore
 
 // Prevents it from being duplicated in output.
-const manifest = {"name":"GFG Eclipse","author":"Eugenio Segala","flags":["root"],"api_version":1,"publish":{"tags":["frame-generation","framegen","gamescope","kedavra","steam-deck","gfg-extreme"],"description":"Hybrid interpolation and short extrapolation in Gamescope with automatic Kedavra Pulse 2.0 camera timing, Motion Lock and an in-game HUD. SteamOS manages power."}};
+const manifest = {"name":"GFG Eclipse","author":"Eugenio Segala","flags":["root"],"api_version":1,"publish":{"tags":["frame-generation","framegen","gamescope","kedavra","steam-deck","gfg-extreme"],"description":"Gamescope frame generation with interpolation only at 60 Hz and hybrid timing at 80 and 90 Hz. Includes an in-game HUD. SteamOS manages power."}};
 const API_VERSION = 2;
 const internalAPIConnection = window.__DECKY_SECRET_INTERNALS_DO_NOT_USE_OR_YOU_WILL_BE_FIRED_deckyLoaderAPIInit;
 // Initialize
@@ -205,7 +205,8 @@ function Dash({ s, act, busy }) {
     pace !== null && fmt(pace * 100, 1, "% PACE"),
     !eng.steam_ui && eng.transfer && (eng.transfer === "sdr" ? "SDR" : "HDR")
   ].filter(Boolean).join(" \xB7 ");
-  const phases = [["INTERPOLATION", live.interpolating], ["EXTRAPOLATION", live.extrapolating]];
+  const pairOnly = hz === 60 && !live.extrapolating;
+  const phases = pairOnly ? [["INTERPOLATION ONLY", live.interpolating]] : [["INTERPOLATION", live.interpolating], ["EXTRAPOLATION", live.extrapolating]];
   return h(
     "div",
     null,
@@ -240,7 +241,9 @@ function Dash({ s, act, busy }) {
         )
       )
     )),
-    h(Pulse, { eng, paused: live.paused, on, game: data.game })
+    // Previous session totals would suggest that Pulse is steering a
+    // real-pair-only output. Restore the original card on a refresh switch.
+    !pairOnly && h(Pulse, { eng, paused: live.paused, on, game: data.game })
   );
 }
 function Gate({ g, act, busy, version }) {

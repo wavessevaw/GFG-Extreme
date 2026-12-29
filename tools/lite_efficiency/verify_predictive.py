@@ -23,8 +23,8 @@ def plugin_only(files):
 
 
 a,b = plugin_only(old),plugin_only(new)
-previous = "2.0.0-beta.2"
-version = "2.0.0-beta.3"
+previous = "2.0.0-beta.3"
+version = "2.0.0-beta.4"
 assert json.loads((base/"package.json").read_text())["version"] == previous
 assert (base/"runtime/VERSION").read_text().strip() == "kedavra-" + previous
 assert b'"predictive_version":10,' in (base/"runtime/bin/gamescope").read_bytes()
@@ -87,10 +87,9 @@ with tempfile.TemporaryDirectory() as work:
     prev.install()
     previous_runtime = files(prev.runtime)
     previous_bundle = files(base / "runtime")
-    # Beta 2 install-fix kept the notices in Decky. Its original installer
-    # copied them a second time into /var, so allow either baseline.
-    assert previous_runtime in (previous_bundle,
-        {p:h for p,h in previous_bundle.items() if not p.startswith("share/licenses/")})
+    # Both builds keep the notices in Decky and save space in /var.
+    assert previous_runtime == {p:h for p,h in previous_bundle.items()
+                                if not p.startswith("share/licenses/")}
     upgrade=gate(prev.installed_version(), v, True, "now", {"boot_id":"previous"})
     assert upgrade["state"] == "install" and upgrade["update"] and not upgrade["replace"]
     bundle_files = files(final / "runtime")

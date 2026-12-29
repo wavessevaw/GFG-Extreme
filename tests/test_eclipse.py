@@ -84,6 +84,42 @@ class EclipseTests(unittest.TestCase):
         self.assertEqual((view["refresh"],view["live"]["fps"],view["live"]["real"]),(90,90,45))
         self.assertEqual(sent, self.writes)
 
+    def test_pair_only_at_60_resets_hybrid_samples_and_counts_repeats(self):
+        # A previous projection total is not an active projection. The
+        # 59.94 Hz period must select the same policy as the 60 Hz one.
+        self.step()
+        self.step(predict_bridge=0, predict_settle=0, predict_project=1)
+        hybrid = self.step(predict_project=2, flips=90, sources=45, flip_gen=45, flip_real=45)
+        self.assertTrue(hybrid["live"]["extrapolating"])
+        sent = self.writes.copy()
+        for period in (16_683_333, 16_666_667):
+            transition = self.step(refresh_ns=period, steam_ui=True)
+            self.assertEqual(transition["refresh"], 60)
+            self.assertNotIn("extrapolating", transition["live"])
+            self.assertIsNone(transition["live"]["fps"])
+            self.step(steam_ui=False, cap_fps=30, motion_lock=0)
+            for real, bridges, settles, repeated in ((30,30,0,0), (20,20,20,0), (15,15,15,15)):
+                def add(key, count):
+                    return self.st[key] + count
+                view = self.step(flips=add("flips",60), sources=add("sources",real),
+                                 flip_real=add("flip_real",real), flip_gen=add("flip_gen",bridges+settles),
+                                 flip_repeat=add("flip_repeat",repeated),
+                                 predict_bridge=add("predict_bridge",bridges),
+                                 predict_settle=add("predict_settle",settles))
+                self.assertEqual(view["engine"]["cap_fps"], 30)
+                self.assertEqual(view["engine"]["motion_lock"], 0)
+                self.assertTrue(view["live"]["interpolating"])
+                self.assertFalse(view["live"]["extrapolating"])
+                self.assertEqual(view["live"]["fps"], 60-repeated)
+                self.assertEqual(view["live"]["real"], real)
+                self.assertAlmostEqual(view["live"]["pace"], (60-repeated)/60)
+        # Corrections belong to the engine. A regression should remain
+        # detectable in the status even at 60 Hz.
+        self.assertTrue(self.step(predict_project=3)["live"]["extrapolating"])
+        self.assertEqual(sent, self.writes)
+        self.assertIsNone(self.step(refresh_ns=11_111_111)["live"]["fps"])
+        self.assertTrue(self.step(predict_project=4)["live"]["extrapolating"])
+
     def test_ceiling_never_follows_telemetry_down(self):
         self.assertEqual(self.step()["policy"]["state"], "applying")
         self.assertEqual(self.step()["policy"]["state"], "confirmed")

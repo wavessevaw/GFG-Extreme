@@ -11,7 +11,7 @@ const manifest = JSON.parse(fs.readFileSync(path.join(pluginRoot,"plugin.json"),
 const app = fs.readFileSync(path.join(pluginRoot,"dist/index.js"),"utf8");
 const rb = await build({ stdin: { contents: 'import * as React from "react"; import { createRoot } from "react-dom/client"; window.React = React; window.__createRoot = createRoot;', resolveDir: root }, bundle: true, format: "iife", write: false, define: { "process.env.NODE_ENV": '"production"' } });
 const state = {
- version: "2.0.0-beta.3", mode: "autopilot", device: "Steam Deck OLED", gate: {state: "ready"},
+ version: "2.0.0-beta.4", mode: "autopilot", device: "Steam Deck OLED", gate: {state: "ready"},
  live: {
   app: 12345, game: true, refresh: 90, policy: {state: "confirmed"},
   live: {fps: 90, real: 30, pace: 1, interpolating: true, extrapolating: true},
@@ -96,12 +96,29 @@ await update(()=>{
  __state.device="Steam Deck LCD";
  __state.live.refresh=60;
  __state.live.engine.cap_fps=30;
- __state.live.engine.motion_lock=1;
+ __state.live.engine.motion_lock=0;
  __state.live.live={fps:60,real:30,pace:1,interpolating:true,extrapolating:false};
 });
 await page.waitForFunction(()=>document.querySelector(".ring .big").textContent==="60");
-if(!await hasCap(30) || await page.locator(".ring .sm").textContent()!=="30 REAL" || await page.locator(".phase .on").count()!==1 ||
-   await pulse()!=="Connected/1 tick/38/9")throw Error("LCD 30 to 60");
+const pairOnly = async () => await page.locator(".phase .on").textContent()==="INTERPOLATION ONLY" &&
+  await page.locator(".phase span").count()===1 && await page.locator(".pulse").count()===0;
+if(!await hasCap(30) || await page.locator(".ring .sm").textContent()!=="30 REAL" || !await pairOnly())
+ throw Error("LCD 30 to 60 must use real pairs only");
+await update(()=>{
+ __state.device="Steam Deck OLED";
+ __state.live.live={fps:60,real:20,pace:1,interpolating:true,extrapolating:false};
+});
+await page.locator(".ring .sm",{hasText:"20 REAL"}).waitFor();
+if(!await hasCap(30) || !await pairOnly())throw Error("OLED 20 to 60 must retain the 30 FPS ceiling");
+await update(()=>{
+ __state.live.live={fps:40,real:16,pace:2/3,interpolating:true,extrapolating:false};
+});
+await page.locator(".ring .big",{hasText:"40"}).waitFor();
+if(!await pairOnly() || !await page.locator(".hero .st p",{hasText:"66.7% PACE"}).count())
+ throw Error("60 Hz repeated frames inflated the meter");
+await update(()=>{__state.live.live.extrapolating=true;});
+await page.locator(".phase .on",{hasText:"EXTRAPOLATION"}).waitFor();
+if(await page.locator(".phase .on").count()!==2)throw Error("60 Hz unexpected projection hidden");
 await update(()=>{
  __state.device="Steam Deck OLED";
  __state.live.refresh=80;
@@ -179,5 +196,5 @@ await page.getByRole("button",{name:"Reboot now",exact:true}).click();
 await page.getByRole("button",{name:"Enable generation",exact:true}).waitFor();
 if(await controls().count()!==1)throw Error("extra controls");
 if(errors.length)throw Error(errors.join("\n"));
-console.log("PASS Eclipse classic ring, single control, 60/80/90 Hz, per-interval phases, Pulse 2.0, Motion Lock, overlay, polling and replacement gate");
+console.log("PASS Eclipse classic ring, single control, 60 Hz real pairs, 80/90 Hz hybrid, per-interval phases, Pulse 2.0, Motion Lock, overlay, polling and replacement gate");
 }finally{await browser.close()}
