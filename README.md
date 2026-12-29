@@ -1,16 +1,18 @@
-# GFG Eclipse 2.0.0-beta.2
+# GFG Eclipse 2.0.0-beta.3
 
-[Русский](README.ru.md) · [Eclipse 1.0.2 guide and comparisons](https://github.com/wavessevaw/GFG-Extreme/blob/c9deaf478af96649aad6205fc3b25eecc991d2a8/README.md) · Engine revision `GSF_Kedavra@6fde6c5`
+[Русский](README.ru.md) · [Eclipse 1.0.2 guide and comparisons](https://github.com/wavessevaw/GFG-Extreme/blob/c9deaf478af96649aad6205fc3b25eecc991d2a8/README.md) · Engine `kedavra-2.0.0-beta.3`
 
 **Experimental Decky plugin for Steam Deck LCD and OLED.** This beta targets uneven camera turns when a game delivers frames late. It needs root access to mount a patched Gamescope at boot. SteamOS still controls refresh rate, TDP and clocks. Sustained FPS, input latency, battery life and compatibility on physical Decks remain unverified.
+
+**Changes in beta 3.** During camera turns, the engine checks local motion near foreground edges to keep the background from pulling the outline of a hand, weapon or character along with it. When a real frame arrives after three refresh intervals, one uncertain motion estimate can now preserve an established two-tick delay. Small speed variations are less likely to reset timing during a steady turn. Neither change guarantees a steady image, especially during recoil or sudden changes of direction.
 
 **Changes in beta 2.** During SDR turns, the engine refines the camera path using texture from two real frames. It keeps the original estimate if other sample points do not confirm the refinement. Prediction and interpolation use the same moving interval when a pan resumes after a hold. This helps reduce shimmer on stripes and fine detail. The engine can skip extra checks under load. Artifacts and missed 60 or 90 Hz presentation slots remain possible.
 
 ## Install or update
 
 1. Save and close the game. If switching from GFG Extreme, Lite, Pro or standalone GSF Kedavra, disable the old mode, let its power limits restore, uninstall that plugin and reboot. They share the same Gamescope path.
-2. In Decky settings → Developer → **Install Plugin from ZIP**, select `GFG-Eclipse-2.0.0-beta.2-install-fix.zip` without extracting it. You can install over Eclipse 1.0.2, Beta 1 or Beta 2. If Beta 2 reported insufficient space, install this ZIP over it before retrying. The installer leaves license texts in the plugin and avoids copying them twice. The engine is unchanged.
-3. Open **GFG Eclipse**. Choose **Update engine** from 1.0.2 or 2.0.0-beta.1, **Install engine** for a fresh install or **Replace engine** if prompted. Select **Reboot now**. The beta requires engine protocol 10.
+2. In Decky settings → Developer → **Install Plugin from ZIP**, select `GFG-Eclipse-2.0.0-beta.3.zip` without extracting it. You can install over Eclipse 1.0.2, Beta 1 or either Beta 2 package. This build retains the Beta 2 installer fix that keeps license texts in the plugin and avoids duplicating them in `/var/lib/kedavra`.
+3. Open **GFG Eclipse**. Choose **Update engine** when upgrading, **Install engine** for a fresh install or **Replace engine** if prompted. Select **Reboot now**. Beta 2 and Beta 3 both use protocol 10. You still need to update the engine and reboot to run the new code.
 4. Choose a refresh rate in SteamOS and check for a second FPS limiter. Try an offline game without anti-cheat. Map the right stick to gamepad camera control in Steam Input.
 5. The **Eclipse** tile is the only switch. **Disable generation** means generation is on. The HUD and Pulse run automatically.
 
@@ -34,6 +36,7 @@ Try a steady turn, release the stick and reverse. **Right stick** shows whether 
 
 ## Roll back
 
+- **Beta 2** — Disable generation, install `GFG-Eclipse-2.0.0-beta.2-install-fix.zip` in Decky, choose **Replace engine** if prompted, then **Reboot now**.
 - **Eclipse 1.0.2** — Disable generation, install the [1.0.2 ZIP](https://github.com/wavessevaw/GFG-Extreme/releases/download/v1.0.2-Eclipse/GFG-Eclipse-1.0.2.zip) in Decky, choose **Replace engine** or **Install engine**, then **Reboot now**.
 - **Stock Gamescope** — Disable generation, uninstall Eclipse through Decky and reboot. The boot mount leaves the original binary intact. If a trial boot fails before engine health is confirmed, reboot again. The boot guard skips the unconfirmed engine. Settings remain in `~/.config/gfg-eclipse` and shared runtime files in `/var/lib/kedavra`.
 

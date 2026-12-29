@@ -1,0 +1,7 @@
+# Eclipse foreground replay
+
+Run `bash compare_b3.sh /path/to/old/kedavra /path/to/new/kedavra ./new-results` from this folder. Use engine revision 6fde6c5 as the baseline. The destination must be new. Allow about 5 GiB for RGBA frames and test-only masks. Needs a C/C++ toolchain, Vulkan headers, driver and loader, glslangValidator, spirv-val, Cairo, Python 3, OpenCV and NumPy.
+
+The market scene renders each native viewpoint independently. The prop scenes add synthetic sights, a gun, hands and a short recoil. Two real inputs to the generator are sampled on a quantized display clock. The alpha masks are ground truth for scoring only. The scheduler decides how to present each frame. CSV column native uses the slot minus that scheduler's delay. Compare the delay columns too, since an extra display interval can reduce error. All tests skip the first six output slots. A repeat is scored like every other output.
+
+The prop_score rows give mean absolute 8-bit luma error inside the subject and in the 11-pixel morphological boundary band, the percentage of that band above 50 luma levels, the mean change in motion-aligned residuals there, and mean error across the upper 250 rows. Edge change measures fluctuations in image error and is not measured device jitter. The detail script also reports the foreground and background sides separately for synthesized frames. Check both. Do not equate Vulkan replay throughput with performance on a Steam Deck.

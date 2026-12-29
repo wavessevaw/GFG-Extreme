@@ -303,18 +303,39 @@ class InstallerTest(unittest.TestCase):
         self.assertFalse(self.inst.mark_healthy())
 
     def test_eclipse_upgrade_recognizes_both_stable_and_beta(self):
-        for old in ("kedavra-1.0.2", "kedavra-2.0.0-beta.1"):
+        for old in ("kedavra-1.0.2", "kedavra-2.0.0-beta.1", "kedavra-2.0.0-beta.2"):
             with self.subTest(old=old):
                 (self.inst.bundle / "VERSION").write_text(old)
                 self.inst.install()
-                (self.inst.bundle / "VERSION").write_text("kedavra-2.0.0-beta.2")
+                (self.inst.bundle / "VERSION").write_text("kedavra-2.0.0-beta.3")
                 result = self.inst.install()
                 self.assertFalse(result["replaced_previous"])
-                self.assertEqual(self.inst.installed_version(), "kedavra-2.0.0-beta.2")
+                self.assertEqual(self.inst.installed_version(), "kedavra-2.0.0-beta.3")
                 self.assertEqual(self.inst.target.read_text(), "stock")
 
+    def test_previous_beta_with_same_protocol_does_not_confirm_upgrade(self):
+        version = self.inst.bundle / "VERSION"
+        version.write_text("kedavra-2.0.0-beta.2")
+        self.inst.install()
+        self.inst.target.unlink()
+        os.link(self.inst.runtime / "bin/gamescope", self.inst.target)
+        (self.inst.state / "trial").touch()
+        st = self.inst.status_file
+        st.parent.mkdir(parents=True, exist_ok=True)
+        st.write_text('{"lite_capable":true,"predictive_version":10,"pulse_turns":0}')
+        version.write_text("kedavra-2.0.0-beta.3")
+        self.assertFalse(self.inst.mark_healthy())
+        self.inst.install()
+        (self.inst.state / "trial").touch()
+        st.touch()
+        self.assertFalse(self.inst.mark_healthy())  # Beta 2 binary still mounted
+        self.inst.target.unlink()
+        os.link(self.inst.runtime / "bin/gamescope", self.inst.target)
+        st.touch()
+        self.assertTrue(self.inst.mark_healthy())
+
     def test_eclipse_does_not_confirm_a_previous_engine(self):
-        (self.inst.bundle / "VERSION").write_text("kedavra-2.0.0-beta.2")
+        (self.inst.bundle / "VERSION").write_text("kedavra-2.0.0-beta.3")
         self.inst.install()
         (self.inst.state / "trial").touch()
         self.inst.target.unlink()

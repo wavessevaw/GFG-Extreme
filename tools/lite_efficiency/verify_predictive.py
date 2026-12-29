@@ -23,11 +23,11 @@ def plugin_only(files):
 
 
 a,b = plugin_only(old),plugin_only(new)
-previous = "2.0.0-beta.1"
-version = "2.0.0-beta.2"
+previous = "2.0.0-beta.2"
+version = "2.0.0-beta.3"
 assert json.loads((base/"package.json").read_text())["version"] == previous
 assert (base/"runtime/VERSION").read_text().strip() == "kedavra-" + previous
-assert b'"predictive_version":9,' in (base/"runtime/bin/gamescope").read_bytes()
+assert b'"predictive_version":10,' in (base/"runtime/bin/gamescope").read_bytes()
 assert "py_modules/gfg_plugin/eclipse.py" in b
 assert not any("governor" in p or "kng" in p or "power" in p or "steamos_tdp" in p for p in b)
 for path in b:
@@ -56,9 +56,9 @@ from py_modules.gfg_plugin.engine_gate import gate as previous_gate
 from py_modules.gfg_plugin.kedavra import compatible_status as previous_compatible
 from py_modules.gfg_plugin.kedavra.install import Installer as PreviousInstaller
 
-for protocol in (8, 9, 10):
+for protocol in (8, 9, 10, 11):
     status = dict(lite_capable=True, predictive_version=protocol, pulse_turns=0)
-    assert previous_compatible(status) == (protocol == 9)
+    assert previous_compatible(status) == (protocol == 10)
     assert compatible_status(status) == (protocol == 10)
 
 
@@ -85,6 +85,12 @@ with tempfile.TemporaryDirectory() as work:
     assert gate(None, v, False, "now", {})["state"] == "install"
     prev = PreviousInstaller(base, sandbox / "home", root=sandbox / "system", run=run)
     prev.install()
+    previous_runtime = files(prev.runtime)
+    previous_bundle = files(base / "runtime")
+    # Beta 2 install-fix kept the notices in Decky. Its original installer
+    # copied them a second time into /var, so allow either baseline.
+    assert previous_runtime in (previous_bundle,
+        {p:h for p,h in previous_bundle.items() if not p.startswith("share/licenses/")})
     upgrade=gate(prev.installed_version(), v, True, "now", {"boot_id":"previous"})
     assert upgrade["state"] == "install" and upgrade["update"] and not upgrade["replace"]
     bundle_files = files(final / "runtime")
@@ -101,6 +107,9 @@ with tempfile.TemporaryDirectory() as work:
         assert files(final / "runtime") == bundle_files
         assert app.target.read_text() == "stock"
         assert not (app.var / "runtime.new").exists()
+    record = {"version": v, "boot_id": "now"}
+    assert gate(v, v, True, "now", record)["state"] == "reboot"
+    assert gate(v, v, True, "next", record)["state"] == "ready"
     rollback = previous_gate(v, prev.bundled_version(), True, "now", {})
     assert rollback["state"] == "install" and rollback["update"] and rollback["replace"]
     assert prev.install()["replaced_previous"]
@@ -109,7 +118,7 @@ with tempfile.TemporaryDirectory() as work:
     assert previous_gate(prev.installed_version(), prev.bundled_version(), False, "now", record)["state"] == "reboot"
     assert previous_gate(prev.installed_version(), prev.bundled_version(), True, "next", record)["state"] == "ready"
     assert app.target.read_text() == "stock"
-    assert files(prev.runtime) == files(base / "runtime")
+    assert files(prev.runtime) == previous_runtime
     app.install()
     assert app.uninstall()["ok"] and not app.unit.exists()
     assert app.target.read_text() == "stock"
