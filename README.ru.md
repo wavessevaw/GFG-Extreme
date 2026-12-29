@@ -122,7 +122,7 @@
 
 - **Connected** подтверждает доступ к геймпаду. **Matched pairs** считает совпадения направления. **Timing corrections** показывает число решений о коррекции времени и торможении прогноза. При равномерном повороте совпадения возможны без коррекции.
 - В гибридном режиме Pulse автоматически считывает данные стика и хранит их в оперативной памяти. При открытии меню Steam чтение приостанавливается.
-- Эмуляция мыши и прямой ввод гироскопа не поддерживаются. Если нет доступа к стику или направление не подтверждено, генерация продолжается по изображению. [Руководство по движку](https://github.com/wavessevaw/GSF_Kedavra/blob/2a0d8a2d8ea1278fbe25bc9c9ad8583f65af9cbf/kedavra/gamescope/SONIC.md)
+- Эмуляция мыши и прямой ввод гироскопа не поддерживаются. Если нет доступа к стику или направление не подтверждено, генерация продолжается по изображению. [Руководство по движку](https://github.com/wavessevaw/GSF_Kedavra/blob/190f8168249628b8a16cbc5b85a1d477e1f93dec/kedavra/gamescope/SONIC.md)
 
 ### Как читать панель Sonic
 
@@ -158,7 +158,7 @@
 
 ### Генерация внутри композитора
 
-Каждый плагин содержит свою версию GSF Kedavra для [Pro](https://github.com/wavessevaw/GSF_Kedavra/tree/4e5f303192d90fe43dba572111e46c1a76a7ad7f/kedavra), [Lite](https://github.com/wavessevaw/GSF_Kedavra/tree/885989424d041cae0859bdac1477e7e4e97516a7/kedavra) или [Eclipse](https://github.com/wavessevaw/GSF_Kedavra/tree/2a0d8a2d8ea1278fbe25bc9c9ad8583f65af9cbf/kedavra). Игра поставляет реальные изображения. Gamescope хранит их историю, оценивает движение на нескольких масштабах и выбирает для очередного обновления экрана реальный кадр, реконструкцию или повтор. Отдельный HUD добавляется после обработки игрового слоя.
+Каждый плагин содержит свою версию GSF Kedavra для [Pro](https://github.com/wavessevaw/GSF_Kedavra/tree/4e5f303192d90fe43dba572111e46c1a76a7ad7f/kedavra), [Lite](https://github.com/wavessevaw/GSF_Kedavra/tree/885989424d041cae0859bdac1477e7e4e97516a7/kedavra) или [Eclipse](https://github.com/wavessevaw/GSF_Kedavra/tree/190f8168249628b8a16cbc5b85a1d477e1f93dec/kedavra). Игра поставляет реальные изображения. Gamescope хранит их историю, оценивает движение на нескольких масштабах и выбирает для очередного обновления экрана реальный кадр, реконструкцию или повтор. Отдельный HUD добавляется после обработки игрового слоя.
 
 <p align="center"><img src="docs/img/diagrams/pipeline.ru.svg" alt="Kedavra оценивает движение, планирует показ кадров и добавляет HUD в Gamescope. Только Pro предлагает SR, Focus и Blade." width="900"></p>
 
@@ -623,7 +623,7 @@ GSF Kedavra оценивает движение, реконструирует и
 
 **Pro 4.1.2** · [Проверка установки и генерации](https://github.com/wavessevaw/GFG-Extreme/actions/runs/52057789949) · [Сравнение с 4.1.1 в замедлении](https://github.com/wavessevaw/GFG-Extreme/releases/download/v4.1.2-Pro/Pro-4.1.2-turns.mp4). Сцена отрисована в 1280×800. Сравнение на программном Vulkan показывает различия в изображении. Скорость работы и расход энергии на Steam Deck требуют отдельных замеров.
 
-**Eclipse 2.0.0 Sonic** · [Релиз](https://github.com/wavessevaw/GFG-Extreme/releases/tag/v2.0.0-Eclipse) · [Движок и проверка](https://github.com/wavessevaw/GSF_Kedavra/blob/2a0d8a2d8ea1278fbe25bc9c9ad8583f65af9cbf/kedavra/gamescope/SONIC.md). Программный прогон позволяет проверить выбор кадров планировщиком. Для измерения времени показа, задержки управления и автономности нужна физическая консоль.
+**Eclipse 2.0.0 Sonic** · [Релиз](https://github.com/wavessevaw/GFG-Extreme/releases/tag/v2.0.0-Eclipse) · [Движок и проверка](https://github.com/wavessevaw/GSF_Kedavra/blob/190f8168249628b8a16cbc5b85a1d477e1f93dec/kedavra/gamescope/SONIC.md). Программный прогон позволяет проверить выбор кадров планировщиком. Для измерения времени показа, задержки управления и автономности нужна физическая консоль.
 
 Для сравнения редакций используйте одинаковую сцену, графические настройки, исходную частоту кадров, частоту дисплея и лимит мощности. Сравнивайте реальный FPS, P95/P99 интервалов показа, пропущенные такты, время GPU, задержку управления, мощность APU, качество SDR/HDR и стабильность на протяжении сессии. В Pro дополнительно сравните нативные и восстановленные 800p при одинаковой целевой частоте. По одному счётчику FPS нельзя определить задержку или экономию энергии.
 
@@ -664,7 +664,7 @@ Lite 4.1.1 прошла backend- и интеграционные тесты, 4 0
 |---|---|---|
 | Pro | [v4.1.2-Pro](https://github.com/wavessevaw/GFG-Extreme/tree/v4.1.2-Pro) | [4.1.2](https://github.com/wavessevaw/GSF_Kedavra/tree/4e5f303192d90fe43dba572111e46c1a76a7ad7f/kedavra) |
 | Lite | [v4.1.2-Lite](https://github.com/wavessevaw/GFG-Extreme/tree/v4.1.2-Lite) | [4.1.2](https://github.com/wavessevaw/GSF_Kedavra/tree/885989424d041cae0859bdac1477e7e4e97516a7/kedavra) |
-| Eclipse | [v2.0.0-Eclipse](https://github.com/wavessevaw/GFG-Extreme/tree/v2.0.0-Eclipse) | [2.0.0](https://github.com/wavessevaw/GSF_Kedavra/tree/2a0d8a2d8ea1278fbe25bc9c9ad8583f65af9cbf/kedavra) |
+| Eclipse | [v2.0.0-Eclipse](https://github.com/wavessevaw/GFG-Extreme/tree/v2.0.0-Eclipse) | [2.0.0](https://github.com/wavessevaw/GSF_Kedavra/tree/190f8168249628b8a16cbc5b85a1d477e1f93dec/kedavra) |
 
 ---
 

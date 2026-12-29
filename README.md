@@ -122,7 +122,7 @@ In hybrid SDR turns, **Oracle** tests the previous camera estimate against the n
 
 - **Connected** confirms access to a gamepad. **Matched pairs** counts verified matches. **Timing corrections** counts retiming and braking decisions. A steady turn can match without needing a correction.
 - Pulse reads the stick automatically in hybrid mode. Controller samples stay in memory. Opening the Steam menu pauses sampling.
-- Mouse emulation and direct gyro input are outside this path. If access or direction is uncertain, generation continues using image motion. [Engine guide](https://github.com/wavessevaw/GSF_Kedavra/blob/2a0d8a2d8ea1278fbe25bc9c9ad8583f65af9cbf/kedavra/gamescope/SONIC.md)
+- Mouse emulation and direct gyro input are outside this path. If access or direction is uncertain, generation continues using image motion. [Engine guide](https://github.com/wavessevaw/GSF_Kedavra/blob/190f8168249628b8a16cbc5b85a1d477e1f93dec/kedavra/gamescope/SONIC.md)
 
 ### Reading the Sonic panel
 
@@ -158,7 +158,7 @@ A fractional multiplier describes the ratio of refresh rate to source cap. At 90
 
 ### Compositor-native generation
 
-Each plugin ships its own [Pro](https://github.com/wavessevaw/GSF_Kedavra/tree/4e5f303192d90fe43dba572111e46c1a76a7ad7f/kedavra), [Lite](https://github.com/wavessevaw/GSF_Kedavra/tree/885989424d041cae0859bdac1477e7e4e97516a7/kedavra) or [Eclipse](https://github.com/wavessevaw/GSF_Kedavra/tree/2a0d8a2d8ea1278fbe25bc9c9ad8583f65af9cbf/kedavra) version of GSF Kedavra. The game supplies real images. Gamescope stores their history, estimates motion at multiple resolutions and schedules a real frame, a reconstructed frame or a repeat at each display opportunity. The separate HUD is composed after game-layer processing.
+Each plugin ships its own [Pro](https://github.com/wavessevaw/GSF_Kedavra/tree/4e5f303192d90fe43dba572111e46c1a76a7ad7f/kedavra), [Lite](https://github.com/wavessevaw/GSF_Kedavra/tree/885989424d041cae0859bdac1477e7e4e97516a7/kedavra) or [Eclipse](https://github.com/wavessevaw/GSF_Kedavra/tree/190f8168249628b8a16cbc5b85a1d477e1f93dec/kedavra) version of GSF Kedavra. The game supplies real images. Gamescope stores their history, estimates motion at multiple resolutions and schedules a real frame, a reconstructed frame or a repeat at each display opportunity. The separate HUD is composed after game-layer processing.
 
 <p align="center"><img src="docs/img/diagrams/pipeline.en.svg" alt="Kedavra estimates motion in Gamescope, schedules frames, then composites the HUD. Only Pro offers SR, Focus and Blade." width="900"></p>
 
@@ -624,7 +624,7 @@ The core technologies stay part of the open Linux graphics stack.
 
 **Pro 4.1.2** · [Installation and frame checks](https://github.com/wavessevaw/GFG-Extreme/actions/runs/52057789949) · [Slow-motion comparison with 4.1.1](https://github.com/wavessevaw/GFG-Extreme/releases/download/v4.1.2-Pro/Pro-4.1.2-turns.mp4). This 1280×800 software Vulkan replay compares reconstructed images. Steam Deck performance and power use require separate hardware measurements.
 
-**Eclipse 2.0.0 Sonic** · [Release notes](https://github.com/wavessevaw/GFG-Extreme/releases/tag/v2.0.0-Eclipse) · [Engine and test instructions](https://github.com/wavessevaw/GSF_Kedavra/blob/2a0d8a2d8ea1278fbe25bc9c9ad8583f65af9cbf/kedavra/gamescope/SONIC.md). A software replay can check which images the scheduler chose. It cannot establish physical display timing, controller latency or battery life.
+**Eclipse 2.0.0 Sonic** · [Release notes](https://github.com/wavessevaw/GFG-Extreme/releases/tag/v2.0.0-Eclipse) · [Engine and test instructions](https://github.com/wavessevaw/GSF_Kedavra/blob/190f8168249628b8a16cbc5b85a1d477e1f93dec/kedavra/gamescope/SONIC.md). A software replay can check which images the scheduler chose. It cannot establish physical display timing, controller latency or battery life.
 
 Compare editions in the same scene with the same game settings, source frame rate, display refresh and power limit. Track real FPS, P95/P99 presentation intervals, missed deadlines, GPU time, input latency, APU power, SDR/HDR image quality and stability over a full session. For Pro, also compare native 800p and reconstructed 800p at the same target. The output FPS counter alone cannot establish latency or power savings.
 
@@ -665,7 +665,7 @@ Lite 4.1.1 passed backend and integration tests, 4,096 simulated fault scenarios
 |---|---|---|
 | Pro | [v4.1.2-Pro](https://github.com/wavessevaw/GFG-Extreme/tree/v4.1.2-Pro) | [4.1.2](https://github.com/wavessevaw/GSF_Kedavra/tree/4e5f303192d90fe43dba572111e46c1a76a7ad7f/kedavra) |
 | Lite | [v4.1.2-Lite](https://github.com/wavessevaw/GFG-Extreme/tree/v4.1.2-Lite) | [4.1.2](https://github.com/wavessevaw/GSF_Kedavra/tree/885989424d041cae0859bdac1477e7e4e97516a7/kedavra) |
-| Eclipse | [v2.0.0-Eclipse](https://github.com/wavessevaw/GFG-Extreme/tree/v2.0.0-Eclipse) | [2.0.0](https://github.com/wavessevaw/GSF_Kedavra/tree/2a0d8a2d8ea1278fbe25bc9c9ad8583f65af9cbf/kedavra) |
+| Eclipse | [v2.0.0-Eclipse](https://github.com/wavessevaw/GFG-Extreme/tree/v2.0.0-Eclipse) | [2.0.0](https://github.com/wavessevaw/GSF_Kedavra/tree/190f8168249628b8a16cbc5b85a1d477e1f93dec/kedavra) |
 
 ---
 
