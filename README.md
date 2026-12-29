@@ -1,59 +1,94 @@
-# GFG Eclipse 2.0.0-beta.4
+![GFG Eclipse 2.0.0 Sonic for Steam Deck](https://raw.githubusercontent.com/wavessevaw/GFG-Extreme/v2.0.0-Eclipse/docs/sonic/sonic.png)
 
-[Русский](README.ru.md) · [Eclipse 1.0.2 guide and comparisons](https://github.com/wavessevaw/GFG-Extreme/blob/c9deaf478af96649aad6205fc3b25eecc991d2a8/README.md) · Engine `kedavra-2.0.0-beta.4`
+# GFG Eclipse 2.0.0 · Sonic
 
-**Experimental Decky plugin for Steam Deck LCD and OLED.** This beta targets uneven camera turns when a game delivers frames late. It needs root access to mount a patched Gamescope at boot. SteamOS still controls refresh rate, TDP and clocks. Sustained FPS, input latency, battery life and compatibility on physical Decks remain unverified.
+[Русский](README.ru.md) · [Download Decky ZIP](https://github.com/wavessevaw/GFG-Extreme/releases/download/v2.0.0-Eclipse/GFG-Eclipse-2.0.0.zip) · [SHA-256](https://github.com/wavessevaw/GFG-Extreme/releases/download/v2.0.0-Eclipse/SHA256SUMS.txt) · [Release notes](https://github.com/wavessevaw/GFG-Extreme/releases/tag/v2.0.0-Eclipse)
 
-**Beta 4 at 60 Hz.** Eclipse now uses real frames and interpolation only. The active SteamOS refresh rate selects this mode automatically on both LCD and OLED. At 30 game FPS, the engine inserts one midpoint. If a pair arrives three display ticks apart, it can insert two frames at one third and two thirds. It never predicts ahead at 60 Hz. The hybrid path stays available at 80 and 90 Hz.
+**Set the display rate in SteamOS. Turn on Eclipse in Decky.** GSF Kedavra handles frame generation inside Gamescope, while SteamOS manages power and clocks. On Steam Deck OLED at **90 Hz**, Sonic targets **45 → 90 FPS**. It can interpolate between game frames, predict a short step through a late arrival and use a recent right-stick reading to adjust the camera. At **60 Hz** on LCD or OLED, it waits for both real frames and uses interpolation alone.
 
-**Changes in beta 3.** During camera turns, the engine checks local motion near foreground edges to keep the background from pulling the outline of a hand, weapon or character along with it. When a real frame arrives after three refresh intervals, one uncertain motion estimate can now preserve an established two-tick delay. Small speed variations are less likely to reset timing during a steady turn. Neither change guarantees a steady image, especially during recoil or sudden changes of direction.
+| Display setting | Game FPS ceiling | Output target | One refresh | Generation |
+|---|---:|---:|---:|---|
+| OLED · 90 Hz | 45 | 90 FPS | 11.1 ms | Hybrid |
+| OLED · 80 Hz | 40 | 80 FPS | 12.5 ms | Hybrid |
+| LCD or OLED · 60 Hz | 30 | 60 FPS | 16.7 ms | Interpolation only |
 
-**Changes in beta 2.** During SDR turns, the engine refines the camera path using texture from two real frames. It keeps the original estimate if other sample points do not confirm the refinement. Prediction and interpolation use the same moving interval when a pan resumes after a hold. This helps reduce shimmer on stripes and fine detail. The engine can skip extra checks under load. Artifacts and missed 60 or 90 Hz presentation slots remain possible.
+These are timing targets. A game can run below its ceiling, and the display can repeat a frame. Generating a view does not advance game logic or create another input sample in the game.
 
 ## Install or update
 
-1. Save and close the game. If switching from GFG Extreme, Lite, Pro or standalone GSF Kedavra, disable the old mode, let its power limits restore, uninstall that plugin and reboot. They share the same Gamescope path.
-2. In Decky settings → Developer → **Install Plugin from ZIP**, select `GFG-Eclipse-2.0.0-beta.4.zip` without extracting it. You can install over Eclipse 1.0.2, Beta 1, either Beta 2 package or Beta 3. This build retains the Beta 2 installer fix that keeps license texts in the plugin and avoids duplicating them in `/var/lib/kedavra`.
-3. Open **GFG Eclipse**. Choose **Update engine** when upgrading, **Install engine** for a fresh install or **Replace engine** if prompted. Select **Reboot now**. Beta 3 and Beta 4 both use protocol 10. You still need to update the engine and reboot to run the new code.
-4. Choose a refresh rate in SteamOS and check for a second FPS limiter. Try an offline game without anti-cheat. Map the right stick to gamepad camera control in Steam Input.
-5. The **Eclipse** tile is the only switch. **Disable generation** means generation is on. The HUD runs automatically. Pulse camera timing is available in hybrid mode.
+1. Save and close your game. When switching from Pro, Lite or standalone GSF Kedavra, disable the old mode, let its power settings restore, uninstall that plugin and reboot. The editions share a Gamescope path.
+2. In Decky settings → Developer → **Install Plugin from ZIP**, select **GFG-Eclipse-2.0.0.zip** without unpacking it. You can install over Eclipse 1.0.2.
+3. Open **GFG Eclipse**. Choose **Update engine** for an upgrade, **Install engine** for a fresh installation or **Replace engine** if prompted. Select **Reboot now**. Updating the plugin alone leaves the running engine unchanged.
+4. Choose the **display refresh rate** in SteamOS. Check for a second FPS limiter or a manual power cap. Start in an offline game without anti-cheat. For Pulse, choose a Steam Input layout that maps the right stick to gamepad camera control.
+5. Press the **Eclipse** tile. **Disable generation** means it is enabled. The in-game HUD starts automatically.
 
-| SteamOS setting | Game FPS ceiling → display target | One refresh tick |
-|---|---|---|
-| 60 Hz LCD or OLED | 30 → 60 | 16.7 ms |
-| 80 Hz OLED | 40 → 80 | 12.5 ms |
-| 90 Hz OLED | 45 → 90 | 11.1 ms |
+The installer needs root access to mount its version of Gamescope at boot. It checks free space on the filesystem backing `/var/lib/kedavra` and keeps the bundled license texts in the plugin to avoid a second copy there.
 
-The game can run below the ceiling. Actual output may also fall short of the target.
+## When a frame arrives late
 
-## 60 Hz on LCD and OLED
+![Display timeline showing hybrid generation at 90 Hz and real pairs at 60 Hz](https://raw.githubusercontent.com/wavessevaw/GFG-Extreme/v2.0.0-Eclipse/docs/sonic/clock.gif)
 
-Choose **60 Hz** in SteamOS. A game limiter alone leaves the display mode unchanged. The panel shows **INTERPOLATION ONLY** and hides Pulse. The indicator lights up when the engine requests interpolation during the latest sample. The 30 FPS ceiling stays in place during dips.
+### 90 and 80 Hz · Hybrid
 
-| Game frame interval | Target sequence between real frames A and B |
+At a steady ×2 cadence, **interpolation** normally fills the space between real frames. If the next game frame misses its slot, **extrapolation** can continue a confirmed pan briefly. Every projection starts from real game frames. When the game catches up, Kedavra accounts for the motion already shown.
+
+Compared with [Eclipse 1.0.2](https://github.com/wavessevaw/GFG-Extreme/tree/v1.0.2-Eclipse), Sonic checks its projected camera speed against the next measured pair. A close match across a sustained turn can permit a third short projection after two successful steps. A reversal, lost tracking or GPU pressure can shorten the prediction or force a hold.
+
+**Motion Lock** keeps the timing offset consistent through a turn. **1 tick** is typical at steady ×2. **2 ticks** gives the engine another refresh to receive a real image, adding about 11.1 ms at 90 Hz. **Idle** means no turn is locked.
+
+A camera can travel the same distance per game frame even when the display receives frames two, then three, then two refreshes apart. Sonic compares recent movement by source rate and direction. When that pattern holds, it gradually adjusts the spacing of the views. If camera travel already follows elapsed display time, it keeps the ordinary schedule.
+
+### 60 Hz · Real pairs only
+
+Choose **60 Hz** in SteamOS on either model. An in-game FPS cap alone leaves the panel rate unchanged. Look for **INTERPOLATION ONLY** in Eclipse. The Pulse panel disappears. Camera prediction and stick-based corrections are off.
+
+| Arrival of game frames A and B | Intended display sequence |
 |---|---|
-| 2 ticks, about 30 FPS | A → ½ → B |
-| 3 ticks, about 20 FPS | A → ⅓ → ⅔ → B |
+| Two refreshes apart, about 30 FPS | A → ½ → B |
+| Three refreshes apart, about 20 FPS | A → ⅓ → ⅔ → B |
 
-Adjacent pairs share the real endpoint B. Both inputs must arrive before interpolation. The normal presentation offset is two refresh ticks (about 33.3 ms at 60 Hz), one more than a one-tick offset. Actual input latency also depends on the game and display. The engine disables camera prediction and stick-based timing adjustments at 60 Hz. A long stall, a cut or high load can produce holds or skipped interpolations. The two-insert limit means a sustained source rate below 20 FPS cannot deliver 60 different frames each second.
+Both inserts use the same measured motion between A and B. B also starts the next pair. The source ceiling stays at 30 FPS through dips. The normal presentation offset is two refreshes, about **33.3 ms**, one refresh longer than a single-tick path. Total input latency also depends on the game and display.
 
-## Hybrid turns at 80 and 90 Hz
+There are at most two inserts per pair. Below 20 sustained game FPS, some refreshes must repeat an image. Cuts, stalls and high load can also skip an insert.
 
-- **Motion Lock** tries to keep a consistent presentation offset through a turn. **1 tick** is usual at steady ×2. **2 ticks** allows more interpolation when frames arrive late, at the cost of another refresh of delay. **Idle** means no turn is locked.
-- **INTERPOLATION** fills the gap between real frames. **EXTRAPOLATION** can cover a late frame during a steady pan. The engine checks predicted camera speed against the next real pair. A close match can allow a third short projection. Each uses real frames as its source. A poor match limits further prediction.
-- **Kedavra Pulse 2.0** can use a recent right-stick reading to advance the visible camera slightly on eligible real and generated presentations in SDR. The shader checks local movement to avoid shifting stationary sights and thin lines. Pulse reads input without grabbing the device or sending commands. Axis samples stay in memory. Steam menus pause sampling.
+## Camera motion and fine detail
 
-Try a steady turn, release the stick and reverse. **Right stick** shows whether Pulse can read the pad. **Matched pairs** counts direction matches. **Timing corrections** counts retiming and braking decisions. It can stay at zero during a steady pan. A request to advance the camera is counted separately and the shader may reject it. Image-based generation can continue without a supported pad.
+![Camera motion and the separate motion of a foreground object](https://raw.githubusercontent.com/wavessevaw/GFG-Extreme/v2.0.0-Eclipse/docs/sonic/vision.png)
 
-## Reading the meters
+During a turn, the scenery can cross the screen while the sight stays still and the weapon recoils. Kedavra checks nearby motion before applying the background trajectory to a hand, weapon or character. It tests visibility at both ends of a pair so a newly exposed edge can use the image that actually contains it.
 
-**REAL** shows source FPS. **PACE** tracks timely new presentations. **LAST FPS** and **(last)** show the previous sample for up to five seconds in Steam. Watch for repeats, ghosting and overshoot around fast stops, transparency or newly exposed edges, especially at 20–25 source FPS. High PACE can coexist with visible artifacts.
+In hybrid SDR turns, **Oracle** checks how closely the previous camera estimate matches the next real image across a 16 × 16 grid. Separate samples test whether a proposed detail correction helps. **Resonance** uses that evidence to restore a limited amount of fine contrast in eligible interpolations. It backs off where the two images disagree and skips the central sight area and HDR.
 
-## Roll back
+A short directional blur can follow turn speed on eligible real and generated views in hybrid mode. The engine estimates motion from the original images. It can pause the effect and skip extra checks under load.
 
-- **Beta 3** — Disable generation, install `GFG-Eclipse-2.0.0-beta.3.zip` in Decky, choose **Replace engine** if prompted, then **Reboot now**.
-- **Beta 2** — Disable generation, install `GFG-Eclipse-2.0.0-beta.2-install-fix.zip` in Decky, choose **Replace engine** if prompted, then **Reboot now**.
-- **Eclipse 1.0.2** — Disable generation, install the [1.0.2 ZIP](https://github.com/wavessevaw/GFG-Extreme/releases/download/v1.0.2-Eclipse/GFG-Eclipse-1.0.2.zip) in Decky, choose **Replace engine** or **Install engine**, then **Reboot now**.
-- **Stock Gamescope** — Disable generation, uninstall Eclipse through Decky and reboot. The boot mount leaves the original binary intact. If a trial boot fails before engine health is confirmed, reboot again. The boot guard skips the unconfirmed engine. Settings remain in `~/.config/gfg-eclipse` and shared runtime files in `/var/lib/kedavra`.
+## Kedavra Pulse 2.0
+
+![Right-stick motion, camera agreement and braking on release](https://raw.githubusercontent.com/wavessevaw/GFG-Extreme/v2.0.0-Eclipse/docs/sonic/pulse.gif)
+
+Turn the camera, let go of the right stick, then reverse direction. Pulse compares the stick with measured camera motion. During a sustained, confirmed SDR turn, a fresh reading can move the displayed camera slightly forward on both real and generated views. Releasing or reversing the stick can shorten a prediction. Aiming or firing blocks the forward adjustment.
+
+Pulse reads the controller without taking exclusive access or sending commands. Axis samples stay in memory. Sampling pauses in Steam menus. If **Matched pairs** stays at zero, check the right-stick mapping and duplicate virtual gamepads. Mouse emulation and direct gyro readings are unsupported. Image-based generation can continue without a compatible pad.
+
+## Read the panel
+
+| Indicator | What it tells you |
+|---|---|
+| **FPS / REAL / Base cap** | Confirmed new presentations per second, incoming game frames per second and the current game ceiling. Repeats and unknown presentations do not add to confirmed FPS. |
+| **PACE** | Share of refresh slots with a fresh, timely presentation. Repeats, skips and uneven intervals lower it. Incomplete timing data can hide it. |
+| **INTERPOLATION / EXTRAPOLATION** | Requests during the latest sample. Both may light up in one hybrid sample. |
+| **Right stick / Matched pairs** | Controller access and the count of game-frame pairs whose motion agreed with the stick direction. |
+| **Timing corrections** | Retiming and braking decisions. A steady turn can have zero corrections. Requests for a small camera advance are counted separately inside the engine. |
+| **LAST FPS / (last)** | The last game sample, held for up to five seconds while Steam is open. |
+
+**Check the picture as well as PACE.** A timely frame can still show a broken edge. Watch thin lines, transparent objects, recoil and sudden stops, especially at 20–25 game FPS. Software Vulkan replays cannot establish sustained FPS, input latency, power use or compatibility on your Deck.
+
+## Other editions and rollback
+
+[Compare the editions](https://github.com/wavessevaw/GFG-Extreme#editions) · [Pro 4.1.2](https://github.com/wavessevaw/GFG-Extreme/releases/tag/v4.1.2-Pro) · [Lite 4.1.2](https://github.com/wavessevaw/GFG-Extreme/releases/tag/v4.1.2-Lite)
+
+Eclipse offers one generation switch and leaves TDP to SteamOS. Lite and Pro use interpolation and offer four power modes with Governor. Pro also includes Super Resolution, Focus and Blade.
+
+- **Return to Eclipse 1.0.2.** Disable generation, install the [1.0.2 ZIP](https://github.com/wavessevaw/GFG-Extreme/releases/download/v1.0.2-Eclipse/GFG-Eclipse-1.0.2.zip) in Decky, select **Replace engine** or **Install engine**, then **Reboot now**.
+- **Return to stock Gamescope.** Disable generation, uninstall Eclipse in Decky and reboot. The boot mount leaves the original binary intact. If a trial boot fails before engine health is confirmed, reboot again. The boot guard skips the unconfirmed engine. Settings remain in `~/.config/gfg-eclipse` and shared runtime files in `/var/lib/kedavra`.
 
 GPL-3.0-or-later.
