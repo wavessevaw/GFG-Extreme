@@ -104,7 +104,8 @@ class Eclipse:
         # Optional diagnostics never gate the controller. A requested camera
         # lead is neither a verified GPU correction nor a presented frame.
         for key in ("input_braked", "input_retimed", "motion_locks", "projection_checks",
-                    "projection_misses", "pulse_lead_samples", "motion_safety"):
+                    "projection_misses", "pulse_lead_samples", "motion_safety",
+                    "beat_gaps", "beat_repaints", "beat_late_skips"):
             value = st.get(key)
             if type(value) is int and 0 <= value <= 0xffffffffffffffff:
                 view[key] = value

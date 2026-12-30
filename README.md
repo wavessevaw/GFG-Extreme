@@ -1,3 +1,11 @@
+# GFG Eclipse 2.0.1-test.1 · Grove
+
+Experimental build for Decky. Beat uses target display times to pace motion. Canopy checks both real images before reconstructing fine detail. The optional work backs off under load. At 60 Hz only interpolation is enabled. Performance on a physical Steam Deck remains unverified.
+
+Install **GFG-Eclipse-2.0.1-test.1.zip** from Decky, then choose **Update engine** or **Install engine** and reboot. Disable generation before switching versions. To revert, use the Sonic 2.0.0 ZIP linked below, confirm engine replacement and reboot. The following original guide and download links describe the stable release.
+
+---
+
 ![GFG Eclipse 2.0.0 Sonic for Steam Deck](https://raw.githubusercontent.com/wavessevaw/GFG-Extreme/v2.0.0-Eclipse/docs/sonic/sonic.png)
 
 # GFG Eclipse 2.0.0 · Sonic

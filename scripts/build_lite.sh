@@ -22,7 +22,7 @@ export TZ=UTC LC_ALL=C
 epoch=$(git -C "$root" show -s --format=%ct HEAD)
 find "$p" -exec touch -h -d "@$epoch" {} +
 version=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["version"])' "$p/package.json")
-[[ "$version" == 2.0.0 && $(cat "$p/runtime/VERSION") == "kedavra-$version" ]] || { echo "Expected the matching Eclipse runtime" >&2; exit 1; }
+[[ "$version" == 2.0.1-test.1 && $(cat "$p/runtime/VERSION") == "kedavra-$version" ]] || { echo "Expected the matching Eclipse runtime" >&2; exit 1; }
 grep -aFq '"predictive_version":10,' "$p/runtime/bin/gamescope" || { echo "Expected Eclipse protocol 10" >&2; exit 1; }
 name="GFG-Eclipse-$version.zip"
 mkdir -p "$out"; out="$(realpath "$out")"

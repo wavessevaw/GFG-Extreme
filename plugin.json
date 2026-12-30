@@ -14,6 +14,6 @@
       "steam-deck",
       "gfg-extreme"
     ],
-    "description": "Sonic brings hybrid frame generation to 80 and 90 Hz and pure interpolation to 60 Hz. Includes an in-game HUD. SteamOS manages power."
+    "description": "Grove experimental build with Beat pacing and Canopy reconstruction. Interpolation only at 60 Hz, hybrid at 80 and 90 Hz. SteamOS manages power."
   }
 }
