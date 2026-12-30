@@ -45,10 +45,11 @@ function Pulse({ eng, paused, on, game }) {
   const corrections = retimed === null || braked === null ? null : retimed + braked;
   const lock = !available || (eng.steam_ui && !paused) ? "—"
     : eng.motion_lock === 0 ? "Idle" : eng.motion_lock === 1 ? "1 tick" : eng.motion_lock === 2 ? "2 ticks" : "—";
-  return h(Card, { title: "KEDAVRA PULSE 2.0", cls: "pulse" },
-    h(Row, { k: available && paused ? "Right stick (last)" : "Right stick", v: status, first: true }),
+  return h(Card, { title: "KEDAVRA PULSE 3.0", cls: "pulse" },
+    h(Row, { k: available && paused ? "Controller (last)" : "Controller", v: status, first: true }),
     h(Row, { k: available && paused ? "Motion Lock (last)" : "Motion Lock", v: lock }),
     h(Row, { k: "Matched pairs", v: available ? fmt(eng.pulse_turns) : "—" }),
+    num(eng.pulse_joint_uses) !== null && h(Row, { k: "Intent adjustments", v: available ? fmt(eng.pulse_joint_uses) : "—" }),
     h(Row, { k: "Timing corrections", v: available ? fmt(corrections) : "—" }));
 }
 

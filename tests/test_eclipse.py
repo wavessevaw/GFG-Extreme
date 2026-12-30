@@ -14,12 +14,12 @@ from gfg_plugin.lite_hud import Hud, items_for
 
 
 class EclipseTests(unittest.TestCase):
-    def test_grove_experiment_identity(self):
+    def test_vector_candidate_identity(self):
         root = Path(__file__).resolve().parents[1]
         package = json.loads((root / "package.json").read_text())
         lock = json.loads((root / "package-lock.json").read_text())
         manifest = json.loads((root / "plugin.json").read_text())
-        self.assertEqual((VERSION, CODENAME), ("2.0.1-test.1", "Grove"))
+        self.assertEqual((VERSION, CODENAME), ("3.0.0", "Vector"))
         self.assertEqual(package["version"], VERSION)
         self.assertEqual(lock["version"], VERSION)
         self.assertEqual(lock["packages"][""]["version"], VERSION)
@@ -52,6 +52,28 @@ class EclipseTests(unittest.TestCase):
         self.st.update(kw)
         self.st["time_ns"] += 10**9
         return self.engine.tick()
+
+    def test_vector_decisions_are_separate_from_presentations(self):
+        names = ("vector_real", "vector_project", "vector_between", "vector_hold",
+                 "vector_fallback", "vector_retimed", "vector_intent", "vector_miss")
+        initial = dict.fromkeys(names, 100)
+        self.step(**initial)
+        self.step(**initial)
+        # 25 new game frames, 65 synthetic requests, only 61 new synthetic flips.
+        counts = dict(zip(names, (25, 20, 45, 0, 0, 5, 12, 4)))
+        sample = {key: 100 + value for key, value in counts.items()}
+        view = self.step(**sample, sources=25, flips=90, flip_real=25, flip_gen=61, flip_repeat=4)
+        self.assertEqual({key: view["engine"][key] for key in names}, sample)
+        self.assertEqual(view["live"]["vector_per_second"], counts)
+        self.assertEqual(view["live"]["fps"], 86)
+        self.assertEqual(view["live"]["real"], 25)
+        self.assertAlmostEqual(view["live"]["pace"], 86/90)
+        resumed = self.step(**initial)
+        self.assertEqual(resumed["live"]["vector_per_second"], {"vector_hold": 0, "vector_fallback": 0})
+        for bad in (None, -1, 2**64, True, 1., "1", []):
+            view = self.step(**dict.fromkeys(names, bad))
+            self.assertTrue(set(names).isdisjoint(view["engine"]))
+            self.assertNotIn("vector_per_second", view["live"])
 
     def test_pace_tracks_presentations_instead_of_poll_jitter(self):
         def replay(**kw):

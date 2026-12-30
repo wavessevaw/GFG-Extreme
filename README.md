@@ -1,8 +1,8 @@
-# GFG Eclipse 2.0.1-test.1 · Grove
+# GFG Eclipse 3.0.0 · Vector
 
-Experimental build for Decky. Beat uses target display times to pace motion. Canopy checks both real images before reconstructing fine detail. The optional work backs off under load. At 60 Hz only interpolation is enabled. Performance on a physical Steam Deck remains unverified.
+**Release candidate for hardware testing.** At 90 Hz, the engine targets a 45 Hz stream of reference images and one intermediate frame per interval. Kedavra Pulse 3.0 uses controller input as an additional motion cue. If the engine cannot trust a prediction, it may repeat a frame. At 60 Hz it uses interpolation only. SteamOS retains power control. Image quality, latency, energy use and sustained output on a physical Steam Deck remain unverified.
 
-Install **GFG-Eclipse-2.0.1-test.1.zip** from Decky, then choose **Update engine** or **Install engine** and reboot. Disable generation before switching versions. To revert, use the Sonic 2.0.0 ZIP linked below, confirm engine replacement and reboot. The following original guide and download links describe the stable release.
+Save and close the game. Disable generation before switching versions. In Decky, install **GFG-Eclipse-3.0.0.zip** without extracting it, then choose **Update engine** or **Install engine** and reboot. To roll back, install the Sonic 2.0.0 ZIP linked below, confirm engine replacement and reboot. The guide and links below refer to that stable release.
 
 ---
 

@@ -3,6 +3,15 @@ import math
 from typing import Any, Dict, Optional
 from .kedavra import PREDICTIVE_VERSION
 
+# Optional scheduler decisions. Only KMS presentation counters establish FPS.
+VECTOR_COUNTERS = ("vector_real", "vector_project", "vector_between", "vector_hold",
+                   "vector_fallback", "vector_retimed", "vector_intent", "vector_miss")
+
+
+def valid_counter(value):
+    return type(value) is int and 0 <= value <= 0xffffffffffffffff
+
+
 def _num(v: Any) -> Optional[float]:
     if isinstance(v, bool) or not isinstance(v, (int, float)) or v < 0:
         return None
@@ -50,6 +59,11 @@ class Rates:
         for k in self.OPTIONAL:
             a, b = _num(prev.get(k)), _num(st.get(k))
             out[k] = (b - a) / dt if a is not None and b is not None and b >= a else 0.0
+        # Do not convert a reset or absent diagnostics to a measured zero.
+        for k in VECTOR_COUNTERS:
+            a, b = prev.get(k), st.get(k)
+            if valid_counter(a) and valid_counter(b) and b >= a:
+                out[k] = (b - a) / dt
         if any(k in st for k in self.PRESENTED):
             for k in self.PRESENTED:
                 a, b = _num(prev.get(k)), _num(st.get(k))
@@ -113,6 +127,9 @@ def live_for(st: Dict[str, Any], rates: Optional[Dict[str, float]]) -> Dict[str,
         if st.get("predictive_version") == PREDICTIVE_VERSION:
             paths = {"interpolating": rates.get("predict_bridge",0) + rates.get("predict_settle",0) > 0,
                      "extrapolating": rates.get("predict_project",0) > 0}
+        decisions = {k: rates[k] for k in VECTOR_COUNTERS if k in rates}
+        if decisions:
+            paths["vector_per_second"] = decisions
         return {**paths, "fps": lower, "real": real, "output_lower":lower,
                 "output_upper":upper, "output_unknown":unknown,
                 "pace": rates.get("kms_pace", min(new, max(0., presented-rates["flip_uneven"])) / expected) if known else None,

@@ -2,7 +2,7 @@
 // @ts-ignore
 
 // Prevents it from being duplicated in output.
-const manifest = {"name":"GFG Eclipse","author":"Eugenio Segala","flags":["root"],"api_version":1,"publish":{"tags":["frame-generation","framegen","gamescope","kedavra","steam-deck","gfg-extreme"],"description":"Grove experimental build with Beat pacing and Canopy reconstruction. Interpolation only at 60 Hz, hybrid at 80 and 90 Hz. SteamOS manages power."}};
+const manifest = {"name":"GFG Eclipse","author":"Eugenio Segala","flags":["root"],"api_version":1,"publish":{"tags":["frame-generation","framegen","gamescope","kedavra","steam-deck","gfg-extreme"],"description":"Vector release candidate with adaptive frame generation and Kedavra Pulse 3.0. Interpolation only at 60 Hz. SteamOS manages power."}};
 const API_VERSION = 2;
 const internalAPIConnection = window.__DECKY_SECRET_INTERNALS_DO_NOT_USE_OR_YOU_WILL_BE_FIRED_deckyLoaderAPIInit;
 // Initialize
@@ -175,10 +175,11 @@ function Pulse({ eng, paused, on, game }) {
   const lock = !available || eng.steam_ui && !paused ? "\u2014" : eng.motion_lock === 0 ? "Idle" : eng.motion_lock === 1 ? "1 tick" : eng.motion_lock === 2 ? "2 ticks" : "\u2014";
   return h(
     Card,
-    { title: "KEDAVRA PULSE 2.0", cls: "pulse" },
-    h(Row, { k: available && paused ? "Right stick (last)" : "Right stick", v: status, first: true }),
+    { title: "KEDAVRA PULSE 3.0", cls: "pulse" },
+    h(Row, { k: available && paused ? "Controller (last)" : "Controller", v: status, first: true }),
     h(Row, { k: available && paused ? "Motion Lock (last)" : "Motion Lock", v: lock }),
     h(Row, { k: "Matched pairs", v: available ? fmt(eng.pulse_turns) : "\u2014" }),
+    num(eng.pulse_joint_uses) !== null && h(Row, { k: "Intent adjustments", v: available ? fmt(eng.pulse_joint_uses) : "\u2014" }),
     h(Row, { k: "Timing corrections", v: available ? fmt(corrections) : "\u2014" })
   );
 }

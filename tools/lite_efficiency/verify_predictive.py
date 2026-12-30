@@ -24,8 +24,8 @@ def plugin_only(files):
 
 a,b = plugin_only(old),plugin_only(new)
 previous = json.loads((base/"package.json").read_text())["version"]
-version = "2.0.1-test.1"
-assert previous in ("1.0.2", "2.0.0-beta.4", "2.0.0")
+version = "3.0.0"
+assert previous in ("1.0.2", "2.0.0-beta.4", "2.0.0", "2.0.1-test.1")
 previous_protocol = 8 if previous == "1.0.2" else 10
 assert (base/"runtime/VERSION").read_text().strip() == "kedavra-" + previous
 assert f'"predictive_version":{previous_protocol},'.encode() in (base/"runtime/bin/gamescope").read_bytes()
@@ -38,7 +38,9 @@ if previous != version:
 engine=(final/"runtime/bin/gamescope").read_bytes()
 assert b'"predictive_version":10,' in engine
 for field in (b"pulse_turns", b"motion_lock", b"motion_locks", b"projection_checks",
-              b"projection_misses", b"pulse_lead_samples", b"motion_safety", b"beat_gaps", b"beat_repaints", b"beat_late_skips"):
+              b"projection_misses", b"pulse_lead_samples", b"motion_safety", b"beat_gaps", b"beat_repaints", b"beat_late_skips",
+              b"vector_real", b"vector_project", b"vector_between", b"vector_hold", b"vector_fallback",
+              b"vector_retimed", b"vector_intent", b"vector_miss"):
     assert b'"' + field + b'":' in engine, field
 if os.environ.get("KFG_MATCH_LIBS"):
     changed = {p for p in new.keys() | old.keys() if p.startswith("runtime/") and
@@ -85,7 +87,7 @@ with tempfile.TemporaryDirectory() as work:
     app.target.parent.mkdir(parents=True)
     app.target.write_text("stock")
     v = app.bundled_version()
-    assert paths.VERSION == version and paths.CODENAME == "Grove"
+    assert paths.VERSION == version and paths.CODENAME == "Vector"
     assert v == "kedavra-" + version
     assert gate(None, v, False, "now", {})["state"] == "install"
     prev = PreviousInstaller(base, sandbox / "home", root=sandbox / "system", run=run)
