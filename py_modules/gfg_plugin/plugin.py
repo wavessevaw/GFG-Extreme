@@ -8,7 +8,7 @@ from typing import Any, Dict
 
 import decky  # provided by Decky Loader at runtime
 
-from . import engine_gate, paths
+from . import direct, engine_gate, paths
 from .activity_log import ActivityLog
 from .coexist import Coexistence
 from .host_sensors import device_name
@@ -26,19 +26,14 @@ PLUGIN_DIR = Path(__file__).resolve().parent.parent.parent
 # Only values consumed by Dash. Keep the full diagnostic RPC and service
 # snapshot intact, including presentation and timing counters.
 _DASH_FIELDS = {
-    "engine": ("state", "steam_ui", "multiplier", "cap_fps", "transfer", "pulse_turns", "input_source", "predict_project", "predict_bridge", "predict_settle",
-               "input_confidence", "input_braked", "input_retimed", "motion_lock", "predict_delay_slots", "predict_cooldown"),
-    "live": ("fps", "real", "pace", "paused", "interpolating", "extrapolating"),
-    "pilot": ("phase", "reason", "point"),
+    "engine": ("state",),
+    "live": ("fps", "real", "paused"),
     "policy": ("state", "message"),
-    "governor": ("tdp_w", "observed_tdp_w", "ceiling_w"),
-    "sensors": ("temp_c", "fan_rpm", "cpu_top_core_pct", "gpu_busy_pct",
-                "cpu_cap_khz", "cpu_max_khz"),
 }
 
 
 def _dash_view(snapshot):
-    view = {k: snapshot[k] for k in ("game", "app", "refresh", "controller") if k in snapshot}
+    view = {k: snapshot[k] for k in ("refresh", "controller") if k in snapshot}
     for section, keys in _DASH_FIELDS.items():
         values = snapshot.get(section)
         if isinstance(values, dict):
@@ -76,6 +71,9 @@ class Plugin:
         loop = asyncio.get_event_loop()
         self.tasks = [loop.create_task(self._loop()), loop.create_task(self._health())]
         self.log.record("plugin", "start", version=paths.VERSION)
+        self._direct_registered = await self._worker(direct.register, self.home, PLUGIN_DIR)
+        if not self._direct_registered:
+            decky.logger.warning("Optional Direct layer registration unavailable. Continuing in optical mode.")
 
     async def _worker(self, fn, *args, **kwargs):
         """Cancellation must not release our lock while its thread can still write."""
@@ -173,6 +171,9 @@ class Plugin:
                 finally:
                     await self._worker(self.service.stop)
         finally:
+            if getattr(self, "_direct_registered", False):
+                await self._worker(direct.register, self.home, PLUGIN_DIR, True)
+                self._direct_registered = False
             if hasattr(self, "controller_lease"):
                 await self._worker(self.controller_lease.release)
         self.log.record("plugin", "unload")

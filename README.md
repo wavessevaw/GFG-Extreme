@@ -1,8 +1,16 @@
-# GFG Eclipse 3.0.0 · Vector · Interpolation Only
+# GFG Eclipse 3.0.0 · Direct · Interpolation Only
 
-**Hardware test build 3.0.0-interp.2** · [Русский](README.ru.md)
+**Hardware test build 3.0.0-direct.1** · [Русский](README.ru.md)
 
 Every synthetic frame uses two real game images. Both have already arrived. The same rule applies at 60, 80 and 90 Hz, including during a slowdown. Eclipse can repeat a frame or show a real frame early if a safe intermediate is unavailable. It never advances the camera beyond the newest source. The plugin and the included Gamescope runtime must both report the new version.
+
+## Direct compatibility
+
+The normal panel has a wolf FPS ring and one switch. Pulse still reads both sticks. Setup and errors appear only when needed. Decky registers a user-local, per-game opt-in Vulkan layer. Resource selection is automatic. Do not use Direct with anti-cheat, online games or applications that prohibit third-party layers.
+
+Direct looks for stored, copyable colour and depth in a single pass in 64-bit Vulkan applications, including compatible Proton configurations. SDR, single-sample, matching-resolution passes only. It checks colour witnesses against both real images, reads the depth clear convention and can identify motion in an optional RG16F attachment. An uncertain match, HDR, render scaling or missing buffers leaves the optical path in use. No extrapolation. Extra copies consume time and memory. Game compatibility and performance on Deck are unconfirmed.
+
+While turning the camera compare consecutive samples from `/run/user/$(id -u)/kedavra-status.json`. Look for increasing `direct_packets` (delivery), `direct_matched` (verified pairs), `direct_motion` (pairs with a supported motion scale on at least one axis) and `direct_pauses` (backoffs). These counters describe eligibility. They cannot measure visual improvement. Close the game and uninstall via Decky to unregister the layer.
 
 ## Continuum and Visibility
 
@@ -13,10 +21,10 @@ During steady turns **Continuum** compares the times real frames become availabl
 ## Install on Steam Deck
 
 1. Save and close the game. Turn generation off. Keep your previous Eclipse ZIP. When switching from Pro, Lite or standalone Kedavra, disable and remove that plugin and reboot first. They share the Gamescope path.
-2. In **Decky → Settings → Developer → Install Plugin from ZIP**, open **GFG-Eclipse-3.0.0-interp.2.zip** without unpacking it. This replaces Eclipse in place.
+2. In **Decky → Settings → Developer → Install Plugin from ZIP**, open **GFG-Eclipse-3.0.0-direct.1.zip** without unpacking it. This replaces Eclipse in place.
 3. In **GFG Eclipse**, select **Update engine** or **Install engine**. If prompted to replace another engine, first check which edition is installed. Reboot after installation. Updating Decky files alone cannot switch the running compositor.
-4. Choose the refresh rate in SteamOS. Start a game and enable generation. The panel should show **INTERPOLATION ONLY**. On the first test use the same scene, resolution and power settings as before. SteamOS controls power.
-5. To roll back, disable generation, reinstall the previous ZIP, confirm **Replace engine** if prompted and reboot. For stock Gamescope, disable generation, uninstall Eclipse in Decky and reboot. A second boot skips a failed unconfirmed trial. Configuration and shared runtime files can remain on disk.
+4. For one **offline game without anti-cheat**, set Steam launch options to `GFG_DIRECT=1 %command%`. With an existing wrapper, prepend only `GFG_DIRECT=1 `. Choose a refresh rate in SteamOS, launch the game and press **Enable generation**. Remove the variable and restart the game to go back to optical interpolation.
+5. To roll back, remove the launch option, close the game, disable generation, reinstall the previous ZIP, confirm **Replace engine** if prompted and reboot. For stock Gamescope, disable generation, uninstall Eclipse in Decky and reboot. A second boot skips a failed unconfirmed trial. Configuration and shared runtime files can remain on disk.
 
 ## What to check
 

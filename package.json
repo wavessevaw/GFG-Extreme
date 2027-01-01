@@ -1,7 +1,7 @@
 {
   "name": "gfg-eclipse",
-  "version": "3.0.0-interp.2",
-  "description": "GFG Eclipse 3.0.0-interp.2 Vector • Interpolation only with Pulse 3.0 for Steam Deck",
+  "version": "3.0.0-direct.1",
+  "description": "GFG Eclipse 3.0.0-direct.1 • Pair interpolation with optional Vulkan depth and motion for Steam Deck",
   "type": "module",
   "scripts": {
     "build": "node frontend/build.mjs",

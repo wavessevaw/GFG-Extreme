@@ -2,7 +2,7 @@
 // @ts-ignore
 
 // Prevents it from being duplicated in output.
-const manifest = {"name":"GFG Eclipse","author":"Eugenio Segala","flags":["root"],"api_version":1,"publish":{"tags":["frame-generation","framegen","gamescope","kedavra","steam-deck","gfg-extreme"],"description":"Eclipse 3.0.0 Vector · Continuum, Visibility and Pulse 3.0. Interpolation only. SteamOS manages power."}};
+const manifest = {"name":"GFG Eclipse","author":"Eugenio Segala","flags":["root"],"api_version":1,"publish":{"tags":["frame-generation","framegen","gamescope","kedavra","steam-deck","gfg-extreme"],"description":"Eclipse 3.0.0 Direct · Experimental interpolation with optional Vulkan depth and motion. SteamOS manages power."}};
 const API_VERSION = 2;
 const internalAPIConnection = window.__DECKY_SECRET_INTERNALS_DO_NOT_USE_OR_YOU_WILL_BE_FIRED_deckyLoaderAPIInit;
 // Initialize
@@ -38,14 +38,7 @@ var css = `
  padding:10px 10px 18px;min-height:100%;background:linear-gradient(180deg,rgb(16,13,23) 0%,var(--bg) 22%,var(--bg) 100%)}
 .gfg{--arc-glow:rgba(var(--accent-rgb),0.75)}
 .gfg *{box-sizing:border-box}
-.gfg .top{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 10px;margin:4px 2px 12px;line-height:1.2}
-.gfg .brand{display:flex;align-items:center;font-weight:800;letter-spacing:.14em;font-size:12px;white-space:nowrap}
-.gfg .brand img{width:20px;height:20px;margin-right:6px;filter:drop-shadow(0 0 6px rgba(var(--accent-rgb),0.6))}
-.gfg .brand b{color:var(--red);text-shadow:0 0 12px rgba(var(--accent-rgb),0.65);margin-left:5px}
-.gfg .chip{display:inline-flex;align-items:center;gap:5px;font-size:9.5px;font-weight:600;color:var(--tx2);background:var(--s2);border:1px solid var(--line);border-radius:999px;padding:3px 8px;white-space:nowrap;margin-left:auto}
-.gfg .chip i{width:5px;height:5px;border-radius:50%;background:var(--red);box-shadow:0 0 8px var(--red)}
 .gfg .card{background:linear-gradient(160deg,rgb(24,22,26) 0%,var(--s1) 55%,#121214 100%);border:1px solid var(--line);border-radius:16px;padding:12px;margin-bottom:10px;box-shadow:inset 0 1px 0 rgba(255,255,255,.035)}
-.gfg .sec{font-size:10.5px;font-weight:800;letter-spacing:.14em;color:var(--tx3);margin:0 0 9px}
 .gfg .hero{display:flex;gap:12px;align-items:center;background:radial-gradient(120% 110% at 22% 20%,rgba(var(--accent-rgb),0.16) 0%,rgb(25,21,35) 38%,var(--s1) 72%)}
 .gfg .hero.col{flex-direction:column;text-align:center}
 .gfg .ring{position:relative;flex:none}.gfg .ring svg{position:absolute;inset:0;transform:rotate(-90deg);overflow:visible}
@@ -54,26 +47,6 @@ var css = `
 .gfg .wolfimg{display:block;filter:drop-shadow(0 0 6px rgba(var(--accent-rgb),0.6))}
 .gfg .big{font-weight:800;line-height:1;font-variant-numeric:tabular-nums}
 .gfg .sm{font-weight:700;letter-spacing:.14em;color:var(--tx2);margin-top:2px}
-.gfg .st h3{margin:0 0 3px;font-size:19px;font-weight:800}.gfg .st h3 b{color:var(--red)}
-.gfg .st p{margin:0;font-size:11.5px;color:var(--tx2);line-height:1.35}
-.gfg .hero .st{max-width:100%}.gfg .st .game{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.gfg .phase{display:flex;flex-wrap:wrap;gap:4px;margin-top:8px}.gfg .hero.col .phase{justify-content:center}
-.gfg .phase span{font-size:8px;font-weight:800;letter-spacing:.06em;padding:3px 5px;border-radius:6px;background:var(--s3);color:var(--tx3)}
-.gfg .phase span.on{background:linear-gradient(135deg,rgb(149,99,225),rgb(95,56,177));color:#fff;box-shadow:0 0 10px rgba(var(--accent-rgb),0.55)}
-.gfg .tile.mode{display:flex;align-items:center;gap:8px;position:relative;overflow:hidden;padding:7px 8px;line-height:1.2}
-.gfg .tile.mode>div:last-child{min-width:0}
-.gfg .tile.mode b{font-size:12.5px;line-height:1.2}.gfg .tile.mode span{display:block;font-size:10px;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.gfg .mico{width:26px;height:26px;flex:none;border-radius:8px;display:flex;align-items:center;justify-content:center;color:var(--tx2);
- background:linear-gradient(160deg,#33333b,#1c1c21);box-shadow:inset 0 1px 0 rgba(255,255,255,.06),0 0 0 1px var(--line)}
-.gfg .tile.mode{background:linear-gradient(160deg,#222228 0%,var(--s2) 60%,#18181c 100%)}
-.gfg .tile.mode.on .mico{color:#fff;background:linear-gradient(160deg,rgb(149,99,225),rgb(95,56,177));box-shadow:0 0 12px rgba(var(--accent-rgb),0.5)}
-.gfg .grid1{display:grid;grid-template-columns:1fr;gap:7px}
-.gfg .tile{background:var(--s2);border:1px solid var(--line);border-radius:12px;padding:9px 10px}
-.gfg .tile b{display:block;font-size:13px}.gfg .tile span{font-size:10.5px;color:var(--tx2)}
-.gfg .tile.on{border-color:var(--red);background:linear-gradient(160deg,rgba(var(--accent-rgb),0.22),rgba(var(--accent-rgb),0.06));box-shadow:0 0 16px rgba(var(--accent-rgb),0.25);color:var(--tx)}
-.gfg .lrow{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 2px;border-top:1px solid var(--line);font-size:12.5px}
-.gfg .lrow.first{border-top:0}
-.gfg .lrow .v{color:var(--tx);font-weight:700;font-size:11.5px;text-align:right}
 .gfg .note{font-size:10.5px;color:var(--tx2);background:var(--s2);border-radius:10px;padding:8px 9px;line-height:1.4;margin-top:8px}
 .gfg .note.bad{color:#ffb4a8;background:#2a1010}
 .gfg .btns{display:flex;gap:6px;margin-top:9px}.gfg .btns>div{flex:1}
@@ -97,10 +70,9 @@ var css = `
 .gfg .gate .note{text-align:left}
 .gfg .gpfocus,.gfg :focus-visible{outline:none}
 .gfg .btn.gpfocus,.gfg .btn:focus-visible,.gfg .gpfocus>.tile,.gfg :focus-visible>.tile{background:linear-gradient(180deg,#fff 0%,#dcdce2 100%)!important;color:#0a0a0c!important;border-color:#fff!important;box-shadow:0 0 16px rgba(255,255,255,.35)!important}
-.gfg .gpfocus>.tile span,.gfg :focus-visible>.tile span{color:#3a3a44!important}
 .gfg .btn.red.gpfocus,.gfg .btn.red:focus-visible,.gfg .gpfocus>.tile.on,.gfg :focus-visible>.tile.on{background:linear-gradient(180deg,#9461e9,#6236bb)!important;color:#fff!important;box-shadow:0 0 0 2px #fff,0 0 18px rgba(var(--accent-rgb),0.6)!important}
-.gfg .gpfocus>.tile.on span,.gfg :focus-visible>.tile.on span{color:#ebe2ff!important}
 .gfg [aria-disabled=true]{opacity:.6;pointer-events:none}
+.gfg .dashboard{padding:21px 16px 16px;gap:21px}.gfg .dashboard .btn{width:100%;padding:12px 8px;font-size:13px;border-radius:12px}
 `;
 
 // frontend/src/logo.js
@@ -125,8 +97,6 @@ var Focusable = ({ onClick, className, children, style, label, active, disabled 
     }
   } }, children);
 };
-var Row = ({ k, v, first, children }) => h("div", { className: "lrow" + (first ? " first" : "") }, k, children || h("span", { className: "v" }, v));
-var Card = ({ title, children, cls }) => h("div", { className: "card" + (cls ? " " + cls : "") }, title ? h("div", { className: "sec" }, title) : null, children);
 var Style = R.memo(() => h("style", null, css));
 var Ring = R.memo(function Ring2({ size, stroke, frac, label, sub }) {
   const r = (size - stroke) / 2 - 1, c = 2 * Math.PI * r, off = c * (1 - Math.max(0, Math.min(1, frac)));
@@ -150,49 +120,13 @@ var Ring = R.memo(function Ring2({ size, stroke, frac, label, sub }) {
     )
   );
 });
-var gameName = (app) => {
-  try {
-    const o = window.appStore && window.appStore.GetAppOverviewByAppID(app);
-    return o && o.display_name || (app ? "App " + app : "");
-  } catch (e) {
-    return "";
-  }
-};
-var svg = (...c) => h("svg", { viewBox: "0 0 24 24", width: 16, height: 16, fill: "none", stroke: "currentColor", strokeWidth: 2, strokeLinecap: "round", strokeLinejoin: "round" }, ...c);
-var autopilotIcon = svg(h("path", { d: "M12 2.5l2.2 5.3 5.3 2.2-5.3 2.2L12 17.5l-2.2-5.3L4.5 10l5.3-2.2z", fill: "currentColor", stroke: "none" }), h("path", { d: "M18.5 15.5l.9 2.1 2.1.9-2.1.9-.9 2.1-.9-2.1-2.1-.9 2.1-.9z", fill: "currentColor", stroke: "none" }));
-function Pulse({ eng, paused, on, game }) {
-  const available = game && on;
-  const status = !on ? "Off" : !game ? "Idle" : eng.steam_ui && !paused ? "Steam menu" : {
-    virtual: "Connected",
-    gamepad: "Connected",
-    denied: "No access",
-    ambiguous: "Multiple pads",
-    unavailable: "No pad",
-    off: "Idle"
-  }[eng.input_source] || "\u2014";
-  const retimed = num(eng.input_retimed), braked = num(eng.input_braked);
-  const corrections = retimed === null || braked === null ? null : retimed + braked;
-  const lock = !available || eng.steam_ui && !paused ? "\u2014" : eng.motion_lock === 0 ? "Idle" : eng.motion_lock === 1 ? "1 tick" : eng.motion_lock === 2 ? "2 ticks" : eng.motion_lock === 3 ? "3 ticks" : eng.motion_lock === 4 ? "4 ticks" : "\u2014";
-  return h(
-    Card,
-    { title: "KEDAVRA PULSE 3.0", cls: "pulse" },
-    h(Row, { k: available && paused ? "Controller (last)" : "Controller", v: status, first: true }),
-    h(Row, { k: available && paused ? "Motion Lock (last)" : "Motion Lock", v: lock }),
-    h(Row, { k: "Matched pairs", v: available ? fmt(eng.pulse_turns) : "\u2014" }),
-    num(eng.pulse_joint_uses) !== null && h(Row, { k: "Intent adjustments", v: available ? fmt(eng.pulse_joint_uses) : "\u2014" }),
-    num(eng.continuum_slots) !== null && eng.continuum_slots > 0 && h(Row, { k: "Continuum shifts", v: available ? fmt(eng.continuum_slots) : "\u2014" }),
-    h(Row, { k: "Timing corrections", v: available ? fmt(corrections) : "\u2014" })
-  );
-}
 function Dash({ s, act, busy }) {
   const data = s.live || {}, eng = data.engine || {};
   const on = s.mode !== "off", label = on ? "Disable generation" : "Enable generation";
   const live = !on && eng.state === "active" ? {} : data.live || {};
-  const fps = num(live.fps), real = num(live.real), hz = num(data.refresh), pace = num(live.pace);
+  const fps = num(live.fps), real = num(live.real), hz = num(data.refresh);
   const policy = data.policy || {};
   const fault = data.controller || (["error", "conflict", "outdated"].includes(policy.state) ? policy.message : null);
-  const active = on && data.game && eng.state === "active" && !fault && policy.state === "confirmed";
-  const status = !on ? "Disabled" : fault ? "Unavailable" : !data.game ? "Waiting for a game" : live.paused ? "Last sample" : eng.steam_ui ? "Steam menu" : !active ? "Starting" : eng.predict_cooldown ? "Recovering" : "Active";
   const ring = h(Ring, {
     size: 176,
     stroke: 9,
@@ -200,50 +134,18 @@ function Dash({ s, act, busy }) {
     label: fmt(fps),
     sub: live.paused ? "LAST FPS" : real === null ? "FPS" : fmt(real, 0, " REAL")
   });
-  const cap = on && policy.state === "confirmed" && !fault && (live.paused || !eng.steam_ui && active) && Number.isInteger(eng.cap_fps) && eng.cap_fps > 0 && eng.cap_fps < hz ? eng.cap_fps : null;
-  const details = [
-    live.paused && real !== null && fmt(real, 0, " real FPS"),
-    cap !== null && "Base cap " + fmt(cap),
-    pace !== null && fmt(pace * 100, 1, "% PACE"),
-    !eng.steam_ui && eng.transfer && (eng.transfer === "sdr" ? "SDR" : "HDR")
-  ].filter(Boolean).join(" \xB7 ");
-  const pairOnly = !live.extrapolating;
-  const phases = pairOnly ? [["INTERPOLATION ONLY", live.interpolating]] : [["INTERPOLATION", live.interpolating], ["EXTRAPOLATION", live.extrapolating]];
   return h(
     "div",
-    null,
-    h(
-      "div",
-      { className: "card hero col" },
-      ring,
-      h(
-        "div",
-        { className: "st" },
-        h("h3", null, h("b", null, status), data.game && hz ? " \xB7 " + fmt(hz, 0, " Hz") : null),
-        data.game && s.title ? h("p", { className: "game" }, s.title) : null,
-        data.game && details ? h("p", null, details) : null,
-        h("div", { className: "phase" }, phases.map(([name, used]) => h("span", {
-          key: name,
-          className: on && data.game && !fault && used ? "on" : ""
-        }, name)))
-      )
-    ),
-    fault ? h("div", { className: "err", role: "alert" }, fault) : null,
-    h(Card, { title: "MODE" }, h(
-      "div",
-      { className: "grid1" },
-      h(
-        Focusable,
-        { label, active: on, disabled: busy, onClick: () => act("set_mode", on ? "off" : "autopilot") },
-        h(
-          "div",
-          { className: "tile mode m-autopilot" + (on ? " on" : "") },
-          h("div", { className: "mico" }, autopilotIcon),
-          h("div", null, h("b", null, "Eclipse"), h("span", null, label))
-        )
-      )
-    )),
-    h(Pulse, { eng, paused: live.paused, on, game: data.game })
+    { className: "card hero col dashboard" },
+    ring,
+    h(Focusable, {
+      className: on ? "btn" : "btn red",
+      label,
+      active: on,
+      disabled: busy,
+      onClick: () => act("set_mode", on ? "off" : "autopilot")
+    }, label),
+    fault ? h("div", { className: "err", role: "alert" }, fault) : null
   );
 }
 function Gate({ g, act, busy, version }) {
@@ -268,8 +170,7 @@ function Content() {
     try {
       const next = await rpc.get_state(true);
       if (id !== seq.current) return;
-      const view = { ...next, title: next.live?.game ? gameName(next.live.app) : "" };
-      setS((previous) => sameView(previous, view) ? previous : view);
+      setS((previous) => sameView(previous, next) ? previous : next);
       setError("");
     } catch (e) {
       if (id === seq.current) setError(String(e?.message || e));
@@ -316,7 +217,6 @@ function Content() {
     Focusable,
     { className: "gfg" },
     h(Style),
-    h("div", { className: "top" }, h("div", { className: "brand" }, h("img", { src: LOGO }), "GFG \xB7", h("b", null, "ECLIPSE")), h("div", { className: "chip" }, h("i"), s?.live?.dock ? "Dock" : s?.device || "Steam Deck")),
     error ? h("div", { className: "err", role: "alert" }, error) : null,
     !s ? error ? h(Focusable, { className: "btn", label: "Retry", onClick: read }, "Retry") : h("div", { className: "sub" }, "Loading\u2026") : s.gate?.state !== "ready" ? h(Gate, { g: s.gate || {}, act, busy, version: s.version }) : h(Dash, { s, act, busy })
   );

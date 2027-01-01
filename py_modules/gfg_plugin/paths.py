@@ -3,12 +3,12 @@ from __future__ import annotations
 
 from pathlib import Path
 
-VERSION = "3.0.0-interp.2"
-CODENAME = "Vector"
+VERSION = "3.0.0-direct.1"
+CODENAME = "Direct"
 ECLIPSE_RUNTIMES = ("kedavra-1.0.0", "kedavra-1.0.1", "kedavra-1.0.2",
                     "kedavra-2.0.0-beta.1", "kedavra-2.0.0-beta.2",
                     "kedavra-2.0.0-beta.3", "kedavra-2.0.0-beta.4",
-                    "kedavra-2.0.0", "kedavra-2.0.1-test.1", "kedavra-3.0.0", "kedavra-3.0.1-test.1", "kedavra-3.0.1-test.2", "kedavra-3.0.1-test.3", "kedavra-3.0.0-interp.1", "kedavra-" + VERSION)
+                    "kedavra-2.0.0", "kedavra-2.0.1-test.1", "kedavra-3.0.0", "kedavra-3.0.1-test.1", "kedavra-3.0.1-test.2", "kedavra-3.0.1-test.3", "kedavra-3.0.0-interp.1", "kedavra-3.0.0-interp.2", "kedavra-" + VERSION)
 
 # Eclipse data, separate from the stable editions. Owned by the desktop user.
 DATA_DIRNAME = ".config/gfg-eclipse"
