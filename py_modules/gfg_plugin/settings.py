@@ -20,7 +20,9 @@ def normalize(raw):
 class Settings:
     def __init__(self, path, owner=None):
         self.path, self.owner = Path(path), owner
-        self.data = normalize(read_json(self.path, {}))
+        # First enable explicitly targets the game currently open in Steam.
+        # Preserve the on/off choice on every upgrade.
+        self.data = normalize(read_json(self.path, {"mode": "off"}))
         self.rev = 0
 
     def save(self):

@@ -11,7 +11,7 @@ const manifest = JSON.parse(fs.readFileSync(path.join(pluginRoot,"plugin.json"),
 const app = fs.readFileSync(path.join(pluginRoot,"dist/index.js"),"utf8");
 const rb = await build({ stdin: { contents: 'import * as React from "react"; import { createRoot } from "react-dom/client"; window.React = React; window.__createRoot = createRoot;', resolveDir: root }, bundle: true, format: "iife", write: false, define: { "process.env.NODE_ENV": '"production"' } });
 const state = {
- version: "3.0.0-direct.1", mode: "autopilot", device: "Steam Deck OLED", gate: {state: "ready"},
+ directReady:true, version: "3.0.0", mode: "autopilot", device: "Steam Deck OLED", gate: {state: "ready"},
  live: {
   app: 12345, game: true, refresh: 90, policy: {state: "confirmed"},
   live: {fps: 90, real: 30, pace: 1, interpolating: true, extrapolating: false},
@@ -20,7 +20,11 @@ const state = {
    input_retimed:9, input_braked:0, predict_project:0, predict_bridge:33, predict_settle:8}
  }
 };
-const mock=`window.SP_REACT=React;window.DFL={staticClasses:{Title:"title"}};window.__state=${JSON.stringify(state)};window.__calls=[];window.__bindings=[];const mockCallable=n=>async(...args)=>{window.__calls.push([n,args]);const s=window.__state;if(n==="get_state"){
+const mock=`window.SP_REACT=React;window.SteamUIStore={MainRunningAppID:12345};window.__options="MOD=1 gamemoderun %command% --test";
+window.SteamClient={Apps:{
+ RegisterForAppDetails(id,fn){queueMicrotask(()=>fn({unAppID:id,strLaunchOptions:window.__options}));return {unregister(){}}},
+ SetAppLaunchOptions(id,text){if(id!==12345)throw Error("wrong title");window.__options=text}
+}};window.DFL={staticClasses:{Title:"title"}};window.__state=${JSON.stringify(state)};window.__calls=[];window.__bindings=[];const mockCallable=n=>async(...args)=>{window.__calls.push([n,args]);const s=window.__state;if(n==="get_state"){
  const snapshot=structuredClone(s);
  if(window.__stall) await new Promise(resolve=>window.__unblock=resolve);
  return snapshot;
@@ -77,6 +81,8 @@ if (!process.env.GFG_REFERENCE) {
  await off.press("Enter");
  await page.getByRole("button",{name:"Disable generation",exact:true}).waitFor();
 }
+if(!process.env.GFG_REFERENCE)
+ await page.waitForFunction(()=>window.__options==="GFG_ECLIPSE_APP=12345 GFG_DIRECT=1 MOD=1 gamemoderun %command% --test");
 const controls=()=>page.locator("#r button,[role=button],input,select,[role=switch],a");
 if(await controls().count()!==1 || await page.locator(".tog,.mini").count())throw Error("unexpected controls");
 if(await page.locator(".ring").count()!==1 || await page.locator(".ring svg").getAttribute("width")!=="176"
@@ -107,6 +113,8 @@ await page.locator(".err").waitFor({state:"detached"});
 for(const label of ["Disable generation","Enable generation","Disable generation"]){
  await page.getByRole("button",{name:label,exact:true}).click();
  await page.waitForFunction(m=>window.__state.mode===m,label.startsWith("Enable")?"autopilot":"off");
+ if(!process.env.GFG_REFERENCE)
+   await page.waitForFunction(on=>window.__options===(on?"GFG_ECLIPSE_APP=12345 GFG_DIRECT=1 ":"")+"MOD=1 gamemoderun %command% --test",label.startsWith("Enable"));
 }
 await page.getByRole("button",{name:"Enable generation",exact:true}).waitFor();
 await clean();

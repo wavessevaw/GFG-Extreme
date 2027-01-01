@@ -1,12 +1,12 @@
 {
   "name": "gfg-eclipse",
-  "version": "3.0.0-direct.1",
-  "description": "GFG Eclipse 3.0.0-direct.1 • Pair interpolation with optional Vulkan depth and motion for Steam Deck",
+  "version": "3.0.0",
+  "description": "GFG Eclipse 3.0.0 • Pair interpolation with optional Vulkan depth and motion for Steam Deck",
   "type": "module",
   "scripts": {
     "build": "node frontend/build.mjs",
     "test:backend": "python3 -m unittest discover -s tests -p 'test_*.py'",
-    "test:frontend": "node frontend/harness/smoke.mjs",
+    "test:frontend": "node frontend/harness/direct.mjs && node frontend/harness/smoke.mjs",
     "test": "npm run test:backend && npm run build && npm run test:frontend"
   },
   "repository": {

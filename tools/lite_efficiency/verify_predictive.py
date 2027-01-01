@@ -24,9 +24,9 @@ def plugin_only(files):
 
 a,b = plugin_only(old),plugin_only(new)
 previous = json.loads((base/"package.json").read_text())["version"]
-version = "3.0.0-direct.1"
-assert previous in ("1.0.2", "2.0.0-beta.4", "2.0.0", "2.0.1-test.1", "3.0.0", "3.0.1-test.1", "3.0.1-test.2", "3.0.1-test.3", "3.0.0-interp.1", "3.0.0-interp.2")
-previous_protocol = 12 if previous == "3.0.0-interp.2" else 8 if previous == "1.0.2" else 11 if previous == "3.0.0-interp.1" else 10
+version = "3.0.0"
+assert previous in ("1.0.2", "2.0.0-beta.4", "2.0.0", "2.0.1-test.1", "3.0.0", "3.0.1-test.1", "3.0.1-test.2", "3.0.1-test.3", "3.0.0-interp.1", "3.0.0-interp.2","3.0.0-direct.1")
+previous_protocol = 13 if previous == "3.0.0-direct.1" else 12 if previous == "3.0.0-interp.2" else 8 if previous == "1.0.2" else 11 if previous == "3.0.0-interp.1" else 10
 assert (base/"runtime/VERSION").read_text().strip() == "kedavra-" + previous
 assert f'"predictive_version":{previous_protocol},'.encode() in (base/"runtime/bin/gamescope").read_bytes()
 assert "py_modules/gfg_plugin/eclipse.py" in b
@@ -93,7 +93,7 @@ with tempfile.TemporaryDirectory() as work:
     app.target.write_text("stock")
     v = app.bundled_version()
     assert paths.VERSION == version and paths.CODENAME == "Direct"
-    assert v == "kedavra-" + version
+    assert v == "kedavra-" + version + "+direct"
     assert gate(None, v, False, "now", {})["state"] == "install"
     prev = PreviousInstaller(base, sandbox / "home", root=sandbox / "system", run=run)
     prev.install()

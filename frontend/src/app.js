@@ -1,4 +1,5 @@
 // GFG Eclipse · single presentation policy.
+import { configure, target } from "./direct.js";
 import { css } from "./theme.js";
 import { LOGO } from "./logo.js";
 const R=window.SP_REACT,{useState,useEffect,useRef}=R;
@@ -84,7 +85,17 @@ function Content(){
  },[visible]);
  async function act(name,...args){
   if(lock.current)return;lock.current=true;seq.current++;setBusy(true);setError("");
-  try{const r=await rpc[name](...args);if(r?.ok===false)throw Error(r.error||"Operation failed");await read()}
+  try{
+   const chosen=target(window);
+   const r=await rpc[name](...args);
+   if(r?.ok===false)throw Error(r.error||"Operation failed");
+   if(name==="set_mode"){
+    await configure(window,chosen,args[0]!=="off",s?.directReady,body=>{
+      try{toaster?.toast?.({title:"Eclipse Direct",body,duration:5500})}catch{}
+    });
+   }
+   await read();
+  }
   catch(e){await read();setError(String(e?.message||e))}
   finally{lock.current=false;setBusy(false)}
  }

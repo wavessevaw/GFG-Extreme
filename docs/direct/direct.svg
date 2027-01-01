@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="368" viewBox="0 0 1200 368" role="img" aria-labelledby="title desc">
+<title id="title">GFG Eclipse 3.0.0 Direct</title>
+<desc id="desc">A real pair with two reconstructed phases. Direct checks depth and motion when the game exposes them.</desc>
+<defs>
+<linearGradient id="bg" x2="1" y2=".2"><stop stop-color="#0b0b16"/><stop offset="1" stop-color="#1b1030"/></linearGradient>
+<radialGradient id="h"><stop stop-color="#bb82ff" stop-opacity=".85"/><stop offset=".55" stop-color="#903df5" stop-opacity=".44"/><stop offset="1" stop-color="#762eff" stop-opacity="0"/></radialGradient>
+<linearGradient id="r" x1="0" x2=".8" y2="1"><stop stop-color="#7941bb"/><stop offset=".32" stop-color="#f8eeff"/><stop offset=".53" stop-color="#9d54ec"/><stop offset="1" stop-color="#351956"/></linearGradient>
+<linearGradient id="p" x2="1" y2="1"><stop stop-color="#0b0b18"/><stop offset=".8" stop-color="#291643"/><stop offset="1" stop-color="#7538ab"/></linearGradient>
+<linearGradient id="ray"><stop stop-color="#713ac9" stop-opacity="0"/><stop offset=".4" stop-color="#c88cff"/><stop offset="1" stop-color="#784cc4" stop-opacity=".15"/></linearGradient>
+</defs>
+<rect width="1200" height="368" rx="28" fill="url(#bg)"/>
+<circle cx="934" cy="170" r="290" fill="url(#h)"/>
+<g transform="translate(929,169) rotate(-23)" stroke="url(#ray)" fill="none">
+<ellipse rx="358" ry="81"/><ellipse rx="325" ry="65"/><ellipse rx="299" ry="53"/>
+<circle r="154" stroke-dasharray="1 9" stroke-width="3"/><circle r="173" stroke-opacity=".45"/>
+</g>
+<circle cx="929" cy="169" r="133" fill="url(#p)" stroke="url(#r)" stroke-width="5"/>
+<path d="M673 293 Q910 254 1185 50" fill="none" stroke="url(#ray)" stroke-width="2"/>
+<g fill="#e1caff" stroke="#351a56" stroke-width="6"><circle cx="778" cy="269" r="10"/><circle cx="1096" cy="112" r="10"/></g>
+<g fill="#ae70ff" stroke="#e9d8ff" stroke-width="1.5"><circle cx="884" cy="229" r="8"/><circle cx="990" cy="176" r="8"/></g>
+<g font-family="Open Sans, sans-serif" font-weight="bold">
+<text x="64" y="71" font-size="21" letter-spacing="4" fill="#c6a5ff">GSF KEDAVRA   /   STEAM DECK</text>
+<text x="58" y="164" font-size="81" font-weight="800" letter-spacing="-3" fill="#fbf8ff">GFG ECLIPSE</text>
+<text x="61" y="244" font-size="68" letter-spacing="-2" fill="#c09aff">Direct</text>
+<rect x="295" y="196" width="123" height="48" rx="24" stroke="#7859a2" stroke-width="1.5" fill="#261b40"/>
+<text x="357" y="229" text-anchor="middle" fill="#ede3ff" font-size="24">3.0.0</text>
+<text x="65" y="311" font-size="22" font-weight="400" fill="#d0cadf">Depth-aware motion  ·  Dual-stick timing  ·  One switch</text>
+</g></svg>

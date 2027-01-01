@@ -13,7 +13,7 @@ import helpers
 
 class LiteStartupTest(unittest.IsolatedAsyncioTestCase):
     async def test_cold_start_and_legacy_settings(self):
-        for raw, mode, hud in ((None,"autopilot",True),({"mode":"battery"},"battery",True),
+        for raw, mode, hud in ((None,"off",True),({"mode":"battery"},"battery",True),
                                ({"profiles":{"default":{"objective":"quality","fg":"auto"}},"hud":{"enabled":False}},"quality",False)):
             with self.subTest(raw=raw), tempfile.TemporaryDirectory() as td:
                 root=Path(td)

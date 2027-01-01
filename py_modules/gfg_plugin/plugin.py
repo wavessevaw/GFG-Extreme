@@ -209,6 +209,7 @@ class Plugin:
             async with self.lock:
                 gate = await self._worker(self._gate)
         return {"version": paths.VERSION, "device": self.device, "mode": self.settings.data["mode"], "hud": True,
+                "directReady": bool(getattr(self,"_direct_registered",False)),
                 "gate": gate, "live": _dash_view(self.state) if panel is True else self.state}
 
     async def set_mode(self, mode):

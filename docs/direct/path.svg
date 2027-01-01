@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="372" viewBox="0 0 1200 372" role="img" aria-labelledby="title desc">
+<title id="title">Direct. A verified real pair</title>
+<desc id="desc">The optical path uses both real images. Depth and motion must match the pair before they can guide reconstruction. The example shows two insertions.</desc>
+<rect width="1200" height="372" rx="22" fill="#100e1d"/>
+<g font-family="Open Sans, sans-serif" font-size="21" fill="#eee8ff">
+<text x="40" y="52" font-weight="bold" font-size="25">Inside the frame</text>
+<text x="1155" y="52" text-anchor="end" fill="#c6a9fd" font-size="18">ECLIPSE  /  DIRECT</text>
+<path d="M40 77 H1160" stroke="#382f52"/>
+<g fill="#211935" stroke="#52456d" stroke-width="1.5">
+<rect x="40" y="108" width="282" height="76" rx="14"/><rect x="40" y="220" width="282" height="76" rx="14"/>
+<rect x="396" y="220" width="248" height="76" rx="14"/>
+<rect x="713" y="108" width="447" height="188" rx="14" fill="#191528"/>
+</g>
+<g stroke="#c6a0ff" fill="none" stroke-width="3">
+<path d="M322 146H707m-11 -7l11 7 -11 7"/>
+<path d="M322 258H390m-11 -7l11 7 -11 7M644 258H707m-11 -7l11 7 -11 7" stroke="#62dfc3"/>
+</g>
+<g text-anchor="middle">
+<text x="181" y="141" font-weight="bold">Game frames A + B</text><text x="181" y="167" fill="#c5bdd7" font-size="17">Gamescope</text>
+<text x="520" y="131" fill="#d9c4ff" font-size="18">Optical motion</text>
+<text x="181" y="253" font-weight="bold">Depth + motion</text><text x="181" y="279" fill="#c5bdd7" font-size="17">When available</text>
+<text x="520" y="253" font-weight="bold" fill="#89f2db">Pair validation</text><text x="520" y="279" fill="#c5bdd7" font-size="17">Image &amp; vector checks</text>
+<text x="936" y="154" font-weight="bold">Reconstruction</text>
+<path d="M796 204 H1076" stroke="#aa8ae2" stroke-width="3"/>
+<g fill="#f3efff"><circle cx="796" cy="204" r="13"/><circle cx="1076" cy="204" r="13"/></g>
+<g fill="#b487ff"><circle cx="889" cy="204" r="10"/><circle cx="982" cy="204" r="10"/></g>
+<text x="796" y="251">A</text><text x="1076" y="251">B</text><text x="889" y="251" fill="#d4baff">⅓</text><text x="982" y="251" fill="#d4baff">⅔</text>
+</g>
+<text x="40" y="343" fill="#c6bfd8" font-size="18">If validation fails, optical motion still guides the pair.</text>
+<text x="1160" y="343" text-anchor="end" fill="#c6bfd8" font-size="18">Example timing  ·  30 FPS at 90 Hz</text>
+</g></svg>

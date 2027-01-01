@@ -31,6 +31,148 @@ const definePlugin = (fn) => {
 };
 
 
+// frontend/src/direct.js
+function appId(v) {
+  const id = Number(v);
+  return Number.isInteger(id) && id > 0 && id < 2147483648 && id !== 769 ? id : 0;
+}
+function target(win) {
+  const store = win.SteamUIStore;
+  const running = store?.MainRunningApp?.appid || store?.MainRunningAppID || win.DFL?.Router?.MainRunningApp?.appid;
+  const page = win.location?.pathname?.match(/\/library\/app\/(\d+)(?:\/|$)/)?.[1];
+  return { id: appId(running || page), running: !!running };
+}
+var marker = (id) => "GFG_ECLIPSE_APP=" + id + " GFG_DIRECT=1 ";
+var args = "GFG_ECLIPSE_ARGS=1 %command%";
+var token = "%command%";
+function simple(text) {
+  let quote = "", escape = false, n = 0;
+  if (/[\x00-\x1f\x7f]/.test(text)) return false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (text.startsWith(token, i)) {
+      if (quote || escape || ++n > 1 || i && text[i - 1] !== " " || i + token.length < text.length && text[i + token.length] !== " ") return false;
+      i += token.length - 1;
+    } else if (escape) escape = false;
+    else if (ch === "\\" && quote !== "'") escape = true;
+    else if (quote) {
+      if (ch === quote) quote = "";
+    } else if (ch === '"' || ch === "'") quote = ch;
+    else if (";|&<>$()#`".includes(ch)) return false;
+  }
+  return !quote && !escape;
+}
+function edit(id, text, on) {
+  if (!appId(id) || typeof text !== "string") return null;
+  const mine = marker(id);
+  if (text.startsWith(mine)) {
+    if (on) return text;
+    const tail = text.slice(mine.length);
+    if (tail === args) return "";
+    if (tail.startsWith(args + " ")) return tail.slice(args.length + 1);
+    if (tail.startsWith("GFG_ECLIPSE_ARGS=")) return null;
+    return tail;
+  }
+  if (!on) return text.includes("GFG_ECLIPSE_APP=") ? null : text;
+  if (/\bGFG_(?:DIRECT(?:_DISABLE)?|ECLIPSE_[A-Z_]+)\s*=/.test(text)) return null;
+  if (!simple(text) || /%command%/i.test(text.replace(token, ""))) return null;
+  const next = mine + (text.includes(token) ? text : args + (text ? " " + text : ""));
+  return new TextEncoder().encode(next).length <= 1e3 ? next : null;
+}
+function read(api2, id, expected, timeout) {
+  return new Promise((resolve, reject) => {
+    let sub, done = false;
+    const finish = (value) => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      try {
+        sub?.unregister();
+      } catch {
+      }
+      if (typeof value === "string") resolve(value);
+      else reject(Error("Steam launch options unavailable"));
+    };
+    const timer = setTimeout(() => finish(), timeout);
+    try {
+      sub = api2.RegisterForAppDetails(id, (details) => {
+        if (details?.unAppID !== void 0 && details.unAppID !== id) return;
+        const line = details?.strLaunchOptions;
+        if (typeof line === "string" && (expected === void 0 || line === expected)) finish(line);
+      });
+      if (done) sub?.unregister();
+    } catch {
+      finish();
+    }
+  });
+}
+async function syncOptions(api2, id, on, valid = () => true, timeout = 1400) {
+  if (!appId(id) || !api2?.RegisterForAppDetails || !api2?.SetAppLaunchOptions) return "skip";
+  const before = await read(api2, id, void 0, timeout);
+  const next = edit(id, before, on);
+  if (next === null) return "skip";
+  if (next === before) return "same";
+  if (await read(api2, id, void 0, timeout) !== before || !valid()) return "skip";
+  api2.SetAppLaunchOptions(id, next);
+  await read(api2, id, next, timeout);
+  return "updated";
+}
+var key = (win) => "gfg.eclipse.direct.owned.v1." + (Number(win.g_AccountID) || 0);
+var cache = /* @__PURE__ */ new Map();
+function owned(win) {
+  try {
+    const ids = JSON.parse(win.localStorage.getItem(key(win)) || "[]");
+    return new Set(ids.map(appId).filter(Boolean));
+  } catch {
+    return new Set(cache.get(key(win)));
+  }
+}
+function remember(win, id, keep) {
+  const ids = owned(win);
+  if (keep) ids.add(id);
+  else ids.delete(id);
+  cache.set(key(win), [...ids]);
+  try {
+    if (ids.size) win.localStorage.setItem(key(win), JSON.stringify([...ids]));
+    else win.localStorage.removeItem(key(win));
+  } catch {
+  }
+}
+async function configure(win, chosen, on, ready, notify) {
+  const api2 = win.SteamClient?.Apps, { id, running } = chosen;
+  if (!on) {
+    const ids = owned(win);
+    if (id) ids.add(id);
+    let incomplete = false;
+    for (const n of ids) {
+      try {
+        const status = await syncOptions(api2, n, false);
+        if (status !== "skip") remember(win, n, false);
+        else incomplete = true;
+      } catch {
+        incomplete = true;
+      }
+    }
+    if (incomplete) notify("Generation is off. Check Steam launch options for a remaining Eclipse prefix.");
+    return;
+  }
+  if (!ready || !id || !api2) {
+    notify("Optical mode active. Enable in a supported offline game's library page to connect Direct.");
+    return;
+  }
+  try {
+    const result = await syncOptions(api2, id, true, () => target(win).id === id);
+    if (result !== "skip") {
+      remember(win, id, true);
+      if (result === "updated") notify(running ? "Restart this offline game once for Direct. Optical mode is active now." : "Direct prepared for the next launch of this offline game.");
+      return;
+    }
+  } catch {
+    remember(win, id, true);
+  }
+  notify("Optical mode active. Steam launch options could not be safely updated or verified.");
+}
+
 // frontend/src/theme.js
 var css = `
 .gfg{--bg:#0a0a0c;--s1:#141417;--s2:#1c1c21;--s3:#26262d;--line:#2e2e36;--tx:#f5f5f7;--tx2:#a1a1ab;--tx3:#6b6b76;--accent-rgb:185,144,255;--red:rgb(var(--accent-rgb));--redbg:rgba(var(--accent-rgb),0.13);--ok:#3ecf6e;--warn:#e3c04a;
@@ -165,7 +307,7 @@ function Content() {
   const [s, setS] = useState(null), [error, setError] = useState(""), [busy, setBusy] = useState(false);
   const lock = useRef(false), seq = useRef(0);
   const visible = useVisible();
-  async function read() {
+  async function read2() {
     const id = ++seq.current;
     try {
       const next = await rpc.get_state(true);
@@ -183,7 +325,7 @@ function Content() {
       if (pending || lock.current) return;
       pending = true;
       try {
-        await read();
+        await read2();
       } finally {
         pending = false;
       }
@@ -195,18 +337,27 @@ function Content() {
       seq.current++;
     };
   }, [visible]);
-  async function act(name, ...args) {
+  async function act(name, ...args2) {
     if (lock.current) return;
     lock.current = true;
     seq.current++;
     setBusy(true);
     setError("");
     try {
-      const r = await rpc[name](...args);
+      const chosen = target(window);
+      const r = await rpc[name](...args2);
       if (r?.ok === false) throw Error(r.error || "Operation failed");
-      await read();
+      if (name === "set_mode") {
+        await configure(window, chosen, args2[0] !== "off", s?.directReady, (body) => {
+          try {
+            toaster?.toast?.({ title: "Eclipse Direct", body, duration: 5500 });
+          } catch {
+          }
+        });
+      }
+      await read2();
     } catch (e) {
-      await read();
+      await read2();
       setError(String(e?.message || e));
     } finally {
       lock.current = false;
@@ -218,7 +369,7 @@ function Content() {
     { className: "gfg" },
     h(Style),
     error ? h("div", { className: "err", role: "alert" }, error) : null,
-    !s ? error ? h(Focusable, { className: "btn", label: "Retry", onClick: read }, "Retry") : h("div", { className: "sub" }, "Loading\u2026") : s.gate?.state !== "ready" ? h(Gate, { g: s.gate || {}, act, busy, version: s.version }) : h(Dash, { s, act, busy })
+    !s ? error ? h(Focusable, { className: "btn", label: "Retry", onClick: read2 }, "Retry") : h("div", { className: "sub" }, "Loading\u2026") : s.gate?.state !== "ready" ? h(Gate, { g: s.gate || {}, act, busy, version: s.version }) : h(Dash, { s, act, busy })
   );
 }
 var Icon = () => h("img", { src: LOGO, width: 20, height: 20 });

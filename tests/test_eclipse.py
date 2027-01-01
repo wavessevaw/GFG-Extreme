@@ -14,12 +14,12 @@ from gfg_plugin.lite_hud import Hud, items_for
 
 
 class EclipseTests(unittest.TestCase):
-    def test_direct_candidate_identity(self):
+    def test_direct_release_identity(self):
         root = Path(__file__).resolve().parents[1]
         package = json.loads((root / "package.json").read_text())
         lock = json.loads((root / "package-lock.json").read_text())
         manifest = json.loads((root / "plugin.json").read_text())
-        self.assertEqual((VERSION, CODENAME), ("3.0.0-direct.1", "Direct"))
+        self.assertEqual((VERSION, CODENAME), ("3.0.0", "Direct"))
         self.assertEqual(package["version"], VERSION)
         self.assertEqual(lock["version"], VERSION)
         self.assertEqual(lock["packages"][""]["version"], VERSION)
