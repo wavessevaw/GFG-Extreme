@@ -11,13 +11,13 @@ const manifest = JSON.parse(fs.readFileSync(path.join(pluginRoot,"plugin.json"),
 const app = fs.readFileSync(path.join(pluginRoot,"dist/index.js"),"utf8");
 const rb = await build({ stdin: { contents: 'import * as React from "react"; import { createRoot } from "react-dom/client"; window.React = React; window.__createRoot = createRoot;', resolveDir: root }, bundle: true, format: "iife", write: false, define: { "process.env.NODE_ENV": '"production"' } });
 const state = {
- version: "3.0.0", mode: "autopilot", device: "Steam Deck OLED", gate: {state: "ready"},
+ version: "3.0.0-interp.1", mode: "autopilot", device: "Steam Deck OLED", gate: {state: "ready"},
  live: {
   app: 12345, game: true, refresh: 90, policy: {state: "confirmed"},
-  live: {fps: 90, real: 30, pace: 1, interpolating: true, extrapolating: true},
-  engine: {state:"active", cap_fps:45, transfer:"sdr", input_source:"virtual", pulse_turns:38, pulse_joint_uses:7, motion_lock:2,
-   motion_locks:11, pulse_lead_samples:31, projection_checks:10, projection_misses:2, motion_safety:1,
-   input_retimed:7, input_braked:2, predict_project:19, predict_bridge:33, predict_settle:8}
+  live: {fps: 90, real: 30, pace: 1, interpolating: true, extrapolating: false},
+  engine: {state:"active", cap_fps:45, transfer:"sdr", input_source:"virtual", pulse_turns:38, pulse_joint_uses:7, motion_lock:3,
+   motion_locks:11, pulse_lead_samples:0, projection_checks:0, projection_misses:0, motion_safety:0,
+   input_retimed:9, input_braked:0, predict_project:0, predict_bridge:33, predict_settle:8}
  }
 };
 const mock=`window.SP_REACT=React;window.DFL={staticClasses:{Title:"title"}};window.__state=${JSON.stringify(state)};window.__calls=[];window.__bindings=[];const mockCallable=n=>async(...args)=>{window.__calls.push([n,args]);const s=window.__state;if(n==="get_state"){
@@ -87,11 +87,13 @@ const hasCap = cap => page.locator(".hero .st p", {hasText:"Base cap " + cap}).c
 if(!await hasCap(45) || await page.locator(".ring .sm").textContent()!=="30 REAL")throw Error("cap confused with source rate");
 const pulse=async()=>(await page.locator(".pulse .v").allTextContents()).join("/");
 if(await page.locator(".pulse .sec").textContent()!=="KEDAVRA PULSE 3.0" ||
-   await pulse()!=="Connected/2 ticks/38/7/9")throw Error("Pulse 3.0 feedback");
-if(await page.locator(".phase .on").count()!==2)throw Error("missing active phases");
+   await pulse()!=="Connected/3 ticks/38/7/9")throw Error("Pulse 3.0 feedback");
+if(await page.locator(".phase .on").textContent()!=="INTERPOLATION ONLY")throw Error("OLED pair mode");
 if(await page.locator(".gfg").evaluate(el=>el.scrollWidth>el.clientWidth))throw Error("content overflow");
 // Wait for each update using the normal once-per-second panel poll.
 const update = fn => page.evaluate(fn);
+await update(()=>{__state.live.engine.motion_lock=4;});
+await page.getByText("4 ticks",{exact:true}).waitFor({timeout:5000});
 await update(()=>{
  __state.device="Steam Deck LCD";
  __state.live.refresh=60;
@@ -101,7 +103,7 @@ await update(()=>{
 });
 await page.waitForFunction(()=>document.querySelector(".ring .big").textContent==="60");
 const pairOnly = async () => await page.locator(".phase .on").textContent()==="INTERPOLATION ONLY" &&
-  await page.locator(".phase span").count()===1 && await page.locator(".pulse").count()===0;
+  await page.locator(".phase span").count()===1 && await page.locator(".pulse").count()===1;
 if(!await hasCap(30) || await page.locator(".ring .sm").textContent()!=="30 REAL" || !await pairOnly())
  throw Error("LCD 30 to 60 must use real pairs only");
 await update(()=>{
@@ -141,7 +143,7 @@ await update(()=>{
 });
 await page.locator(".ring .sm",{hasText:"LAST FPS"}).waitFor();
 if(!await hasCap(45))throw Error("missing last cap");
-if(await page.locator(".phase .on").allTextContents().then(x=>x.join("/"))!=="INTERPOLATION")throw Error("phase stuck on despite inactive interval");
+if(await page.locator(".phase .on").allTextContents().then(x=>x.join("/"))!=="INTERPOLATION ONLY")throw Error("phase stuck on despite inactive interval");
 if(await pulse()!=="Connected/1 tick/49/7/9" || !await page.locator(".pulse").getByText("Motion Lock (last)").count()
  || !await page.locator(".pulse").getByText("Controller (last)",{exact:false}).count())throw Error("overlay counter reset");
 for (const width of [285,330]){
@@ -197,5 +199,5 @@ await page.getByRole("button",{name:"Reboot now",exact:true}).click();
 await page.getByRole("button",{name:"Enable generation",exact:true}).waitFor();
 if(await controls().count()!==1)throw Error("extra controls");
 if(errors.length)throw Error(errors.join("\n"));
-console.log("PASS Eclipse classic ring, single control, 60 Hz real pairs, 80/90 Hz hybrid, per-interval phases, Pulse 3.0, Motion Lock, overlay, polling and replacement gate");
+console.log("PASS Eclipse classic ring, single control, 60/80/90 Hz real pairs, per-interval phases, Pulse 3.0, Motion Lock, overlay, polling and replacement gate");
 }finally{await browser.close()}

@@ -111,6 +111,6 @@ class Eclipse:
             if valid_counter(value):
                 view[key] = value
         lock = st.get("motion_lock")
-        if type(lock) is int and 0 <= lock <= 2:
+        if type(lock) is int and 0 <= lock <= 4:
             view["motion_lock"] = lock
         return view

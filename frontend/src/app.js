@@ -44,7 +44,7 @@ function Pulse({ eng, paused, on, game }) {
   const retimed = num(eng.input_retimed), braked = num(eng.input_braked);
   const corrections = retimed === null || braked === null ? null : retimed + braked;
   const lock = !available || (eng.steam_ui && !paused) ? "—"
-    : eng.motion_lock === 0 ? "Idle" : eng.motion_lock === 1 ? "1 tick" : eng.motion_lock === 2 ? "2 ticks" : "—";
+    : eng.motion_lock === 0 ? "Idle" : eng.motion_lock === 1 ? "1 tick" : eng.motion_lock === 2 ? "2 ticks" : eng.motion_lock === 3 ? "3 ticks" : eng.motion_lock === 4 ? "4 ticks" : "—";
   return h(Card, { title: "KEDAVRA PULSE 3.0", cls: "pulse" },
     h(Row, { k: available && paused ? "Controller (last)" : "Controller", v: status, first: true }),
     h(Row, { k: available && paused ? "Motion Lock (last)" : "Motion Lock", v: lock }),
@@ -73,11 +73,9 @@ function Dash({ s, act, busy }) {
     cap !== null && "Base cap " + fmt(cap),
     pace !== null && fmt(pace * 100, 1, "% PACE"),
     !eng.steam_ui && eng.transfer && (eng.transfer === "sdr" ? "SDR" : "HDR")].filter(Boolean).join(" · ");
-  // The backend computes these per sample. A lifetime projection counter
-  // would incorrectly light up extrapolation for the rest of the session.
-  // Show the 60 Hz policy without masking a real projection if a mismatched
-  // engine ever reports one. Highlight the chip only on actual interpolation.
-  const pairOnly = hz === 60 && !live.extrapolating;
+  // Protocol 11 never sends a projected frame. Keep an unexpected
+  // counter visible for diagnostics instead of hiding a mismatch.
+  const pairOnly = !live.extrapolating;
   const phases = pairOnly ? [["INTERPOLATION ONLY", live.interpolating]]
     : [["INTERPOLATION", live.interpolating], ["EXTRAPOLATION", live.extrapolating]];
   return h("div", null,
@@ -94,9 +92,7 @@ function Dash({ s, act, busy }) {
         h("div", { className: "tile mode m-autopilot" + (on ? " on" : "") },
           h("div", { className: "mico" }, autopilotIcon),
           h("div", null, h("b", null, "Eclipse"), h("span", null, label)))))),
-    // Previous session totals would suggest that Pulse is steering a
-    // real-pair-only output. Restore the original card on a refresh switch.
-    !pairOnly && h(Pulse, { eng, paused: live.paused, on, game: data.game }));
+    h(Pulse, { eng, paused: live.paused, on, game: data.game }));
 }
 
 function Gate({g,act,busy,version}) {

@@ -2,7 +2,7 @@
 // @ts-ignore
 
 // Prevents it from being duplicated in output.
-const manifest = {"name":"GFG Eclipse","author":"Eugenio Segala","flags":["root"],"api_version":1,"publish":{"tags":["frame-generation","framegen","gamescope","kedavra","steam-deck","gfg-extreme"],"description":"Vector release candidate with adaptive frame generation and Kedavra Pulse 3.0. Interpolation only at 60 Hz. SteamOS manages power."}};
+const manifest = {"name":"GFG Eclipse","author":"Eugenio Segala","flags":["root"],"api_version":1,"publish":{"tags":["frame-generation","framegen","gamescope","kedavra","steam-deck","gfg-extreme"],"description":"Vector 3.0.0 · Interpolation only at every refresh rate with Kedavra Pulse 3.0. SteamOS manages power."}};
 const API_VERSION = 2;
 const internalAPIConnection = window.__DECKY_SECRET_INTERNALS_DO_NOT_USE_OR_YOU_WILL_BE_FIRED_deckyLoaderAPIInit;
 // Initialize
@@ -172,7 +172,7 @@ function Pulse({ eng, paused, on, game }) {
   }[eng.input_source] || "\u2014";
   const retimed = num(eng.input_retimed), braked = num(eng.input_braked);
   const corrections = retimed === null || braked === null ? null : retimed + braked;
-  const lock = !available || eng.steam_ui && !paused ? "\u2014" : eng.motion_lock === 0 ? "Idle" : eng.motion_lock === 1 ? "1 tick" : eng.motion_lock === 2 ? "2 ticks" : "\u2014";
+  const lock = !available || eng.steam_ui && !paused ? "\u2014" : eng.motion_lock === 0 ? "Idle" : eng.motion_lock === 1 ? "1 tick" : eng.motion_lock === 2 ? "2 ticks" : eng.motion_lock === 3 ? "3 ticks" : eng.motion_lock === 4 ? "4 ticks" : "\u2014";
   return h(
     Card,
     { title: "KEDAVRA PULSE 3.0", cls: "pulse" },
@@ -206,7 +206,7 @@ function Dash({ s, act, busy }) {
     pace !== null && fmt(pace * 100, 1, "% PACE"),
     !eng.steam_ui && eng.transfer && (eng.transfer === "sdr" ? "SDR" : "HDR")
   ].filter(Boolean).join(" \xB7 ");
-  const pairOnly = hz === 60 && !live.extrapolating;
+  const pairOnly = !live.extrapolating;
   const phases = pairOnly ? [["INTERPOLATION ONLY", live.interpolating]] : [["INTERPOLATION", live.interpolating], ["EXTRAPOLATION", live.extrapolating]];
   return h(
     "div",
@@ -242,9 +242,7 @@ function Dash({ s, act, busy }) {
         )
       )
     )),
-    // Previous session totals would suggest that Pulse is steering a
-    // real-pair-only output. Restore the original card on a refresh switch.
-    !pairOnly && h(Pulse, { eng, paused: live.paused, on, game: data.game })
+    h(Pulse, { eng, paused: live.paused, on, game: data.game })
   );
 }
 function Gate({ g, act, busy, version }) {

@@ -22,8 +22,8 @@ export TZ=UTC LC_ALL=C
 epoch=$(git -C "$root" show -s --format=%ct HEAD)
 find "$p" -exec touch -h -d "@$epoch" {} +
 version=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["version"])' "$p/package.json")
-[[ "$version" == 3.0.0 && $(cat "$p/runtime/VERSION") == "kedavra-$version" ]] || { echo "Expected the matching Eclipse runtime" >&2; exit 1; }
-grep -aFq '"predictive_version":10,' "$p/runtime/bin/gamescope" || { echo "Expected Eclipse protocol 10" >&2; exit 1; }
+[[ "$version" == 3.0.0-interp.1 && $(cat "$p/runtime/VERSION") == "kedavra-$version" ]] || { echo "Expected the matching Eclipse runtime" >&2; exit 1; }
+grep -aFq '"interpolation_only":true,"predictive":false,"predictive_version":11,' "$p/runtime/bin/gamescope" || { echo "Expected interpolation-only protocol 11" >&2; exit 1; }
 for field in vector_real vector_project vector_between vector_hold vector_fallback vector_retimed vector_intent vector_miss; do
     grep -aFq "\"$field\":" "$p/runtime/bin/gamescope" || { echo "Missing Vector counter $field" >&2; exit 1; }
 done

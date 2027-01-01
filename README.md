@@ -1,8 +1,23 @@
-# GFG Eclipse 3.0.0 · Vector
+# GFG Eclipse 3.0.0 · Vector · Interpolation Only
 
-**Release candidate for hardware testing.** At 90 Hz, the engine targets a 45 Hz stream of reference images and one intermediate frame per interval. Kedavra Pulse 3.0 uses controller input as an additional motion cue. If the engine cannot trust a prediction, it may repeat a frame. At 60 Hz it uses interpolation only. SteamOS retains power control. Image quality, latency, energy use and sustained output on a physical Steam Deck remain unverified.
+**Hardware test build 3.0.0-interp.1** · [Русский](README.ru.md)
 
-Save and close the game. Disable generation before switching versions. In Decky, install **GFG-Eclipse-3.0.0.zip** without extracting it, then choose **Update engine** or **Install engine** and reboot. To roll back, install the Sonic 2.0.0 ZIP linked below, confirm engine replacement and reboot. The guide and links below refer to that stable release.
+Every synthetic frame uses two real game images. Both have already arrived. The same rule applies at 60, 80 and 90 Hz, including during a slowdown. Eclipse can repeat a frame or show a real frame early if a safe intermediate is unavailable. It never advances the camera beyond the newest source. The plugin and the included Gamescope runtime must both report the new version.
+
+## Install on Steam Deck
+
+1. Save and close the game. Turn generation off. Keep your previous Eclipse ZIP. When switching from Pro, Lite or standalone Kedavra, disable and remove that plugin and reboot first. They share the Gamescope path.
+2. In **Decky → Settings → Developer → Install Plugin from ZIP**, open **GFG-Eclipse-3.0.0-interp.1.zip** without unpacking it. This replaces Eclipse in place.
+3. In **GFG Eclipse**, select **Update engine** or **Install engine**. If prompted to replace another engine, first check which edition is installed. Reboot after installation. Updating Decky files alone cannot switch the running compositor.
+4. Choose the refresh rate in SteamOS. Start a game and enable generation. The panel should show **INTERPOLATION ONLY**. On the first test use the same scene, resolution and power settings as before. SteamOS controls power.
+5. To roll back, disable generation, reinstall the previous ZIP, confirm **Replace engine** if prompted and reboot. For stock Gamescope, disable generation, uninstall Eclipse in Decky and reboot. A second boot skips a failed unconfirmed trial. Configuration and shared runtime files can remain on disk.
+
+## What to check
+
+- Pulse 3.0 reads both sticks. In SDR it can adjust timing inside a measured pair when the image confirms the relationship. A trigger transition temporarily suspends corrections. The visual path works without a controller. Motion Lock, Oracle, Resonance, foreground and sight protection, the HUD and the FPS/Pace counters remain available.
+- The base cap is half the refresh rate. At 90 Hz with a steady 30 FPS source, the intended sequence is one real image and two intermediate images. At 25 FPS the usual intervals alternate between two and three inserts. At 60 Hz with 30 FPS there is one insert, with a maximum of two on dips.
+- Waiting for the second image costs time. At 90 Hz expect a two-to-three-tick clock offset at 25–45 FPS, typically 33.3 ms at 25–30. Repeated five-tick gaps can require four ticks (44.4 ms). These are scheduler offsets, not measured input latency. Cuts, low confidence and GPU pressure can still cause holds. Hidden surfaces and fast moving silhouettes remain difficult.
+- Hardware frame rate, Pace, latency and power draw have not been verified. This is a separate test build. The archived Sonic guide below describes the older stable branch only.
 
 ---
 

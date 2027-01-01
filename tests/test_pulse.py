@@ -32,8 +32,8 @@ class PulseTest(unittest.TestCase):
         self.assertFalse(result["replace"])
 
     def test_upgrade_and_reboot(self):
-        new = "kedavra-3.0.0"
-        for old in ("kedavra-1.0.0", "kedavra-1.0.1", "kedavra-1.0.2", "kedavra-2.0.0-beta.1", "kedavra-2.0.0-beta.2", "kedavra-2.0.0-beta.3", "kedavra-2.0.0-beta.4", "kedavra-2.0.0", "kedavra-2.0.1-test.1"):
+        new = "kedavra-3.0.0-interp.1"
+        for old in ("kedavra-1.0.0", "kedavra-1.0.1", "kedavra-1.0.2", "kedavra-2.0.0-beta.1", "kedavra-2.0.0-beta.2", "kedavra-2.0.0-beta.3", "kedavra-2.0.0-beta.4", "kedavra-2.0.0", "kedavra-2.0.1-test.1", "kedavra-3.0.0", "kedavra-3.0.1-test.1", "kedavra-3.0.1-test.2", "kedavra-3.0.1-test.3"):
             result = gate(old, new, True, "before", {})
             self.assertEqual(result["state"], "install")
             self.assertTrue(result["update"])
@@ -50,7 +50,8 @@ class PulseTest(unittest.TestCase):
         self.assertEqual(Eclipse._engine_view(dict(s,axes=[0,0],buttons=123)),s)
 
     def test_missing_or_malformed_diagnostics_do_not_look_like_a_lock(self):
-        for value in (None, -1, 3, 1.0, False, "2", []):
+        self.assertEqual(Eclipse._engine_view({"motion_lock":4}), {"motion_lock":4})
+        for value in (None, -1, 5, 1.0, False, "2", []):
             self.assertNotIn("motion_lock", Eclipse._engine_view({"motion_lock":value}))
         self.assertEqual(Eclipse._engine_view(dict(motion_locks=-1, projection_checks=True,
                          pulse_lead_samples=2**64, motion_safety="0", beat_gaps=-1,

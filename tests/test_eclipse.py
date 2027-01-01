@@ -19,7 +19,7 @@ class EclipseTests(unittest.TestCase):
         package = json.loads((root / "package.json").read_text())
         lock = json.loads((root / "package-lock.json").read_text())
         manifest = json.loads((root / "plugin.json").read_text())
-        self.assertEqual((VERSION, CODENAME), ("3.0.0", "Vector"))
+        self.assertEqual((VERSION, CODENAME), ("3.0.0-interp.1", "Vector"))
         self.assertEqual(package["version"], VERSION)
         self.assertEqual(lock["version"], VERSION)
         self.assertEqual(lock["packages"][""]["version"], VERSION)
@@ -28,9 +28,9 @@ class EclipseTests(unittest.TestCase):
 
     def setUp(self):
         self.st = dict(app_id=123, time_ns=10**9, policy=0, req_multiplier=0, req_auto_floor=0,
-                       req_base_fps=0, lite_capable=True, predictive_version=10, fresh=True,
+                       req_base_fps=0, lite_capable=True, predictive_version=11, fresh=True,
                        refresh_ns=11111111, state="active", pulse_turns=0, input_source="virtual",
-                       input_confidence=81, steam_ui=False, predictive=True,
+                       input_confidence=81, steam_ui=False, predictive=False, interpolation_only=True,
                        flips=0, sources=0, real=0, gen=0, repeat=0, flip_real=0, flip_gen=0,
                        flip_repeat=0, flip_unknown=0, flip_missed=0, flip_uneven=0, flip_cut=0)
         self.writes = []
@@ -98,8 +98,9 @@ class EclipseTests(unittest.TestCase):
     def test_x2_lcd_and_oled_panel_change(self):
         self.assertIn("controller", self.step(predictive_version=8))
         self.assertIn("controller", self.step(predictive_version=9))
+        self.assertIn("controller", self.step(predictive_version=10))
         self.assertFalse(self.writes)
-        self.step(predictive_version=10, refresh_ns=16666667)
+        self.step(predictive_version=11, refresh_ns=16666667)
         self.step()
         view=self.step(sources=30,flips=60,flip_real=30,flip_gen=30,predict_bridge=30,
                        predict_current_pair=8)
@@ -211,14 +212,22 @@ class EclipseTests(unittest.TestCase):
         self.engine.stop()
         self.assertEqual(self.writes,sent)
 
+    def test_require_pair_runtime_before_enabling(self):
+        for key in ("interpolation_only", "predictive"):
+            missing=dict(self.st)
+            missing.pop(key)
+            self.assertFalse(valid(missing))
+            for bad in (not self.st[key],int(self.st[key]),None,"false"):
+                self.assertFalse(valid({**self.st,key:bad}))
+
     def test_conflict_invalid_or_old_engine_never_writes(self):
         for key,value in (("app_id",True),("time_ns",None),("policy","0"),("predictive_version",5),
-                         ("predictive_version",10.0),("pulse_turns",True),("pulse_turns",-1)):
+                         ("predictive_version",11.0),("pulse_turns",True),("pulse_turns",-1)):
             self.assertFalse(valid({**self.st,key:value}))
         self.step(fresh=False)
         self.step(fresh=True,predictive_version=5)
         self.ctl.controller_lease.active=lambda:False
-        self.step(predictive_version=10)
+        self.step(predictive_version=11)
         self.assertEqual(self.writes,[])
         self.ctl.input_assist.assert_not_called()
 
