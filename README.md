@@ -1,13 +1,19 @@
 # GFG Eclipse 3.0.0 · Vector · Interpolation Only
 
-**Hardware test build 3.0.0-interp.1** · [Русский](README.ru.md)
+**Hardware test build 3.0.0-interp.2** · [Русский](README.ru.md)
 
 Every synthetic frame uses two real game images. Both have already arrived. The same rule applies at 60, 80 and 90 Hz, including during a slowdown. Eclipse can repeat a frame or show a real frame early if a safe intermediate is unavailable. It never advances the camera beyond the newest source. The plugin and the included Gamescope runtime must both report the new version.
+
+## Continuum and Visibility
+
+During steady turns **Continuum** compares the times real frames become available with visual motion. This can even out a 25 or 27 FPS turn on a 90 Hz display. A late phase inside the same pair can take the place of a direct source presentation. The additional warp requires GPU headroom. Unstable timing or pressure disables the adjustment. This timing path runs in SDR at 80 Hz and above. The existing 60 Hz clock stays in effect.
+
+**Visibility** checks whether a foreground object is blocking a background sample. A small trained model adjusts the mix at disputed background edges. A second camera fit checks for a change in scale during a running turn. **Continuum shifts** appears after the first correction and counts scheduling decisions. Verified presentations have separate counters.
 
 ## Install on Steam Deck
 
 1. Save and close the game. Turn generation off. Keep your previous Eclipse ZIP. When switching from Pro, Lite or standalone Kedavra, disable and remove that plugin and reboot first. They share the Gamescope path.
-2. In **Decky → Settings → Developer → Install Plugin from ZIP**, open **GFG-Eclipse-3.0.0-interp.1.zip** without unpacking it. This replaces Eclipse in place.
+2. In **Decky → Settings → Developer → Install Plugin from ZIP**, open **GFG-Eclipse-3.0.0-interp.2.zip** without unpacking it. This replaces Eclipse in place.
 3. In **GFG Eclipse**, select **Update engine** or **Install engine**. If prompted to replace another engine, first check which edition is installed. Reboot after installation. Updating Decky files alone cannot switch the running compositor.
 4. Choose the refresh rate in SteamOS. Start a game and enable generation. The panel should show **INTERPOLATION ONLY**. On the first test use the same scene, resolution and power settings as before. SteamOS controls power.
 5. To roll back, disable generation, reinstall the previous ZIP, confirm **Replace engine** if prompted and reboot. For stock Gamescope, disable generation, uninstall Eclipse in Decky and reboot. A second boot skips a failed unconfirmed trial. Configuration and shared runtime files can remain on disk.
@@ -15,7 +21,7 @@ Every synthetic frame uses two real game images. Both have already arrived. The 
 ## What to check
 
 - Pulse 3.0 reads both sticks. In SDR it can adjust timing inside a measured pair when the image confirms the relationship. A trigger transition temporarily suspends corrections. The visual path works without a controller. Motion Lock, Oracle, Resonance, foreground and sight protection, the HUD and the FPS/Pace counters remain available.
-- The base cap is half the refresh rate. At 90 Hz with a steady 30 FPS source, the intended sequence is one real image and two intermediate images. At 25 FPS the usual intervals alternate between two and three inserts. At 60 Hz with 30 FPS there is one insert, with a maximum of two on dips.
+- The base cap is half the refresh rate. At 90 Hz with a steady 30 FPS source, the intended sequence is one real image and two intermediate images. At 25 FPS the usual intervals span three or four ticks. Continuum can interpolate the last tick as well. At 60 Hz with 30 FPS there is one insert, with a maximum of two on dips.
 - Waiting for the second image costs time. At 90 Hz expect a two-to-three-tick clock offset at 25–45 FPS, typically 33.3 ms at 25–30. Repeated five-tick gaps can require four ticks (44.4 ms). These are scheduler offsets, not measured input latency. Cuts, low confidence and GPU pressure can still cause holds. Hidden surfaces and fast moving silhouettes remain difficult.
 - Hardware frame rate, Pace, latency and power draw have not been verified. This is a separate test build. The archived Sonic guide below describes the older stable branch only.
 

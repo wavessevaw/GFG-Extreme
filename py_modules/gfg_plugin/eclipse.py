@@ -106,6 +106,7 @@ class Eclipse:
         for key in ("input_braked", "input_retimed", "motion_locks", "projection_checks",
                     "projection_misses", "pulse_lead_samples", "motion_safety",
                     "beat_gaps", "beat_repaints", "beat_late_skips",
+                    "continuum_slots", "continuum_edges", "continuum_budget_skips",
                     "pulse_joint_pairs", "pulse_joint_uses", "vector_mlp") + VECTOR_COUNTERS:
             value = st.get(key)
             if valid_counter(value):

@@ -50,6 +50,8 @@ function Pulse({ eng, paused, on, game }) {
     h(Row, { k: available && paused ? "Motion Lock (last)" : "Motion Lock", v: lock }),
     h(Row, { k: "Matched pairs", v: available ? fmt(eng.pulse_turns) : "—" }),
     num(eng.pulse_joint_uses) !== null && h(Row, { k: "Intent adjustments", v: available ? fmt(eng.pulse_joint_uses) : "—" }),
+    num(eng.continuum_slots) !== null && eng.continuum_slots > 0 &&
+      h(Row, { k: "Continuum shifts", v: available ? fmt(eng.continuum_slots) : "—" }),
     h(Row, { k: "Timing corrections", v: available ? fmt(corrections) : "—" }));
 }
 
@@ -73,7 +75,7 @@ function Dash({ s, act, busy }) {
     cap !== null && "Base cap " + fmt(cap),
     pace !== null && fmt(pace * 100, 1, "% PACE"),
     !eng.steam_ui && eng.transfer && (eng.transfer === "sdr" ? "SDR" : "HDR")].filter(Boolean).join(" · ");
-  // Protocol 11 never sends a projected frame. Keep an unexpected
+  // Protocol 12 never sends a projected frame. Keep an unexpected
   // counter visible for diagnostics instead of hiding a mismatch.
   const pairOnly = !live.extrapolating;
   const phases = pairOnly ? [["INTERPOLATION ONLY", live.interpolating]]

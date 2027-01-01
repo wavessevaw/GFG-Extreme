@@ -22,9 +22,9 @@ export TZ=UTC LC_ALL=C
 epoch=$(git -C "$root" show -s --format=%ct HEAD)
 find "$p" -exec touch -h -d "@$epoch" {} +
 version=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["version"])' "$p/package.json")
-[[ "$version" == 3.0.0-interp.1 && $(cat "$p/runtime/VERSION") == "kedavra-$version" ]] || { echo "Expected the matching Eclipse runtime" >&2; exit 1; }
-grep -aFq '"interpolation_only":true,"predictive":false,"predictive_version":11,' "$p/runtime/bin/gamescope" || { echo "Expected interpolation-only protocol 11" >&2; exit 1; }
-for field in vector_real vector_project vector_between vector_hold vector_fallback vector_retimed vector_intent vector_miss; do
+[[ "$version" == 3.0.0-interp.2 && $(cat "$p/runtime/VERSION") == "kedavra-$version" ]] || { echo "Expected the matching Eclipse runtime" >&2; exit 1; }
+grep -aFq '"interpolation_only":true,"predictive":false,"predictive_version":12,' "$p/runtime/bin/gamescope" || { echo "Expected interpolation-only protocol 12" >&2; exit 1; }
+for field in continuum_slots continuum_edges warp_p95_us coverage_enabled vector_real vector_project vector_between vector_hold vector_fallback vector_retimed vector_intent vector_miss; do
     grep -aFq "\"$field\":" "$p/runtime/bin/gamescope" || { echo "Missing Vector counter $field" >&2; exit 1; }
 done
 name="GFG-Eclipse-$version.zip"

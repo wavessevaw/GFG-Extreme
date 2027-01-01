@@ -2,7 +2,7 @@
 // @ts-ignore
 
 // Prevents it from being duplicated in output.
-const manifest = {"name":"GFG Eclipse","author":"Eugenio Segala","flags":["root"],"api_version":1,"publish":{"tags":["frame-generation","framegen","gamescope","kedavra","steam-deck","gfg-extreme"],"description":"Vector 3.0.0 · Interpolation only at every refresh rate with Kedavra Pulse 3.0. SteamOS manages power."}};
+const manifest = {"name":"GFG Eclipse","author":"Eugenio Segala","flags":["root"],"api_version":1,"publish":{"tags":["frame-generation","framegen","gamescope","kedavra","steam-deck","gfg-extreme"],"description":"Eclipse 3.0.0 Vector · Continuum, Visibility and Pulse 3.0. Interpolation only. SteamOS manages power."}};
 const API_VERSION = 2;
 const internalAPIConnection = window.__DECKY_SECRET_INTERNALS_DO_NOT_USE_OR_YOU_WILL_BE_FIRED_deckyLoaderAPIInit;
 // Initialize
@@ -180,6 +180,7 @@ function Pulse({ eng, paused, on, game }) {
     h(Row, { k: available && paused ? "Motion Lock (last)" : "Motion Lock", v: lock }),
     h(Row, { k: "Matched pairs", v: available ? fmt(eng.pulse_turns) : "\u2014" }),
     num(eng.pulse_joint_uses) !== null && h(Row, { k: "Intent adjustments", v: available ? fmt(eng.pulse_joint_uses) : "\u2014" }),
+    num(eng.continuum_slots) !== null && eng.continuum_slots > 0 && h(Row, { k: "Continuum shifts", v: available ? fmt(eng.continuum_slots) : "\u2014" }),
     h(Row, { k: "Timing corrections", v: available ? fmt(corrections) : "\u2014" })
   );
 }

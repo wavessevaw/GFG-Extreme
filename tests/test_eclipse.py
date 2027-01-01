@@ -19,7 +19,7 @@ class EclipseTests(unittest.TestCase):
         package = json.loads((root / "package.json").read_text())
         lock = json.loads((root / "package-lock.json").read_text())
         manifest = json.loads((root / "plugin.json").read_text())
-        self.assertEqual((VERSION, CODENAME), ("3.0.0-interp.1", "Vector"))
+        self.assertEqual((VERSION, CODENAME), ("3.0.0-interp.2", "Vector"))
         self.assertEqual(package["version"], VERSION)
         self.assertEqual(lock["version"], VERSION)
         self.assertEqual(lock["packages"][""]["version"], VERSION)
@@ -28,7 +28,7 @@ class EclipseTests(unittest.TestCase):
 
     def setUp(self):
         self.st = dict(app_id=123, time_ns=10**9, policy=0, req_multiplier=0, req_auto_floor=0,
-                       req_base_fps=0, lite_capable=True, predictive_version=11, fresh=True,
+                       req_base_fps=0, lite_capable=True, predictive_version=12, fresh=True,
                        refresh_ns=11111111, state="active", pulse_turns=0, input_source="virtual",
                        input_confidence=81, steam_ui=False, predictive=False, interpolation_only=True,
                        flips=0, sources=0, real=0, gen=0, repeat=0, flip_real=0, flip_gen=0,
@@ -99,8 +99,9 @@ class EclipseTests(unittest.TestCase):
         self.assertIn("controller", self.step(predictive_version=8))
         self.assertIn("controller", self.step(predictive_version=9))
         self.assertIn("controller", self.step(predictive_version=10))
+        self.assertIn("controller", self.step(predictive_version=11))
         self.assertFalse(self.writes)
-        self.step(predictive_version=11, refresh_ns=16666667)
+        self.step(predictive_version=12, refresh_ns=16666667)
         self.step()
         view=self.step(sources=30,flips=60,flip_real=30,flip_gen=30,predict_bridge=30,
                        predict_current_pair=8)
@@ -222,14 +223,20 @@ class EclipseTests(unittest.TestCase):
 
     def test_conflict_invalid_or_old_engine_never_writes(self):
         for key,value in (("app_id",True),("time_ns",None),("policy","0"),("predictive_version",5),
-                         ("predictive_version",11.0),("pulse_turns",True),("pulse_turns",-1)):
+                         ("predictive_version",12.0),("pulse_turns",True),("pulse_turns",-1)):
             self.assertFalse(valid({**self.st,key:value}))
         self.step(fresh=False)
         self.step(fresh=True,predictive_version=5)
         self.ctl.controller_lease.active=lambda:False
-        self.step(predictive_version=11)
+        self.step(predictive_version=12)
         self.assertEqual(self.writes,[])
         self.ctl.input_assist.assert_not_called()
+
+    def test_optional_continuum(self):
+        v=Eclipse._engine_view({"continuum_slots":9, "continuum_edges":2,
+                                "continuum_budget_skips":False})
+        self.assertEqual(v, {"continuum_slots":9, "continuum_edges":2})
+        self.assertEqual(Eclipse._engine_view({"continuum_slots":-1}),{})
 
     def test_path_indicators_are_deltas_and_do_not_inflate_fps(self):
         self.step()

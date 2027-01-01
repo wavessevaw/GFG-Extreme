@@ -24,9 +24,9 @@ def plugin_only(files):
 
 a,b = plugin_only(old),plugin_only(new)
 previous = json.loads((base/"package.json").read_text())["version"]
-version = "3.0.0-interp.1"
-assert previous in ("1.0.2", "2.0.0-beta.4", "2.0.0", "2.0.1-test.1", "3.0.0", "3.0.1-test.1", "3.0.1-test.2", "3.0.1-test.3")
-previous_protocol = 8 if previous == "1.0.2" else 10
+version = "3.0.0-interp.2"
+assert previous in ("1.0.2", "2.0.0-beta.4", "2.0.0", "2.0.1-test.1", "3.0.0", "3.0.1-test.1", "3.0.1-test.2", "3.0.1-test.3", "3.0.0-interp.1")
+previous_protocol = 8 if previous == "1.0.2" else 11 if previous == "3.0.0-interp.1" else 10
 assert (base/"runtime/VERSION").read_text().strip() == "kedavra-" + previous
 assert f'"predictive_version":{previous_protocol},'.encode() in (base/"runtime/bin/gamescope").read_bytes()
 assert "py_modules/gfg_plugin/eclipse.py" in b
@@ -36,7 +36,7 @@ for path in b:
 if previous != version:
     assert old["runtime/bin/gamescope"] != new["runtime/bin/gamescope"]
 engine=(final/"runtime/bin/gamescope").read_bytes()
-assert b'"interpolation_only":true,"predictive":false,"predictive_version":11,' in engine
+assert b'"interpolation_only":true,"predictive":false,"predictive_version":12,' in engine
 for field in (b"pulse_turns", b"motion_lock", b"motion_locks", b"projection_checks",
               b"projection_misses", b"pulse_lead_samples", b"motion_safety", b"beat_gaps", b"beat_repaints", b"beat_late_skips",
               b"vector_real", b"vector_project", b"vector_between", b"vector_hold", b"vector_fallback",
@@ -61,13 +61,13 @@ from py_modules.gfg_plugin.engine_gate import gate as previous_gate
 from py_modules.gfg_plugin.eclipse import valid as previous_compatible
 from py_modules.gfg_plugin.kedavra.install import Installer as PreviousInstaller
 
-for protocol in (8, 9, 10, 11):
+for protocol in (8, 9, 10, 11, 12):
     status = dict(lite_capable=True, predictive_version=protocol, pulse_turns=0,
-                  interpolation_only=(protocol==11), predictive=(protocol!=11),
+                  interpolation_only=(protocol>=11), predictive=(protocol<11),
                   fresh=True, time_ns=1, policy=0, req_multiplier=2, req_base_fps=0,
                   req_auto_floor=0, app_id=123, refresh_ns=11111111)
     assert previous_compatible(status) == (protocol == previous_protocol)
-    assert compatible_status(status) == (protocol == 11)
+    assert compatible_status(status) == (protocol == 12)
 
 
 def run(argv, **kwargs):

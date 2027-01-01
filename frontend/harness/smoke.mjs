@@ -11,7 +11,7 @@ const manifest = JSON.parse(fs.readFileSync(path.join(pluginRoot,"plugin.json"),
 const app = fs.readFileSync(path.join(pluginRoot,"dist/index.js"),"utf8");
 const rb = await build({ stdin: { contents: 'import * as React from "react"; import { createRoot } from "react-dom/client"; window.React = React; window.__createRoot = createRoot;', resolveDir: root }, bundle: true, format: "iife", write: false, define: { "process.env.NODE_ENV": '"production"' } });
 const state = {
- version: "3.0.0-interp.1", mode: "autopilot", device: "Steam Deck OLED", gate: {state: "ready"},
+ version: "3.0.0-interp.2", mode: "autopilot", device: "Steam Deck OLED", gate: {state: "ready"},
  live: {
   app: 12345, game: true, refresh: 90, policy: {state: "confirmed"},
   live: {fps: 90, real: 30, pace: 1, interpolating: true, extrapolating: false},
@@ -92,9 +92,12 @@ if(await page.locator(".phase .on").textContent()!=="INTERPOLATION ONLY")throw E
 if(await page.locator(".gfg").evaluate(el=>el.scrollWidth>el.clientWidth))throw Error("content overflow");
 // Wait for each update using the normal once-per-second panel poll.
 const update = fn => page.evaluate(fn);
-await update(()=>{__state.live.engine.motion_lock=4;});
+await update(()=>{__state.live.engine.motion_lock=4;__state.live.engine.continuum_slots=22;});
 await page.getByText("4 ticks",{exact:true}).waitFor({timeout:5000});
+if(await pulse()!=="Connected/4 ticks/38/7/22/9" || !(await page.locator(".pulse").getByText("Continuum shifts").count()))
+ throw Error("missing per-session timing diagnostic");
 await update(()=>{
+ delete __state.live.engine.continuum_slots;
  __state.device="Steam Deck LCD";
  __state.live.refresh=60;
  __state.live.engine.cap_fps=30;
@@ -199,5 +202,5 @@ await page.getByRole("button",{name:"Reboot now",exact:true}).click();
 await page.getByRole("button",{name:"Enable generation",exact:true}).waitFor();
 if(await controls().count()!==1)throw Error("extra controls");
 if(errors.length)throw Error(errors.join("\n"));
-console.log("PASS Eclipse classic ring, single control, 60/80/90 Hz real pairs, per-interval phases, Pulse 3.0, Motion Lock, overlay, polling and replacement gate");
+console.log("PASS Eclipse classic ring, single control, 60/80/90 Hz real pairs, per-interval phases, Pulse 3.0, Continuum, Motion Lock, overlay, polling and replacement gate");
 }finally{await browser.close()}
