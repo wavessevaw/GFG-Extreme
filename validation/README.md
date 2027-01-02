@@ -5,7 +5,7 @@
 | Mode | Hz | Model draw (W) | Model base FPS | Seconds below 27 | TDP writes |
 |---|---:|---:|---:|---:|---:|
 | Battery | 90 | 11.641 → 11.484 | 28.911 → 28.695 | 408 → 313 | 254 → 62 |
-| Autopilot | 90 | 13.232 → 12.333 | 32.727 → 31.313 | 313 → 322 | 73 → 76 |
+| Autopilot | 90 | 13.232 → 13.129 | 32.727 → 32.889 | 313 → 307 | 73 → 114 |
 | Battery | 60 | 10.992 → 11.781 | 27.866 → 29.123 | 798 → 313 | 290 → 73 |
 | Balanced | 90 | 13.562 → 13.348 | 33.647 → 33.500 | 315 → 299 | 53 → 37 |
 
@@ -36,3 +36,22 @@ Flux has six scalar inputs and a ten-unit tanh layer with a sigmoid output. Its 
 5. For a controller-only comparison, place an empty file named legacy-governor beside the plugin settings file and reload Decky to use the previous controller. Remove it and reload to return to Flux. For a complete rollback install the previous ZIP and its matching engine.
 
 The virtual runs, software Vulkan tests and sandboxed installer do not verify SteamOS boot, physical power control, hardware pacing or graphics driver compatibility.
+
+## Autopilot recovery at 90 Hz
+
+[Original 5.0.0 sweep](original.csv) · [Transition before](before-return.csv) · [Transition after](after-return.csv) · [Test program](../tools/replay_climb.py)
+
+Run PYTHONPATH=.:py_modules python3 /absolute/path/to/replay_climb.py from the original Lite checkout (1debbcc8dc42b713fe0617c92f9e72d586b19103) and R2. Five random seeds drive the virtual Deck through 180 s at load parameter 55, 180 s at 31, then 1,200 s at 55. Times start at the return to the lighter scene. The test records the first confirmed locked policy at each point, excluding provisional frames. A dash means no lock was observed. In R2 the final minute averaged 45 native FPS and 12.732 modeled W. The original controller remained near 28.85 FPS and 6.99 modeled W. A higher frame rate here costs power.
+
+An Autopilot point below 29.5 FPS could previously satisfy Flux while the pilot refused to consider a step up. The new hold criteria match Flux, while promotion still needs the target base within 0.5 FPS, at least 88 unique frames per second at 90 Hz and a pace of at least 95%. A temporary grant stays under the user's ceiling. A thermal event or external slider change takes priority.
+
+## Small partition · R2
+
+Run python3 tools/validate_7mib.py NEW.zip OLD-PRO.zip OLD-LITE.zip ORIGINAL-PRO.zip ORIGINAL-LITE.zip in a suitable Linux build environment. The test uses 7 MiB of modeled block availability on /var and 128 MiB on a separate simulated /home volume. File copies, identical-library hard links, stage block counts, swaps, ABI checks and executable version probes use the real payload. Partition identity, available blocks, system services and setcap are simulated. The test host additionally provides libGLESv2.so.2.
+
+| Peak sampled stage data on /var, MiB | Pro | Lite |
+|---|---:|---:|
+| Fresh installation | 6.059 | 5.242 |
+| Upgrade from 4.1.2 or original 5.0.0 | 5.805 | 4.988 |
+
+Counts exclude shared inodes and the separate 128 KiB allowance for activation. These figures describe the staging filesystem used for validation. Metadata, allocation size and mount options may differ on the Deck. An update from 5.0.0 with matching libraries needs no overflow. A fresh install or incompatible libraries can use /home/.kedavra-libraries on a separate executable filesystem with a trusted, non-user-writable parent. The installer leaves gamescope, gamescopectl and the ELF loader on /var. Recovery uses the previous /var tree including its private library references. A subsequent successful replacement retires the discarded generation. As before, disabling the service retains the installed runtime for the active session.

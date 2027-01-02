@@ -22,6 +22,7 @@ if [[ "$version" == 4.1.2-Lite.test.3 || "$version" == 4.1.2-Lite || "$version" 
     (cd "$p" && echo '90fefab92eeba4ace03d326b9eaf53682b4adbaec4bcaf350d9d4a25186ec59d  py_modules/gfg_plugin/data/kng-single.json' | sha256sum -c -)
 fi
 name="GFG-Extreme-v${version//./_}.zip"
+if [[ "$version" == 5.0.0-Lite ]]; then name="GFG-Extreme-v5_0_0-Lite-r2.zip"; fi
 mkdir -p "$out"; out="$(realpath "$out")"
 (cd "$tmp" && find GFG-Extreme -print | sort | zip -q -X -y "$tmp/package.zip" -@)
 mv "$tmp/package.zip" "$out/$name"
