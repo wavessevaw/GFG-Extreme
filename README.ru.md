@@ -6,16 +6,16 @@
 
 # GFG EXTREME PRO 5.0.0
 
-**Eclipse + Flux.** Интерполяция и опциональный Direct работают вместе с новым Governor. Начните с Battery и Auto при 90 Гц. [Установка и изменения](https://github.com/wavessevaw/GFG-Extreme/releases/tag/v5.0.0-Pro) · [Данные тестов](https://github.com/wavessevaw/GFG-Extreme/tree/v5.0.0-Pro/validation)
+**Eclipse + Flux · R2** Интерполяция и опциональный Direct работают вместе с новым Governor. Начните с Battery и Auto при 90 Гц. [Установка и изменения](https://github.com/wavessevaw/GFG-Extreme/releases/tag/v5.0.0-Pro-r2) · [Данные тестов](https://github.com/wavessevaw/GFG-Extreme/tree/v5.0.0-Pro-r2/validation)
 
 
-**GSF KEDAVRA · ECLIPSE · FLUX**
+**R2** · Если установке помешала нехватка места в /var, установите обновлённый ZIP через Decky и повторите установку движка.
 
 Compositor-Native Frame Generation · Intelligent APU Control · Gamescope Integration · Super Resolution
 
-[**Скачать последнюю**](https://github.com/wavessevaw/GFG-Extreme/releases/tag/v5.0.0-Pro) · [Установка](#установка) · [Kedavra](#02--gsf-kedavra) · [Super Resolution](#super-resolution) · [Autopilot](#04--gfg-autopilot) · [Режимы](#06--performance-modes) · [HUD](#08--observability)
+[**Скачать последнюю**](https://github.com/wavessevaw/GFG-Extreme/releases/tag/v5.0.0-Pro-r2) · [Установка](#установка) · [Kedavra](#02--gsf-kedavra) · [Super Resolution](#super-resolution) · [Autopilot](#04--gfg-autopilot) · [Режимы](#06--performance-modes) · [HUD](#08--observability)
 
-[![Release](https://img.shields.io/badge/release-5.0.0--Pro-fb0d00?style=flat-square)](https://github.com/wavessevaw/GFG-Extreme/releases/tag/v5.0.0-Pro)
+[![Release](https://img.shields.io/badge/release-5.0.0--Pro-fb0d00?style=flat-square)](https://github.com/wavessevaw/GFG-Extreme/releases/tag/v5.0.0-Pro-r2)
 [![Downloads](https://img.shields.io/github/downloads/wavessevaw/GFG-Extreme/total?style=flat-square&color=20242e)](https://github.com/wavessevaw/GFG-Extreme/releases)
 [![Steam Deck](https://img.shields.io/badge/Steam%20Deck-OLED%20%7C%20LCD-20242e?style=flat-square)](#установка)
 [![Decky](https://img.shields.io/badge/Decky%20Loader-plugin-20242e?style=flat-square)](https://github.com/SteamDeckHomebrew/decky-loader)
@@ -75,7 +75,7 @@ Lossless Scaling и сторонние слои генерации не нужн
 
 ## Установка
 
-1. Скачайте **GFG-Extreme-v5_0_0-Pro.zip** со страницы [актуального релиза](https://github.com/wavessevaw/GFG-Extreme/releases/tag/v5.0.0-Pro).
+1. Скачайте **GFG-Extreme-v5_0_0-Pro-r2.zip** со страницы [актуального релиза](https://github.com/wavessevaw/GFG-Extreme/releases/tag/v5.0.0-Pro-r2).
 2. В Decky Loader: **Settings → Developer → Install Plugin from ZIP**, выберите файл.
 3. Откройте плагин и нажмите **Install engine** при первой установке или **Update engine** при обновлении. Затем нажмите **Reboot now**. Если доступна полная панель, повторная установка находится в **Setup → Engine Install → Reinstall**.
 4. Запустите игру и выберите режим на вкладке **Dash**. Больше ничего настраивать не нужно: ни параметров запуска, ни скриптов в Desktop Mode.

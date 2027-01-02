@@ -41,6 +41,7 @@ export TZ=UTC LC_ALL=C
 epoch=$(git -C "$root" show -s --format=%ct HEAD)
 find "$p" -exec touch -h -d "@$epoch" {} +
 name="GFG-Extreme-v${version//./_}.zip"
+if [[ "$version" == 5.0.0-Pro ]]; then name="GFG-Extreme-v5_0_0-Pro-r2.zip"; fi
 mkdir -p "$out"
 (cd "$work" && find GFG-Extreme -print | sort | zip -q -X -y "$name" -@)
 if [[ "$version" == 4.1.0-audit.* || "$version" == 4.1.0-rc.* || "$version" == 4.1.1-dual.* || "$version" == 4.1.0 || "$version" == 4.1.1-blade.* || "$version" == 4.1.0-Pro || "$version" == 4.1.1-Pro || "$version" == 5.0.0-Pro || "$version" == 4.1.2-Pro || "$version" == 4.1.1-Pro.test.* ]]; then

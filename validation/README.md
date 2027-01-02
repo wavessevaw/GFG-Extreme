@@ -36,3 +36,14 @@ Flux has six scalar inputs and a ten-unit tanh layer with a sigmoid output. Its 
 5. For a controller-only comparison, place an empty file named legacy-governor beside the plugin settings file and reload Decky to use the previous controller. Remove it and reload to return to Flux. For a complete rollback install the previous ZIP and its matching engine.
 
 The virtual runs, software Vulkan tests and sandboxed installer do not verify SteamOS boot, physical power control, hardware pacing or graphics driver compatibility.
+
+## Small partition · R2
+
+Run python3 tools/validate_7mib.py NEW.zip OLD-PRO.zip OLD-LITE.zip ORIGINAL-PRO.zip ORIGINAL-LITE.zip in a suitable Linux build environment. The test uses 7 MiB of modeled block availability on /var and 128 MiB on a separate simulated /home volume. File copies, identical-library hard links, stage block counts, swaps, ABI checks and executable version probes use the real payload. Partition identity, available blocks, system services and setcap are simulated. The test host additionally provides libGLESv2.so.2.
+
+| Peak sampled stage data on /var, MiB | Pro | Lite |
+|---|---:|---:|
+| Fresh installation | 6.059 | 5.242 |
+| Upgrade from 4.1.2 or original 5.0.0 | 5.805 | 4.988 |
+
+Counts exclude shared inodes and the separate 128 KiB allowance for activation. These figures describe the staging filesystem used for validation. Metadata, allocation size and mount options may differ on the Deck. An update from 5.0.0 with matching libraries needs no overflow. A fresh install or incompatible libraries can use /home/.kedavra-libraries on a separate executable filesystem with a trusted, non-user-writable parent. The installer leaves gamescope, gamescopectl and the ELF loader on /var. Recovery uses the previous /var tree including its private library references. A subsequent successful replacement retires the discarded generation. As before, disabling the service retains the installed runtime for the active session.

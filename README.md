@@ -6,16 +6,16 @@
 
 # GFG EXTREME PRO 5.0.0
 
-**Eclipse + Flux.** Interpolation and optional Direct data meet a neural risk controller for the APU. Start with Battery and Auto at 90 Hz. [Installation, limits and changes](https://github.com/wavessevaw/GFG-Extreme/releases/tag/v5.0.0-Pro) · [Test data](https://github.com/wavessevaw/GFG-Extreme/tree/v5.0.0-Pro/validation)
+**Eclipse + Flux · R2** Interpolation and optional Direct data meet a neural risk controller for the APU. Start with Battery and Auto at 90 Hz. [Installation, limits and changes](https://github.com/wavessevaw/GFG-Extreme/releases/tag/v5.0.0-Pro-r2) · [Test data](https://github.com/wavessevaw/GFG-Extreme/tree/v5.0.0-Pro-r2/validation)
 
 
-**GSF KEDAVRA · ECLIPSE · FLUX**
+**R2** · Reinstall the updated ZIP through Decky and retry the engine setup if the small /var partition blocked installation.
 
 Compositor-Native Frame Generation · Intelligent APU Control · Gamescope Integration · Super Resolution
 
-[**Download latest**](https://github.com/wavessevaw/GFG-Extreme/releases/tag/v5.0.0-Pro) · [Install](#installation) · [Kedavra](#02--gsf-kedavra) · [Super Resolution](#super-resolution) · [Autopilot](#04--gfg-autopilot) · [Modes](#06--performance-modes) · [HUD](#08--observability)
+[**Download latest**](https://github.com/wavessevaw/GFG-Extreme/releases/tag/v5.0.0-Pro-r2) · [Install](#installation) · [Kedavra](#02--gsf-kedavra) · [Super Resolution](#super-resolution) · [Autopilot](#04--gfg-autopilot) · [Modes](#06--performance-modes) · [HUD](#08--observability)
 
-[![Release](https://img.shields.io/badge/release-5.0.0--Pro-fb0d00?style=flat-square)](https://github.com/wavessevaw/GFG-Extreme/releases/tag/v5.0.0-Pro)
+[![Release](https://img.shields.io/badge/release-5.0.0--Pro-fb0d00?style=flat-square)](https://github.com/wavessevaw/GFG-Extreme/releases/tag/v5.0.0-Pro-r2)
 [![Downloads](https://img.shields.io/github/downloads/wavessevaw/GFG-Extreme/total?style=flat-square&color=20242e)](https://github.com/wavessevaw/GFG-Extreme/releases)
 [![Steam Deck](https://img.shields.io/badge/Steam%20Deck-OLED%20%7C%20LCD-20242e?style=flat-square)](#installation)
 [![Decky](https://img.shields.io/badge/Decky%20Loader-plugin-20242e?style=flat-square)](https://github.com/SteamDeckHomebrew/decky-loader)
@@ -75,7 +75,7 @@ A closed TDP control loop with feedback that verifies every decision it makes.
 
 ## Installation
 
-1. Download **GFG-Extreme-v5_0_0-Pro.zip** from the [latest release](https://github.com/wavessevaw/GFG-Extreme/releases/tag/v5.0.0-Pro).
+1. Download **GFG-Extreme-v5_0_0-Pro-r2.zip** from the [latest release](https://github.com/wavessevaw/GFG-Extreme/releases/tag/v5.0.0-Pro-r2).
 2. In Decky Loader: **Settings → Developer → Install Plugin from ZIP**, pick the file.
 3. Open the plugin. Choose **Install engine** on first use or **Update engine** when upgrading, then **Reboot now**. If the panel is already open, use **Setup → Engine Install → Reinstall** to install again.
 4. Start a game and choose a mode on **Dash**. Nothing else to set up: no launch options, no Desktop Mode scripts.
