@@ -4,7 +4,8 @@ Decky backend (as root). Everything comes from the plugin zip: runtime/ holds th
 patched gamescope, gamescopectl and their bundled libraries.
 
 Install never modifies the read-only system image:
-  * the runtime is copied to /var/lib/kedavra/runtime (writable, not nosuid);
+  * the runtime is staged in /var/lib/kedavra. On space-constrained systems
+    new shared libraries can live in a root-owned store on the /home partition;
   * a boot unit bind-mounts runtime/bin/gamescope over /usr/bin/gamescope before the
     Gaming Mode session starts; the mount lives in memory only;
   * boot watchdog: a boot that mounts KEDAVRA starts a "trial". If the patched
@@ -17,11 +18,12 @@ import ctypes
 import errno
 import stat
 import os
-import shutil
 import subprocess
 import time
 import zipfile
 from pathlib import Path
+
+from .storage import discard, stage_runtime
 
 from .system_profile import LIMITS, LIMITS_NAME, restore_script, tune_script
 
@@ -59,7 +61,7 @@ touch "$S/trial"
 UNIT = """[Unit]
 Description=KEDAVRA frame generation: patched Gamescope for this boot
 Before=display-manager.service graphical.target
-After=local-fs.target
+After=local-fs.target home.mount
 
 [Service]
 Type=oneshot
@@ -211,42 +213,7 @@ class Installer:
     # ------------------------------------------------------------------ actions
 
     def _stage_runtime(self, tmp):
-        """Share byte-identical installed libraries. Keep binaries and capabilities private."""
-        copies = []
-        tmp.mkdir()
-        for source in self.bundle.rglob("*"):
-            relative = source.relative_to(self.bundle)
-            dest = tmp / relative
-            if source.is_dir():
-                dest.mkdir(exist_ok=True)
-                continue
-            installed = self.runtime / relative
-            if relative.parent == Path("lib") and not self.runtime.is_symlink() and not installed.parent.is_symlink():
-                mode = 0o755 if relative.name == LOADER else 0o644
-                try:
-                    info = installed.lstat()
-                    if (stat.S_ISREG(info.st_mode) and info.st_uid == os.geteuid()
-                            and stat.S_IMODE(info.st_mode) == mode and info.st_size == source.stat().st_size):
-                        with source.open("rb") as a, installed.open("rb") as b:
-                            if all(chunk == b.read(len(chunk)) for chunk in iter(lambda: a.read(262144), b"")):
-                                os.link(installed, dest)
-                                continue
-                except FileNotFoundError:
-                    pass
-                except OSError as exc:
-                    if exc.errno not in (errno.EXDEV, errno.EMLINK, errno.EPERM, errno.EOPNOTSUPP):
-                        raise
-            copies.append((source, dest))
-        fs = os.statvfs(tmp)
-        block = fs.f_frsize or fs.f_bsize
-        required = sum(((src.stat().st_size + block - 1) // block) * block for src, _ in copies)
-        required += 64 * 1024  # activation scripts and metadata
-        free = fs.f_bavail * block
-        if required > free:
-            raise RuntimeError(f"Insufficient space on {self.var}: need {(required+1048575)//1048576} MiB, "
-                               f"available {free//1048576} MiB. Free space on this filesystem and retry.")
-        for source, dest in copies:
-            shutil.copy2(source, dest)
+        stage_runtime(self.bundle, self.runtime, tmp, self.root, LOADER)
 
     def install(self):
         if not (self.bundle / "bin/gamescope").exists():
@@ -256,12 +223,12 @@ class Installer:
         self.var.mkdir(parents=True, exist_ok=True)
         tmp = self.var / "runtime.new"
         if tmp.exists():
-            shutil.rmtree(tmp)
+            discard(tmp, self.root)
         try:
             self._stage_runtime(tmp)
         except Exception as exc:
             if tmp.exists():
-                shutil.rmtree(tmp)
+                discard(tmp, self.root)
             if isinstance(exc, OSError) and exc.errno == errno.ENOSPC:
                 raise RuntimeError(f"No free blocks or inodes on {self.var}. Free space there and retry.") from exc
             raise
@@ -278,15 +245,19 @@ class Installer:
                 raise RuntimeError("setcap: " + out.strip()[-300:])
         except Exception:
             if tmp.exists():
-                shutil.rmtree(tmp)
+                discard(tmp, self.root)
             raise
         previous = self.runtime.exists()
         scripts = (self.boot, self.tune, self.untune, self.unit)
-        backup = {p: p.read_bytes() if p.exists() else None for p in scripts}
-        if previous:
-            self._exchange_runtime(tmp)
-        else:
-            tmp.rename(self.runtime)
+        try:
+            backup = {p: (p.read_bytes(), stat.S_IMODE(p.stat().st_mode)) if p.exists() else None for p in scripts}
+            if previous:
+                self._exchange_runtime(tmp)
+            else:
+                tmp.rename(self.runtime)
+        except Exception:
+            discard(tmp, self.root)
+            raise
         try:
             self.var.chmod(0o755)
             self.state.mkdir(parents=True, exist_ok=True)
@@ -308,11 +279,13 @@ class Installer:
                 if content is None:
                     path.unlink(missing_ok=True)
                 else:
-                    path.write_bytes(content)
+                    path.write_bytes(content[0])
+                    path.chmod(content[1])
             self.run(["systemctl", "daemon-reload"])
+            discard(tmp, self.root)
             raise
         if tmp.exists():
-            shutil.rmtree(tmp)
+            discard(tmp, self.root)
         for f in ("disabled", "trial", "healthy", "auto_rollback", "ldd_failed"):
             (self.state / f).unlink(missing_ok=True)
         try:

@@ -177,6 +177,97 @@ class InstallerTest(unittest.TestCase):
         self.inst.install()
         self.assertEqual(self.inst.installed_version(), "candidate")
 
+    def test_notices_remain_in_decky_only(self):
+        item = self.inst.bundle/"share/licenses/spdx/notice"
+        item.parent.mkdir(parents=True)
+        item.write_text("notice")
+        (self.inst.bundle/"share/game-data").write_bytes(b"needed")
+        self.inst.install()
+        self.assertEqual(item.read_text(), "notice")
+        self.assertFalse((self.inst.runtime/"share/licenses").exists())
+        self.assertEqual((self.inst.runtime/"share/game-data").read_bytes(), b"needed")
+
+    def _constrained(self, home_mb=12, var_mb=7, shared=False):
+        from contextlib import ExitStack
+        from types import SimpleNamespace
+        from gfg_plugin.kedavra import storage
+        home = self.root / "home"
+        home.mkdir(exist_ok=True)
+        (self.inst.bundle/"bin/gamescope").write_bytes(b"x" * (6*1024*1024))
+        (self.inst.bundle/"lib/heavy.so").write_bytes(b"l" * (3*1024*1024))
+        def disk(p):
+            mib = home_mb if home in (Path(p), *Path(p).parents) else var_mb
+            return SimpleNamespace(f_frsize=4096, f_bsize=4096, f_bavail=mib*256, f_flag=0)
+        stack=ExitStack()
+        stack.enter_context(patch.object(os,"statvfs",side_effect=disk))
+        stack.enter_context(patch.object(storage,"_same_volume",return_value=shared))
+        return stack
+
+    def test_external_overflow_rollback_then_return_to_local(self):
+        with self._constrained():
+            self.inst.install()
+            installed=self.inst.runtime
+            old=(installed/"lib/heavy.so").resolve()
+            self.assertEqual(old.parent.parent, self.root/"home/.kedavra-libraries")
+            self.assertFalse((installed/"bin/gamescope").is_symlink())
+            self.assertFalse((installed/"lib"/kedavra_install.LOADER).is_symlink())
+            self.assertEqual(old.stat().st_mode & 0o777, 0o644)
+            previous=old.read_bytes()
+            (self.inst.bundle/"lib/heavy.so").write_bytes(b"y"*len(previous))
+            (self.inst.bundle/"VERSION").write_text("new")
+            def fail(args,**kw):
+                if args[:2]==["systemctl","enable"]:
+                    return 1, "test failure"
+                return self.sys(args,**kw)
+            self.inst.run=fail
+            with self.assertRaisesRegex(RuntimeError, "test failure"):
+                self.inst.install()
+            self.assertEqual(self.inst.installed_version(),"kedavra-test")
+            self.assertFalse((self.inst.var/"runtime.new").exists())
+            self.assertEqual((installed/"lib/heavy.so").read_bytes(), previous)
+            self.assertEqual(list(old.parent.parent.iterdir()), [old.parent])
+            self.inst.run=self.sys
+            self.inst.install()
+            self.assertFalse(old.exists())
+            self.assertEqual(len(list(old.parent.parent.iterdir())),1)
+        self.inst.install()
+        self.assertFalse((installed/"lib/heavy.so").is_symlink())
+        self.assertFalse(list(old.parent.parent.iterdir()))
+
+    def test_no_room_retains_current_and_skips_activation(self):
+        self.inst.install()
+        (self.inst.bundle/"VERSION").write_text("new")
+        for home,var,same in ((1,7,False),(12,4,False),(12,7,True)):
+            self.sys.calls.clear()
+            with self._constrained(home,var,same):
+                with self.assertRaisesRegex(RuntimeError,"Insufficient space"):
+                    self.inst.install()
+            self.assertFalse((self.inst.var/"runtime.new").exists())
+            self.assertEqual(self.inst.installed_version(),"kedavra-test")
+            self.assertFalse(self.sys.calls)
+
+    def test_reject_user_writable_or_symlinked_overflow(self):
+        with self._constrained():
+            home=self.root/"home"
+            home.chmod(0o777)
+            with self.assertRaisesRegex(RuntimeError, "protected /home"):
+                self.inst.install()
+            home.chmod(0o755)
+            victim=self.tmp/"user-library"
+            victim.mkdir()
+            (home/".kedavra-libraries").symlink_to(victim)
+            with self.assertRaisesRegex(RuntimeError, "Unsafe"):
+                self.inst.install()
+            self.assertFalse(list(victim.iterdir()))
+
+    def test_broken_external_preflight_cleans_generation(self):
+        with self._constrained():
+            self.sys.version_rc=1
+            with self.assertRaisesRegex(RuntimeError,"--version"):
+                self.inst.install()
+            self.assertFalse((self.inst.var/"runtime.new").exists())
+            self.assertFalse(list((self.root/"home/.kedavra-libraries").iterdir()))
+
     def test_uninstall(self):
         self.inst.install()
         self.sys.mounted = True
