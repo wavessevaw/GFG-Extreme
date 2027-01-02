@@ -33,11 +33,11 @@ with tempfile.TemporaryDirectory() as work:
     shaders=list((plugin/"bench").glob("*.spv"))
     expected = {"copy", "reduce", "me", "stats", "select", "warp", "post", "smaa_edge",
                 "smaa_weight", "smaa_blend", "sr_inverse", "sr_merge"}
-    if paths.VERSION in ("4.1.0", "4.1.0-Pro", "4.1.1-Pro.test.1", "4.1.1-Pro.test.2", "4.1.1-Pro.test.3", "4.1.1-Pro.test.4", "4.1.1-Pro", "4.1.2-Pro") or paths.VERSION.startswith("4.1.1-blade."):
+    if paths.VERSION in ("4.1.0", "4.1.0-Pro", "4.1.1-Pro.test.1", "4.1.1-Pro.test.2", "4.1.1-Pro.test.3", "4.1.1-Pro.test.4", "4.1.1-Pro", "4.1.2-Pro", "5.0.0-Pro") or paths.VERSION.startswith("4.1.1-blade."):
         expected.add("sep6")
         assert all(key in binary for key in (b"sr_single_capable", b"sr_model_active", b"sr_reconstruction_frames", b"gpu_sr_us_last"))
         assert b"kfg_sr_light" not in binary
-        if paths.VERSION.startswith("4.1.1-blade.") or paths.VERSION in ("4.1.0-Pro", "4.1.1-Pro.test.1", "4.1.1-Pro.test.2", "4.1.1-Pro.test.3", "4.1.1-Pro.test.4", "4.1.1-Pro", "4.1.2-Pro"):
+        if paths.VERSION.startswith("4.1.1-blade.") or paths.VERSION in ("4.1.0-Pro", "4.1.1-Pro.test.1", "4.1.1-Pro.test.2", "4.1.1-Pro.test.3", "4.1.1-Pro.test.4", "4.1.1-Pro", "4.1.2-Pro", "5.0.0-Pro"):
             assert all(key in binary for key in (b"blade_path_reason", b"blade_applied", b"blade_active"))
     if paths.VERSION.startswith("4.1.1-dual."):
         expected.add("sep6")
@@ -46,7 +46,7 @@ with tempfile.TemporaryDirectory() as work:
             assert all(key in binary for key in (b"sr_model_active", b"sr_light_frames", b"sr_ultra_frames", b"sr_gpu_over_budget", b"gpu_sr_us_last", b"gpu_focus_chain_us_last", b"gpu_blade_us_last"))
     assert {p.stem.removeprefix("kfg_") for p in shaders} == expected
     assert all(p.read_bytes() in binary for p in shaders)
-    if paths.VERSION == "4.1.2-Pro":
+    if paths.VERSION in ("4.1.2-Pro","5.0.0-Pro"):
         assert all(key in binary for key in (b"flip_ontime", b"flip_ns", b"analysis_before_wait"))
     assert (plugin/"bench/kfg_stacktest").is_file()
     assert (plugin/"runtime/VERSION").read_text().strip() == "kedavra-" + (
@@ -96,7 +96,7 @@ with tempfile.TemporaryDirectory() as work:
         assert result["needs_reboot"] and i.installed_version()==i.bundled_version()
         for d in (i.var,i.runtime,i.runtime/"lib",i.runtime/"bin"):
             assert d.stat().st_mode & 0o555 == 0o555
-    if paths.VERSION=="4.1.2-Pro":
+    if paths.VERSION in ("4.1.2-Pro","5.0.0-Pro"):
         if previous:
             assert older.install()["needs_reboot"]
             assert i.installed_version()==older.bundled_version()

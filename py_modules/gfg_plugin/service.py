@@ -17,6 +17,7 @@ from . import filters
 from .autopilot import Autopilot
 from .benchmark_session import BenchmarkSession
 from .governor import PowerGovernor
+from .flux import attach as flux_sample, configured as flux_configured
 from .filter_budget import FilterBudget, shed
 from .game_book import GameBook, START_W as CLASS_START_W
 from .governor_device import external_display_connected
@@ -56,6 +57,7 @@ class Service:
         self._stopped = False
         self._stop_complete = False
         self.settings = settings
+        self.use_flux = flux_configured(settings)
         self.ctl = ctl
         self.clock = clock
         self.resolution = ResolutionController(settings, ctl, clock)
@@ -185,6 +187,9 @@ class Service:
         rates = self.rates.update(st) if fresh else None
         if not fresh:
             self.rates.prev = None
+        if fresh and not st.get("steam_ui") and st.get("direct_online") and rates:
+            st = dict(st, direct_signal=("matched" if rates.get("direct_matched",0)>0 else
+                      "receiving" if rates.get("direct_packets",0)>0 else "optical"))
         live = hudmod.live_for(st if fresh else {}, rates)
         app = int(st.get("app_id") or 0) if fresh else 0
         if self.boost and (not fresh or st.get("steam_ui") or app != self.app):
@@ -328,6 +333,13 @@ class Service:
         # Abort a periodic search before consuming boost-contaminated telemetry.
         if boosting and (gov.search_probe or gov.acquisition_restore is not None or gov.restore_pending):
             gov.interrupt_search(now, temp)
+        if boosting and gov.flux.enabled:
+            # A camera boost can last longer than the entire validation interval.
+            # Suspend the observer and resolve any in-flight reduction first.
+            if gov.flux.trial:
+                gov.flux.prepare(gov, {"experiment":True}, now, temp, objective, 85.)
+            else:
+                gov.flux.rows.clear()
         req = self.last_req if boosting else self.pilot.tick({
             "fg": effective_fg, "base_fps": profile["base_fps"], "objective": objective,
             "refresh": refresh, "game": game, "app": self.app, "engine": st,
@@ -342,7 +354,7 @@ class Service:
             # Only a TDP the Governor manages is a power reading for the pilot: paused (the player's own
             # TDP) Autopilot must still climb when the game gets lighter (Deck report 3.0.7).
             "tdp_w": gov.tdp if gov.owned and not gov.paused else None, "gov_settled": gov.settled(), "warm": gov.warm,
-            "at_ceiling": gov.at_ceiling(), "settling": bool(gov.search_probe or gov.acquisition_restore is not None or gov.restore_pending or (self.split and self.split.settling()) or (self.gclock and self.gclock.settling())),
+            "at_ceiling": gov.at_ceiling(), "settling": bool(gov.flux.trial is not None or gov.search_probe or gov.acquisition_restore is not None or gov.restore_pending or (self.split and self.split.settling()) or (self.gclock and self.gclock.settling())),
         })
         self.last_req = req if game else None
         if game and self.pilot.measured:
@@ -415,6 +427,10 @@ class Service:
         # accumulated faults from a previous game or a stale status interval.
         if rates is not None:
             sample["ring_miss"] = rates.get("ring_miss", 0.0)
+        if gov.flux.enabled or (self.use_flux and "vector_between" in st and "flip_ontime" in st):
+            sample["manual"] = effective_fg != "auto" or bool(seed)
+            flux_sample(sample, st, rates, live, refresh, locked and
+                        self.coord.engine_runs(policy, st) and st.get("app_id")==self.app)
         g = gov.status() if boosting else gov.tick(sample)
         if game and not sr_pending and g.get("stable") and req["point"]:
             mark = (self.app, refresh, dock, req["point"], g.get("tdp_w"))
@@ -518,6 +534,8 @@ class Service:
                 "sr_managed_app", "sr_virtual_width", "sr_virtual_height", "engine", "fresh", "state", "multiplier", "cap_fps", "base_fps", "auto", "auto_floor",
                 "focus_status", "focus_frames", "post", "post_active", "post_error", "gpu_us_avg", "gpu_post_us_avg", "gpu_analysis_us_avg", "analysis_pairs", "last_problem",
                 "steam_ui", "width", "height", "message", "trace", "transfer", "hdr_enabled", "post_hdr_limited")
+        keys += ("direct_online","direct_packets","direct_checked","direct_matched","vector_between",
+                 "direct_signal","input_source","input_retimed","pulse_joint_uses","flip_ontime","time_ns")
         return {k: st.get(k) for k in keys if k in st}
 
     def _end_session(self, reason: str) -> None:

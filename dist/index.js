@@ -30,6 +30,108 @@ const definePlugin = (fn) => {
 };
 
 
+// frontend/src/direct.js
+function appId(v) {
+  const id = Number(v);
+  return Number.isInteger(id) && id > 0 && id < 2147483648 && id !== 769 ? id : 0;
+}
+function target(win) {
+  const store = win.SteamUIStore;
+  const running = store?.MainRunningApp?.appid || store?.MainRunningAppID || win.DFL?.Router?.MainRunningApp?.appid;
+  const page = win.location?.pathname?.match(/\/library\/app\/(\d+)(?:\/|$)/)?.[1];
+  return { id: appId(running || page), running: !!running };
+}
+var marker = (id) => "GFG_ECLIPSE_APP=" + id + " GFG_DIRECT=1 ";
+var args = "GFG_ECLIPSE_ARGS=1 %command%";
+var token = "%command%";
+function simple(text) {
+  let quote = "", escape = false, n = 0;
+  if (/[\x00-\x1f\x7f]/.test(text)) return false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (text.startsWith(token, i)) {
+      if (quote || escape || ++n > 1 || i && text[i - 1] !== " " || i + token.length < text.length && text[i + token.length] !== " ") return false;
+      i += token.length - 1;
+    } else if (escape) escape = false;
+    else if (ch === "\\" && quote !== "'") escape = true;
+    else if (quote) {
+      if (ch === quote) quote = "";
+    } else if (ch === '"' || ch === "'") quote = ch;
+    else if (";|&<>$()#`".includes(ch)) return false;
+  }
+  return !quote && !escape;
+}
+function edit(id, text, on) {
+  if (!appId(id) || typeof text !== "string") return null;
+  const mine = marker(id);
+  if (text.startsWith(mine)) {
+    if (on) return text;
+    const tail = text.slice(mine.length);
+    if (tail === args) return "";
+    if (tail.startsWith(args + " ")) return tail.slice(args.length + 1);
+    if (tail.startsWith("GFG_ECLIPSE_ARGS=")) return null;
+    return tail;
+  }
+  if (!on) return text.includes("GFG_ECLIPSE_APP=") ? null : text;
+  if (/\bGFG_(?:DIRECT(?:_DISABLE)?|ECLIPSE_[A-Z_]+)\s*=/.test(text)) return null;
+  if (!simple(text) || /%command%/i.test(text.replace(token, ""))) return null;
+  const next = mine + (text.includes(token) ? text : args + (text ? " " + text : ""));
+  return new TextEncoder().encode(next).length <= 1e3 ? next : null;
+}
+function read(api2, id, expected, timeout) {
+  return new Promise((resolve, reject) => {
+    let sub, done = false;
+    const finish = (value) => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      try {
+        sub?.unregister();
+      } catch {
+      }
+      if (typeof value === "string") resolve(value);
+      else reject(Error("Steam launch options unavailable"));
+    };
+    const timer = setTimeout(() => finish(), timeout);
+    try {
+      sub = api2.RegisterForAppDetails(id, (details) => {
+        if (details?.unAppID !== void 0 && details.unAppID !== id) return;
+        const line = details?.strLaunchOptions;
+        if (typeof line === "string" && (expected === void 0 || line === expected)) finish(line);
+      });
+      if (done) sub?.unregister();
+    } catch {
+      finish();
+    }
+  });
+}
+async function syncOptions(api2, id, on, valid = () => true, timeout = 1400) {
+  if (!appId(id) || !api2?.RegisterForAppDetails || !api2?.SetAppLaunchOptions) return "skip";
+  const before = await read(api2, id, void 0, timeout);
+  const next = edit(id, before, on);
+  if (next === null) return "skip";
+  if (next === before) return "same";
+  if (await read(api2, id, void 0, timeout) !== before || !valid()) return "skip";
+  api2.SetAppLaunchOptions(id, next);
+  await read(api2, id, next, timeout);
+  return "updated";
+}
+async function directSetting(win, id) {
+  const api2 = win.SteamClient?.Apps;
+  if (!appId(id) || !api2?.RegisterForAppDetails || !api2?.SetAppLaunchOptions) return null;
+  try {
+    const line = await read(api2, id, void 0, 1400);
+    if (line.startsWith(marker(id))) return edit(id, line, false) === null ? null : true;
+    return edit(id, line, true) === null ? null : false;
+  } catch {
+    return null;
+  }
+}
+async function setDirect(win, id, on) {
+  if (target(win).id !== id) return "skip";
+  return syncOptions(win.SteamClient?.Apps, id, on, () => target(win).id === id);
+}
+
 // frontend/src/theme.js
 var css = `
 @property --gfg-ice{syntax:"<number>";inherits:true;initial-value:0}
@@ -447,6 +549,58 @@ function KedavraCore({ s, set }) {
     button("blade", "BLADE", "TEXTURE")
   ));
 }
+function EclipseLink({ s }) {
+  const { id } = target(window);
+  const [toggle, setToggle] = useState(null);
+  const [note, setNote] = useState("");
+  const [busy, setBusy] = useState(false);
+  const guard = R.useRef(false);
+  useEffect(() => {
+    let alive = true;
+    setToggle(null);
+    setNote("");
+    if (s.directReady && id)
+      directSetting(window, id).then((value) => {
+        if (alive) setToggle({ id, value });
+      });
+    return () => {
+      alive = false;
+    };
+  }, [id, s.directReady]);
+  const live = s.live || {}, eng = live.engine || {}, gov = live.governor || {};
+  const ready = !!s.directReady && id && toggle?.id === id && toggle.value !== null;
+  const on = !!(ready && toggle.value);
+  const change = async () => {
+    if (guard.current || !ready || target(window).id !== id) return;
+    guard.current = true;
+    setBusy(true);
+    try {
+      const result = await setDirect(window, id, !on);
+      if (target(window).id !== id) return;
+      setToggle({ id, value: await directSetting(window, id) });
+      setNote(result === "skip" ? "Steam options unchanged. Check this game\u2019s launch options." : (on ? "Direct disabled for this game." : "Direct enabled for this game.") + (target(window).running ? " Restart the game to apply." : ""));
+    } catch {
+      setNote("Could not verify the Steam launch options.");
+    } finally {
+      guard.current = false;
+      setBusy(false);
+    }
+  };
+  if (!s.directReady && gov.implementation !== "flux") return null;
+  const signal = eng.direct_signal === "matched" ? "Matched" : eng.direct_signal === "receiving" ? "Checking" : "Optical";
+  return h(
+    Card,
+    { title: "ECLIPSE" },
+    h(Row, { first: true, k: "Motion", v: signal }),
+    gov.implementation === "flux" ? h(Row, { k: "Flux", v: gov.flux?.state?.replaceAll("-", " ") || "idle" }) : null,
+    s.directReady ? h(Row, { k: "Direct \xB7 offline", children: ready ? h(Focusable, { className: "tog" + (on ? " on" : ""), onClick: change, label: "Direct \xB7 offline", disabled: busy, active: on }) : h("span", { className: "v" }, id ? "Unavailable" : "Select game") }) : null,
+    s.directReady ? h(
+      "div",
+      { style: { fontSize: "11px", opacity: 0.78, lineHeight: 1.35, paddingTop: "4px" } },
+      note || (id ? "App " + id + " \xB7 Offline games only. Never enable with anti-cheat." : "Open an offline game\u2019s library page to set Direct.")
+    ) : null
+  );
+}
 function Dash({ s, set }) {
   const [layout, next] = useLayout();
   const live = s.live || {}, eng = live.engine || {}, gov = live.governor || {}, sen = live.sensors || {}, split = live.split || {};
@@ -513,6 +667,7 @@ function Dash({ s, set }) {
         )
       )
     )))),
+    h(EclipseLink, { s }),
     h(KedavraCore, { s, set })
   );
 }
@@ -944,7 +1099,7 @@ function Content() {
 var Icon = () => h("img", { src: LOGO, width: 20, height: 20 });
 function installSteamResolution() {
   const apps = window.SteamClient?.Apps;
-  const target = "1024x640";
+  const target2 = "1024x640";
   const journal = /* @__PURE__ */ new Map();
   const inflight = /* @__PURE__ */ new Map();
   const pendingLaunch = /* @__PURE__ */ new Set();
@@ -1011,7 +1166,7 @@ function installSteamResolution() {
   const assertOwner = (generation) => {
     if (!ledgerReady || generation !== epoch) throw new Error("Steam account changed");
   };
-  const appId = (app) => {
+  const appId2 = (app) => {
     if (!/^\d{1,20}$/.test(String(app))) return 0;
     let id = BigInt(app);
     if (id > 0xffffffffn) {
@@ -1051,14 +1206,14 @@ function installSteamResolution() {
       finish(e);
     }
   });
-  const read = async (id) => {
+  const read2 = async (id) => {
     const [resolution, internal] = await Promise.all([deadline(apps.GetResolutionOverrideForApp(id)), details(id)]);
     if (typeof resolution !== "string") throw new Error("Steam resolution unavailable");
     return { resolution, internal };
   };
   const wait = async (id, predicate) => {
     for (let n = 0; n < 4; n++) {
-      const current = await read(id);
+      const current = await read2(id);
       if (predicate(current)) return current;
       if (n < 3) await new Promise((resolve) => setTimeout(resolve, 120));
     }
@@ -1068,11 +1223,11 @@ function installSteamResolution() {
     const old = journal.get(id);
     if (!old) return;
     const generation = epoch;
-    let now = await read(id);
+    let now = await read2(id);
     assertOwner(generation);
     if (!old.restore) {
       old.restore = {
-        resolution: now.resolution === target ? old.resolution : now.resolution,
+        resolution: now.resolution === target2 ? old.resolution : now.resolution,
         internal: old.changedInternal !== false && !old.internal ? false : now.internal
       };
       try {
@@ -1082,7 +1237,7 @@ function installSteamResolution() {
         throw error;
       }
     }
-    if (now.resolution !== target && now.resolution !== old.restore.resolution) {
+    if (now.resolution !== target2 && now.resolution !== old.restore.resolution) {
       old.restore.resolution = now.resolution;
       save();
     }
@@ -1124,14 +1279,14 @@ function installSteamResolution() {
       const cancelled = () => disposed || generation !== epoch || mutationsInFlight || srFor(id) !== true;
       if (cancelled()) return false;
       if (journal.get(id)?.restore) await restoreOne(id);
-      const currentBefore = await read(id);
+      const currentBefore = await read2(id);
       assertOwner(generation);
       if (cancelled()) return false;
       if (!journal.has(id)) {
         journal.set(id, {
-          resolution: currentBefore.resolution === target ? "Default" : currentBefore.resolution,
-          internal: currentBefore.resolution === target ? false : currentBefore.internal,
-          changedInternal: currentBefore.resolution === target && currentBefore.internal
+          resolution: currentBefore.resolution === target2 ? "Default" : currentBefore.resolution,
+          internal: currentBefore.resolution === target2 ? false : currentBefore.internal,
+          changedInternal: currentBefore.resolution === target2 && currentBefore.internal
         });
         try {
           save();
@@ -1146,9 +1301,9 @@ function installSteamResolution() {
       }
       try {
         let current = currentBefore;
-        if (current.resolution !== target) {
-          await apps.SetAppResolutionOverride(id, target);
-          current = await wait(id, (x) => x.resolution === target);
+        if (current.resolution !== target2) {
+          await apps.SetAppResolutionOverride(id, target2);
+          current = await wait(id, (x) => x.resolution === target2);
         }
         assertOwner(generation);
         if (cancelled()) {
@@ -1166,9 +1321,9 @@ function installSteamResolution() {
           await restoreOne(id);
           return false;
         }
-        if (current.resolution !== target) {
-          await apps.SetAppResolutionOverride(id, target);
-          await wait(id, (x) => x.resolution === target && x.internal);
+        if (current.resolution !== target2) {
+          await apps.SetAppResolutionOverride(id, target2);
+          await wait(id, (x) => x.resolution === target2 && x.internal);
         }
         assertOwner(generation);
         if (cancelled()) {
@@ -1193,9 +1348,9 @@ function installSteamResolution() {
     return task;
   };
   const original = apps?.RunGame;
-  const wrapped = function(...args) {
-    const id = appId(args[0]);
-    if (!id || disposed) return original.apply(this, args);
+  const wrapped = function(...args2) {
+    const id = appId2(args2[0]);
+    if (!id || disposed) return original.apply(this, args2);
     if (pendingLaunch.has(id)) return;
     pendingLaunch.add(id);
     const receiver = this;
@@ -1207,7 +1362,7 @@ function installSteamResolution() {
       }
       await prepare(id);
     })();
-    ready.catch(report).then(() => original.apply(receiver, args)).catch(report).finally(() => pendingLaunch.delete(id));
+    ready.catch(report).then(() => original.apply(receiver, args2)).catch(report).finally(() => pendingLaunch.delete(id));
   };
   let hooked = false;
   if (typeof original === "function") {
@@ -1219,7 +1374,7 @@ function installSteamResolution() {
     }
   }
   const sub = apps?.RegisterForGameActionStart?.((_id, app, action) => {
-    const id = appId(app);
+    const id = appId2(app);
     if (action !== "LaunchApp" || !id) return;
     (async () => {
       const s = await deadline(rpc.state(), 1500);

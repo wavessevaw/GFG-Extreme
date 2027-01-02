@@ -15,7 +15,7 @@ from typing import Any, Dict, Optional
 
 import decky  # provided by Decky Loader at runtime
 
-from . import engine_gate, filters, paths
+from . import direct, engine_gate, filters, paths
 from .activity_log import ActivityLog
 from .boost import Boost
 from .coexist import Coexistence
@@ -94,6 +94,17 @@ class Plugin:
         loop = asyncio.get_event_loop()
         self.tasks = [loop.create_task(self._loop()), loop.create_task(self._health())]
         self.log.record("plugin", "start", version=paths.VERSION)
+        self._direct_registered = await self._worker(self._register_direct)
+
+    def _register_direct(self):
+        try:
+            if (self.inst.bundled_version() == "kedavra-" + paths.VERSION
+                    and self.inst.installed_version() == self.inst.bundled_version()
+                    and self.controller_lease.active()):
+                return direct.register(self.home, PLUGIN_DIR)
+        except (OSError, RuntimeError, ValueError):
+            pass
+        return False
 
     def _first_start(self) -> None:
         mig = Migration(self.home, self.data, self.owner)
@@ -181,6 +192,9 @@ class Plugin:
                     self.log.record("blade", "disable", ok=False, error=str(err))
             await self._worker(self.service.stop)
         await self._worker(self.telemetry.flush)
+        if getattr(self,"_direct_registered",False):
+            await self._worker(direct.register, self.home, PLUGIN_DIR, True)
+            self._direct_registered = False
         if hasattr(self, "controller_lease"):
             await self._worker(self.controller_lease.release)
         self.log.record("plugin", "unload")
@@ -242,7 +256,7 @@ class Plugin:
             settings = {key: value for key, value in settings.items()
                         if key not in ("profiles", "benchmarks", "sr_profiles")}
             settings["profiles"] = scoped
-        return {"version": paths.VERSION, "codename": paths.CODENAME, "live": self.state,
+        return {"directReady": bool(getattr(self,"_direct_registered",False)), "version": paths.VERSION, "codename": paths.CODENAME, "live": self.state,
                 "gate": gate,
                 "device": host["device"],
                 "settings": settings, "profiles": profiles,
