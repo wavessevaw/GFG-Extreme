@@ -8,9 +8,9 @@
 
 **Frame generation inside Gamescope for Steam Deck**
 
-[![Download 4.1.2 Pro](docs/img/editions/get-pro.en.svg)](https://github.com/wavessevaw/GFG-Extreme/releases/download/v4.1.2-Pro/GFG-Extreme-v4_1_2-Pro.zip) [![Download 4.1.2 Lite](docs/img/editions/get-lite.en.svg)](https://github.com/wavessevaw/GFG-Extreme/releases/download/v4.1.2-Lite/GFG-Extreme-v4_1_2-Lite.zip) [![Download 3.0.0 Eclipse](docs/img/editions/get-eclipse.en.svg)](https://github.com/wavessevaw/GFG-Extreme/releases/download/v3.0.0-Eclipse/GFG-Eclipse-3.0.0.zip)
+[![Download 5.0.0 Pro](docs/img/editions/get-pro.en.svg)](https://github.com/wavessevaw/GFG-Extreme/releases/download/v5.0.0-Pro/GFG-Extreme-v5_0_0-Pro.zip) [![Download 5.0.0 Lite](docs/img/editions/get-lite.en.svg)](https://github.com/wavessevaw/GFG-Extreme/releases/download/v5.0.0-Lite/GFG-Extreme-v5_0_0-Lite.zip) [![Download 3.0.0 Eclipse](docs/img/editions/get-eclipse.en.svg)](https://github.com/wavessevaw/GFG-Extreme/releases/download/v3.0.0-Eclipse/GFG-Eclipse-3.0.0.zip)
 
-Release notes &nbsp; [Pro 4.1.2](https://github.com/wavessevaw/GFG-Extreme/releases/tag/v4.1.2-Pro) · [Lite 4.1.2](https://github.com/wavessevaw/GFG-Extreme/releases/tag/v4.1.2-Lite) · [Eclipse 3.0.0 Direct](https://github.com/wavessevaw/GFG-Extreme/releases/tag/v3.0.0-Eclipse)
+Release notes &nbsp; [Pro 5.0.0](https://github.com/wavessevaw/GFG-Extreme/releases/tag/v5.0.0-Pro) · [Lite 5.0.0](https://github.com/wavessevaw/GFG-Extreme/releases/tag/v5.0.0-Lite) · [Eclipse 3.0.0 Direct](https://github.com/wavessevaw/GFG-Extreme/releases/tag/v3.0.0-Eclipse)
 
 </div>
 
@@ -18,7 +18,7 @@ Release notes &nbsp; [Pro 4.1.2](https://github.com/wavessevaw/GFG-Extreme/relea
 
 <div align="center">
 
-<sub>Decky panels with demo readings. The overview shows Eclipse 1.0.2. <a href="#gfg-eclipse">See the Direct panels</a>.</sub>
+<sub>The overview shows earlier Pro and Lite panels and Eclipse 1.0.2 with demo readings. <a href="#gfg-eclipse">See the Direct panels</a>.</sub>
 
 [Compare editions](#editions) · [Installation](#installation) · [Eclipse](#gfg-eclipse) · [Kedavra](#02--gsf-kedavra) · [Autopilot](#04--gfg-autopilot) · [Modes](#06--performance-modes) · [SR](#super-resolution) · [Focus](#kedavra-focus) · [Blade](#kedavra-blade) · [HUD](#08--observability)
 
@@ -35,23 +35,23 @@ On a **90 Hz Steam Deck OLED**, each refresh comes just **11.1 ms** after the la
 ### Editions
 
 - **[GFG Eclipse 3.0.0 Direct](#gfg-eclipse)** reconstructs motion from real frames and can verify depth and motion vectors in compatible games. One switch controls generation. SteamOS manages power.
-- **[GFG Extreme Lite 4.1.2](#04--gfg-autopilot)** combines interpolation with a four-mode Governor. Pick Lite to tune battery life and native frame rate from a single Dash.
-- **[GFG Extreme Pro 4.1.2](#07--image-processing)** combines generation and power control with spatial reconstruction, filters and a benchmark. Pick Pro for image processing and detailed control of the APU.
+- **[GFG Extreme Lite 5.0.0](#04--gfg-autopilot)** combines interpolation with a four-mode Governor. Pick Lite to tune battery life and native frame rate from a single Dash.
+- **[GFG Extreme Pro 5.0.0](#07--image-processing)** combines generation and power control with spatial reconstruction, filters and a benchmark. Pick Pro for image processing and detailed control of the APU.
 
-| Feature | Pro 4.1.2 | Lite 4.1.2 | Eclipse 3.0.0 Direct |
+| Feature | Pro 5.0.0 | Lite 5.0.0 | Eclipse 3.0.0 Direct |
 |---|---|---|---|
-| Frame generation | Interpolation with SDR camera projection | Interpolation | Real-pair interpolation with optional Vulkan depth and motion |
-| Camera input | Optional Boost 2.0 adjusts the multiplier | Image motion | Kedavra Pulse 3 · both sticks |
-| Motion blur | Local motion, reduced on verified camera paths | Local motion | Local motion filtering |
+| Frame generation | Eclipse interpolation + optional Direct | Eclipse interpolation + optional Direct | Interpolation + Direct |
+| Camera input | Pulse 3 · optional Boost 2.0 | Pulse 3 · both sticks | Pulse 3 · both sticks |
+| Motion blur | Local motion filtering | Local motion filtering | Local motion filtering |
 | 90 Hz policy | Up to ×3, opt-in ×3.75 | Up to ×3 | 45 FPS source ceiling, adapts to actual arrivals |
 | 60 Hz policy | 30 → 60 | 30 → 60 | 30 → 60, up to two inserts during dips |
-| Power | Governor + resource controls | Governor | SteamOS |
+| Power | Flux Governor + resource controls | Flux Governor | SteamOS |
 | Controls | 4 modes, profiles, 4 tabs | 4 modes on Dash | One switch |
-| SDR / HDR generation and PACE | Yes | Yes | Yes · Direct capture in SDR |
+| SDR / HDR interpolation and PACE | Yes · Direct in SDR | Yes · Direct in SDR | Yes · Direct in SDR |
 | Super Resolution, Focus, Blade, filters | Yes | — | — |
 | Benchmark, Power Split, GPU clock ceiling | Yes | — | — |
 | In-game HUD | Minimal / Standard | FPS and TDP | Automatic FPS and REAL |
-| Original interface | [Dash](docs/img/editions/pro-dash.png) | [Dash](docs/img/editions/lite.png) | [Direct](https://raw.githubusercontent.com/wavessevaw/GFG-Extreme/v3.0.0-Eclipse/docs/direct/panel.png) |
+| Dashboard examples (earlier layouts) | [Dash](docs/img/editions/pro-dash.png) | [Dash](docs/img/editions/lite.png) | [Direct](https://raw.githubusercontent.com/wavessevaw/GFG-Extreme/v3.0.0-Eclipse/docs/direct/panel.png) |
 
 **Where it works.** Gamescope sees the surface presented in Gaming Mode. This can include native games, Windows games under Proton, emulators such as shadPS4, RPCS3, PCSX2, Dolphin, Cemu, PPSSPP and DuckStation, and streaming clients such as Greenlight, Chiaki and Moonlight. Compatibility depends on the surface, game and SteamOS version. Eclipse targets 60 Hz on Steam Deck LCD and 60, 80 or 90 Hz on OLED. Pro and Lite also support docked 60 Hz.
 
@@ -65,7 +65,7 @@ On a **90 Hz Steam Deck OLED**, each refresh comes just **11.1 ms** after the la
 
 **Switching editions.** All three use the same Gamescope path. Disable the previous generator, let any power limits restore, uninstall the previous plugin via Decky and reboot. Then install the new ZIP and its matching engine. The same applies to standalone GSF Kedavra. Run only one controller at a time.
 
-1. Close the game. Download **one** Decky ZIP &nbsp; [Pro](https://github.com/wavessevaw/GFG-Extreme/releases/download/v4.1.2-Pro/GFG-Extreme-v4_1_2-Pro.zip) · [Lite](https://github.com/wavessevaw/GFG-Extreme/releases/download/v4.1.2-Lite/GFG-Extreme-v4_1_2-Lite.zip) · [Eclipse](https://github.com/wavessevaw/GFG-Extreme/releases/download/v3.0.0-Eclipse/GFG-Eclipse-3.0.0.zip). Each release includes its own **SHA256SUMS.txt**.
+1. Close the game. Download **one** Decky ZIP &nbsp; [Pro](https://github.com/wavessevaw/GFG-Extreme/releases/download/v5.0.0-Pro/GFG-Extreme-v5_0_0-Pro.zip) · [Lite](https://github.com/wavessevaw/GFG-Extreme/releases/download/v5.0.0-Lite/GFG-Extreme-v5_0_0-Lite.zip) · [Eclipse](https://github.com/wavessevaw/GFG-Extreme/releases/download/v3.0.0-Eclipse/GFG-Eclipse-3.0.0.zip). Each release includes its own **SHA256SUMS.txt**.
 2. Open **Decky → Settings → Developer → Install Plugin from ZIP**. Select the downloaded ZIP without extracting it.
 3. Open the plugin and choose **Install engine**, then **Reboot now**. Choose **Update engine** when upgrading Pro. To reinstall, use **Setup → Engine Install → Reinstall**. Lite and Eclipse show **Update engine** or **Replace engine** directly when required. Reboot after changing engines.
 4. Set the SteamOS refresh rate. Check for a second FPS limiter or a manual TDP limit. In Pro or Lite, select a mode on Dash. In Eclipse, choose a supported offline game in your library and press **Enable generation** before launching it.
@@ -79,6 +79,14 @@ On a **90 Hz Steam Deck OLED**, each refresh comes just **11.1 ms** after the la
 [Report a problem](https://github.com/wavessevaw/GFG-Extreme/issues/new/choose) · [Telegram](https://t.me/gfg_extreme)
 
 ---
+
+## Extreme 5.0.0 · Eclipse + Flux
+
+**Pro and Lite now run the Eclipse interpolator.** For a 90 Hz OLED, start with **Battery** and automatic frame generation. Flux aims for 30 real FPS and looks for power headroom while checking how regularly new frames actually reach the display. Start with **Quality** if preserving the native frame rate takes priority.
+
+**Direct is optional in Pro and Lite.** Open a supported offline game's library page and use **Direct · offline**. Restart the game once after a change. Never enable Direct in games with anti-cheat. The plugin preserves compatible launch options and skips unsupported command lines. Switch Direct off per title before changing editions or uninstalling.
+
+The **Eclipse** card shows **Optical** for image-based motion, **Checking** while receiving game data and **Matched** after a recent pair match. Available cues vary by game. The Flux line shows what the power controller is doing.
 
 ## GFG Eclipse
 
@@ -126,13 +134,13 @@ A fractional multiplier describes the ratio of refresh rate to source cap. At 90
 
 ### Compositor-native generation
 
-Each plugin ships its own [Pro](https://github.com/wavessevaw/GSF_Kedavra/tree/4e5f303192d90fe43dba572111e46c1a76a7ad7f/kedavra), [Lite](https://github.com/wavessevaw/GSF_Kedavra/tree/885989424d041cae0859bdac1477e7e4e97516a7/kedavra) or [Eclipse](https://github.com/wavessevaw/GSF_Kedavra/tree/01dcf012c9e44dc9075c1075e68eadabb952ea34/kedavra) version of GSF Kedavra. The game supplies real images. Gamescope stores their history, estimates motion at multiple resolutions and schedules a real frame, a reconstructed frame or a repeat at each display opportunity. The separate HUD is composed after game-layer processing.
+Each plugin ships its own [Pro](https://github.com/wavessevaw/GSF_Kedavra/tree/806d9c23df49fcfe2d34406077bebf9b92bbef08/kedavra), [Lite](https://github.com/wavessevaw/GSF_Kedavra/tree/01dcf012c9e44dc9075c1075e68eadabb952ea34/kedavra) or [Eclipse](https://github.com/wavessevaw/GSF_Kedavra/tree/01dcf012c9e44dc9075c1075e68eadabb952ea34/kedavra) version of GSF Kedavra. The game supplies real images. Gamescope stores their history, estimates motion at multiple resolutions and schedules a real frame, a reconstructed frame or a repeat at each display opportunity. The separate HUD is composed after game-layer processing.
 
 <p align="center"><img src="docs/img/diagrams/pipeline.en.svg" alt="Kedavra estimates motion in Gamescope, schedules frames, then composites the HUD. Only Pro offers SR, Focus and Blade." width="900"></p>
 
-**Camera turns in Pro 4.1.2.** In SDR, Kedavra tests motion across 256 regions of each real frame pair. On a confirmed turn it projects the background into both images using the estimated camera perspective. Independent motion keeps its local search. An additional check at screen centre protects a stationary aim dot. HDR retains the existing reconstruction path.
+**Camera turns.** All three editions use Eclipse interpolation. Pulse 3 correlates both sticks with image motion. In compatible SDR passes, Direct can add depth and motion evidence. Rejected samples fall back to optical motion.
 
-**Pace and Governor.** Pro checks whether each new frame arrived on time using Gamescope presentation events. Battery and Autopilot try a 1 W step near the current power limit. If two consecutive measurements show poor delivery after a trial reduction, the Governor can restore the previous limit within thermal constraints.
+**Pace and Governor.** Flux checks native FPS, timely unique presentations, APU draw and temperature in Pro and Lite. Repeating an old image cannot satisfy the delivery check.
 
 **Pro and Lite at 60 Hz.** Automatic generation targets 30 real FPS at ×2 in all four modes, including Battery and docked sessions. This includes 59.94 Hz rounded to 60. Turning generation off takes precedence. Pro Boost defers to the 60 Hz policy and interrupts an unfinished TDP trial when it activates.
 
@@ -275,9 +283,9 @@ The best operating point depends on actual load, generation and reconstruction c
 
 Governor aims for the smallest power budget that keeps both the game and the generator steady.
 
-**Adaptive power search.** In Battery and Autopilot, Governor periodically checks whether an already verified operating point can hold at 1 W less. Each trial requires sufficient frame-rate and pacing telemetry. Severe or sustained degradation triggers a fast return to the previous verified power level; unsuccessful trials use bounded retry backoff. A failed or partial TDP write must be recovered before another trial. Thermal protection and external power ownership take priority. Pilot does not treat an unsettled trial as a stable point. Quality and Balanced retain their existing power-search policies.
+**Flux Governor.** A compact neural network trained on synthetic workloads estimates the risk of a one-watt step. The controller can skip up to 3 W of unused headroom when risk is low and delivery is strong. It checks five fresh samples after the change settles. A failed trial restores the previous limit and delays another attempt. Quality skips regular probes.
 
-**Lite 4.1.2 — Kedavra Governor.** At 90 Hz in handheld mode, Battery targets 30 native FPS and 88–90 output FPS with ×3 generation. Autopilot selects a sustainable 30–45 FPS base, prioritizing native performance and moderate TDP reduction (up to 3 W below the user's ceiling). Both continue reversible 1 W power trials with independent timing, confirm reductions using native and output FPS, and restore power after unsuccessful trials. Stable TDP medians are stored per game, mode and base cap; a subsequent session can reuse the median as a starting point without stopping further optimization.
+**Battery and Autopilot.** At 80–90 Hz, an automatic 27–30 FPS point can use the margin down to 27 FPS if delivery remains stable. The usual target at 90 Hz is 30 native FPS. Manual points and 60 Hz have tighter thresholds. The controller can hold or raise power when the game needs it.
 
 **Splitting power between CPU and GPU · Pro**
 
@@ -296,7 +304,7 @@ Lower power that costs real FPS, pacing or generation stability does not count a
 
 Available in **Engine → Resource Optimizer**. GFG samples system CPU pressure and eligible services and reports CPU/disk activity. It can temporarily lower CPU weight for verified Baloo/Syncthing jobs, limit sustained Baloo indexing and defer supported scheduled Borg/restic backups. Changes are conditional and reversible; unsupported services are left alone. No indiscriminate process termination.
 
-[Resource Manager — technical notes](https://github.com/wavessevaw/GFG-Extreme/blob/v4.1.2-Pro/RESOURCE_OPTIMIZER.md)
+[Resource Manager — technical notes](https://github.com/wavessevaw/GFG-Extreme/blob/v5.0.0-Pro/RESOURCE_OPTIMIZER.md)
 
 ---
 
@@ -339,7 +347,7 @@ If another tool (for example the standalone GSF Kedavra plugin) changes the same
 | Mode | Optimization objective |
 |---|---|
 | Autopilot | Pro: adaptive base FPS and power; deeper targets only when unlocked and eligible. Lite: adaptive 30–45 FPS base at 90 Hz, moderate TDP reduction |
-| Battery | Pro: normally ×3 at 90 Hz; ×3.75 if unlocked; an accepted benchmark can seed another point. Lite: 30 FPS ×3 at 90 Hz, minimum sustainable TDP and 88–90 output FPS target |
+| Battery | Usually 30 native FPS at 90 Hz. Flux tests lower power while protecting frame delivery. Pro also supports unlocked targets and benchmark seeds. |
 | Balanced | Highest sustainable base FPS within the automatic ladder; multiplier capped at ×3 |
 | Quality | Real frames and motion quality first; automatic multiplier capped at ×2.5 |
 
@@ -349,10 +357,10 @@ Kedavra carries out the agreed frame generation policy, and Governor weighs the 
 
 The same Output FPS can come from different pairs of real frame rate and multiplier; the choice weighs their real cost and quality.
 
-GFG remembers per-game points and measured session history. In Pro, a suitable saved point or accepted benchmark can seed the next session. Lite 4.1.2 uses the median stable TDP of the previous session for the corresponding game, mode and base cap, subject to current performance and safety checks. At 60 Hz automatic FG targets 30 real FPS / ×2 across all four modes.
+GFG remembers per-game points and measured history. Pro can start from an accepted benchmark. Flux needs fresh observations before another reduction.
 
 * **Light games**: the model may prefer ×2 in Balanced, Quality and Autopilot; Lite Battery retains its 30 FPS target at 90 Hz. Actual load may invalidate the classification.
-* **Heavy games**: may start at the available power ceiling when no suitable saved point is available; Lite 4.1.2 can reuse a verified session median, while Pro also supports accepted benchmark points.
+* **Heavy games** may start near the available power ceiling. Flux reduces it only when the live stream leaves room.
 * **Dock (TV)**: an external gamepad needs low latency, so no mode goes above ×3 there. A higher TDP is fine on the TV; the temperature is still watched.
 * **Steam Deck LCD**: 60 Hz, or the panel's own rate when it is unlocked (for example 75 Hz).
 
@@ -534,7 +542,7 @@ Tap the main ring in Pro or Lite to switch between Side, Classic, Compact and Ar
 
 [Pro · Dash](docs/img/editions/pro-dash.png) · [Graphics](docs/img/editions/pro-graphics.png) · [Engine](docs/img/editions/pro-engine.png) · [Setup](docs/img/editions/pro-setup.png) · [Lite](docs/img/editions/lite.png) · [Eclipse](https://raw.githubusercontent.com/wavessevaw/GFG-Extreme/v3.0.0-Eclipse/docs/direct/panel.png)
 
-GFG Extreme Pro 4.1.2 integrates frame generation, spatial reconstruction and performance control through Decky Loader. One zip, installed from Decky, no Desktop Mode scripts.
+GFG Extreme Pro 5.0.0 integrates frame generation, spatial reconstruction and performance control through Decky Loader. One zip, installed from Decky, no Desktop Mode scripts.
 
 Kedavra lives inside Gamescope, so in the stock Gaming Mode no game needs its own launch command for generation.
 
@@ -567,19 +575,19 @@ It needs Gamescope with Kedavra, which the plugin installs itself. Installation 
 
 ### One graphics engine, three runtime builds
 
-GSF Kedavra handles motion estimation, image reconstruction and display scheduling directly in Gamescope. All three builds use Vulkan Compute and support interpolation. Eclipse adds optional Vulkan depth and motion capture. Pro adds a spatial image pipeline and resource controls. The following table maps the technology across editions.
+GSF Kedavra estimates motion, reconstructs frames and schedules presentation inside Gamescope. All three builds share Eclipse interpolation and support Direct on compatible Vulkan paths. Pro adds spatial reconstruction, filters and resource controls.
 
 | Subsystem | Technology | Editions |
 |---|---|---|
 | Frame generation | GSF Kedavra, Vulkan Compute, multi-resolution motion analysis | All |
 | Reconstruction | Motion-compensated interpolation | All |
-| Surface visibility | Per-pair Vulkan depth and motion validation | Eclipse Direct, compatible SDR passes |
+| Surface visibility | Vulkan depth and motion validation per image pair | All · compatible SDR passes |
 | Game resolution | Steam per-app override and account-scoped restore journal | Pro |
 | Spatial processing | SEP6, 1024×640 → 1280×800 | Pro |
 | Image processing | Vulkan filters, Kedavra Focus and Blade | Pro |
 | Benchmark | HUD touch input, native timing and accepted power point | Pro |
 | Scheduling / presentation | Gamescope, Kedavra and DRM/KMS | All |
-| Automatic control | GFG Autopilot and Governor | Pro, Lite |
+| Automatic control | GFG Autopilot and Flux Governor | Pro, Lite |
 | Clock management | Power Split and GPU clock ceiling | Pro |
 | Background services | Resource Optimizer, Linux cgroups and systemd user services | Pro |
 | Interface | Decky Loader | All |
@@ -589,6 +597,10 @@ The core technologies stay part of the open Linux graphics stack.
 ---
 
 ## Development & Validation
+
+**Extreme 5.0.0** · [Pro CI](https://github.com/wavessevaw/GFG-Extreme/actions/runs/53253995137) · [Lite CI](https://github.com/wavessevaw/GFG-Extreme/actions/runs/53253998387) · [Pro CSV](https://github.com/wavessevaw/GFG-Extreme/tree/v5.0.0-Pro/validation) · [Lite CSV](https://github.com/wavessevaw/GFG-Extreme/tree/v5.0.0-Lite/validation)
+
+These are virtual controller comparisons. Hardware power savings remain unverified.
 
 **Pro 4.1.2** · [Installation and frame checks](https://github.com/wavessevaw/GFG-Extreme/actions/runs/52057789949) · [Slow-motion comparison with 4.1.1](https://github.com/wavessevaw/GFG-Extreme/releases/download/v4.1.2-Pro/Pro-4.1.2-turns.mp4). This 1280×800 software Vulkan replay compares reconstructed images. Steam Deck performance and power use require separate hardware measurements.
 
@@ -633,8 +645,8 @@ Lite 4.1.1 passed backend and integration tests, 4,096 simulated fault scenarios
 
 | Edition | Decky plugin | GSF Kedavra |
 |---|---|---|
-| Pro | [v4.1.2-Pro](https://github.com/wavessevaw/GFG-Extreme/tree/v4.1.2-Pro) | [4.1.2](https://github.com/wavessevaw/GSF_Kedavra/tree/4e5f303192d90fe43dba572111e46c1a76a7ad7f/kedavra) |
-| Lite | [v4.1.2-Lite](https://github.com/wavessevaw/GFG-Extreme/tree/v4.1.2-Lite) | [4.1.2](https://github.com/wavessevaw/GSF_Kedavra/tree/885989424d041cae0859bdac1477e7e4e97516a7/kedavra) |
+| Pro | [v5.0.0-Pro](https://github.com/wavessevaw/GFG-Extreme/tree/v5.0.0-Pro) | [5.0.0](https://github.com/wavessevaw/GSF_Kedavra/tree/806d9c23df49fcfe2d34406077bebf9b92bbef08/kedavra) |
+| Lite | [v5.0.0-Lite](https://github.com/wavessevaw/GFG-Extreme/tree/v5.0.0-Lite) | [Eclipse 3.0.0](https://github.com/wavessevaw/GSF_Kedavra/tree/01dcf012c9e44dc9075c1075e68eadabb952ea34/kedavra) |
 | Eclipse | [v3.0.0-Eclipse](https://github.com/wavessevaw/GFG-Extreme/tree/v3.0.0-Eclipse) | [3.0.0](https://github.com/wavessevaw/GSF_Kedavra/tree/01dcf012c9e44dc9075c1075e68eadabb952ea34/kedavra) |
 
 ---
@@ -643,6 +655,6 @@ Lite 4.1.1 passed backend and integration tests, 4,096 simulated fault scenarios
 
 <img src="docs/img/logo.png" alt="GFG Extreme" width="56">
 
-<sub>GFG EXTREME PRO 4.1.2 · LITE 4.1.2 · GFG ECLIPSE 3.0.0 DIRECT · GSF KEDAVRA · GPL-3.0-or-later</sub>
+<sub>GFG EXTREME PRO 5.0.0 · LITE 5.0.0 · GFG ECLIPSE 3.0.0 DIRECT · GSF KEDAVRA · GPL-3.0-or-later</sub>
 
 </div>
