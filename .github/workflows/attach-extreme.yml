@@ -1,0 +1,60 @@
+name: Verify and attach Extreme 5.0.0
+on:
+  push:
+    branches: [distribution/extreme-5.0.0]
+    paths: ['.github/workflows/attach-extreme.yml']
+permissions: {}
+concurrency: extreme-500-assets
+jobs:
+  verify:
+    if: github.repository == 'wavessevaw/GFG-Extreme'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Require exact sources, successful CI and the two verified archives
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          verify_edition() (
+            a=$1 sha=$2 run=$3 id=$4 digest=$5 engine=$6
+            cd "$a"
+            tag="v5.0.0-$a"
+            test "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" --jq '.head_sha + ":" + .conclusion')" = "$sha:success"
+            gh api "repos/$GITHUB_REPOSITORY/releases/$id" | jq -e --arg sha "$sha" --arg tag "$tag" '.draft and .target_commitish==$sha and .tag_name==$tag and (.assets|length)==0'
+            file="GFG-Extreme-v5_0_0-$a.zip"
+            echo "$digest  $file" | cmp - SHA256SUMS.txt
+            sha256sum -c SHA256SUMS.txt
+            unzip -tq "$file"
+            test "$(unzip -p "$file" GFG-Extreme/runtime/VERSION)" = "kedavra-5.0.0-$a"
+            unzip -p "$file" GFG-Extreme/package.json | jq -e --arg ver "5.0.0-$a" '.version==$ver and .name=="gfg-extreme-plugin"'
+            unzip -p "$file" GFG-Extreme/runtime/bin/gamescope | sha256sum | grep -q "^$engine "
+            unzip -p "$file" GFG-Extreme/direct/libGFGDirect.so | sha256sum | grep -q '^72eea21d7b1245ba68fdfcddba00ac968076ced16a75344f7d9d2ac451b3cad2 '
+            unzip -p "$file" GFG-Extreme/py_modules/gfg_plugin/flux_weights.py | sha256sum | grep -q '^ebc6fcd1178db5dbb0a2347175c0c9d66139f37702310945bc1a04cbab920335 '
+          )
+          verify_edition Pro 08aa3816285375f7a1b9f94a3fa4b506bbd5b849 53253995137 507274428 924b2d221d7ca2ef6053ad2fe7e76bbfc232988178057e6b2d17c4d0f0651ffb c7099c3efd23dc851afc74f1cca226ecc4576be5046507deeb20ad6e7b9ceb5a
+          verify_edition Lite 1debbcc8dc42b713fe0617c92f9e72d586b19103 53253998387 507274483 38832592a9696689b590a602cbe1a081c57fa1d5ecfec9e2b144ce4b1d6eca77 d7b88ab0be13455eb08152f445c158396a6227353410b1ffe55015ea316f5732
+      - name: Attach both packages to the draft releases and compare downloads
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          attach_edition() (
+            cd "$1"
+            tag="v5.0.0-$1"
+            test "$(gh release view "$tag" --json apiUrl --jq .apiUrl)" = "https://api.github.com/repos/$GITHUB_REPOSITORY/releases/$2"
+            file="GFG-Extreme-v5_0_0-$1.zip"
+            gh release upload "$tag" "$file" SHA256SUMS.txt
+            gh release download "$tag" -D verify
+            cmp "$file" "verify/$file"
+            cmp SHA256SUMS.txt verify/SHA256SUMS.txt
+            (cd verify && sha256sum -c SHA256SUMS.txt)
+          )
+          attach_edition Pro 507274428
+          attach_edition Lite 507274483

@@ -1,0 +1,73 @@
+# GFG Extreme 5.0.0 Pro · Eclipse + Flux
+
+[Download GFG-Extreme-v5_0_0-Pro.zip](https://github.com/wavessevaw/GFG-Extreme/releases/download/v5.0.0-Pro/GFG-Extreme-v5_0_0-Pro.zip) · [SHA-256](https://github.com/wavessevaw/GFG-Extreme/releases/download/v5.0.0-Pro/SHA256SUMS.txt) · [Engine source](https://github.com/wavessevaw/GSF_Kedavra/tree/806d9c23df49fcfe2d34406077bebf9b92bbef08/kedavra) · [Validation and raw data](https://github.com/wavessevaw/GFG-Extreme/tree/v5.0.0-Pro/validation)
+
+## English
+
+**Eclipse interpolation in Gamescope.** Kedavra analyses two real frames, tracks camera motion with Pulse and reconstructs the views between them. The compositor reports real frames, generated frames and repeats separately. Stick input can support a camera estimate when the picture agrees. Optical generation works without game integration.
+
+**Pro** keeps Super Resolution, Focus, Blade, Power Split, the GPU clock ceiling and the on-device benchmark. The benchmark now uses the same real-frame analysis and interpolation calls as the compositor.
+
+### Flux · power control around a playable base
+
+Start with **Battery, Auto, 90 Hz**. The usual target is 30 native FPS. In Battery or Autopilot with an automatic 27–30 FPS point at 80–90 Hz, Flux can use margin down to 27 FPS while checking the actual stream. A stable 27 FPS alone does not justify another power cut. At 60 Hz the controller protects the tighter 30 FPS cadence. Quality skips regular downshifts.
+
+* A compact neural network trained on synthetic workloads estimates the risk of the next step. The controller checks native FPS, on-time unique presentation, measured APU draw and temperature.
+* A normal trial lowers the limit by 1 W. Only substantial unused headroom with low estimated risk and strong delivery allows a step of up to 3 W. Five fresh readings after settling decide whether to keep it. A regression triggers restoration and a longer wait before another trial.
+* Flux pauses on ambiguous measurements and respects thermal protection and external power changes. The Eclipse card shows its current state.
+
+### Direct · optional game data
+
+On the library page of a supported **offline game without anti-cheat**, enable **Direct · offline** and restart the game. The plugin handles compatible Steam launch options for that game. Unrecognised command lines stay untouched. Do not enable Direct for protected games. The 64-bit Vulkan layer can supply compatible depth and motion hints in SDR, including through supported Proton paths. Availability depends on how the game renders.
+
+**Optical** uses image motion. **Checking** means packets arrived. **Matched** confirms a recent match to the image pair. A match does not guarantee both depth and motion vectors.
+
+### What was tested
+
+Battery at 90 Hz, [4.1.2 Pro](https://github.com/wavessevaw/GFG-Extreme/releases/tag/v4.1.2-Pro) → 5.0.0, twelve virtual runs of 300 seconds each. In order, the figures show simulated APU draw, average native FPS and total time below 27 FPS.
+
+**11.775 → 11.484 W · 29.160 → 28.695 FPS · 339 → 313 s**
+
+The lower draw came with a slightly lower average base. At 60 Hz the simulated draw increased. [All workloads, limitations and the Deck procedure](https://github.com/wavessevaw/GFG-Extreme/tree/v5.0.0-Pro/validation) are included. Software Vulkan and virtual power tests cannot establish actual battery savings or a sustained 90 FPS.
+
+### Install or update
+
+1. Download the **GFG-Extreme-v5_0_0-Pro.zip** asset. Use one GFG edition at a time. Turn off Direct for enabled titles before switching editions or uninstalling.
+2. Install the ZIP through Decky Loader's developer menu. Open GFG, install or replace the bundled Kedavra engine and reboot.
+3. Choose Battery with automatic frame generation. Direct is optional. To roll back, reinstall [4.1.2 Pro](https://github.com/wavessevaw/GFG-Extreme/releases/tag/v4.1.2-Pro), replace the engine with its bundled version and reboot.
+
+---
+
+## Русский
+
+**Интерполяция Eclipse внутри Gamescope.** Kedavra анализирует пару реальных кадров и восстанавливает промежуточные положения сцены. Pulse использует стики для уточнения движения камеры, когда его подтверждает изображение. Композитор раздельно учитывает реальные кадры, сгенерированные кадры и повторы. Базовая генерация работает без подключения к игре.
+
+В **Pro** сохранены Super Resolution, Focus, Blade, Power Split, ограничитель частоты GPU и встроенный бенчмарк. Бенчмарк вызывает те же функции анализа пары и интерполяции, что и композитор.
+
+### Flux · управление питанием
+
+Начните с **Battery, Auto, 90 Гц**. Обычная цель составляет 30 базовых FPS. В Battery и Autopilot при автоматической цели 27–30 FPS и частоте 80–90 Гц Flux может использовать запас до 27 FPS, пока сохраняется ровная подача. Если игра уже едва удерживает 27 FPS, снижать лимит дальше опасно. Для 60 Гц выбран более строгий режим с ориентиром на 30 базовых FPS. В Quality нет регулярных проб на снижение.
+
+* Небольшая нейросеть обучена на синтетических нагрузках. Она оценивает риск следующего шага. Решение принимает контроллер с учётом базового FPS, своевременных уникальных кадров, показаний мощности APU и температуры.
+* Обычный шаг составляет 1 Вт. До 3 Вт можно снять при большом неиспользуемом запасе, низком риске и стабильном выводе. После стабилизации Flux проверяет пять свежих замеров. При ухудшении он возвращает прежний лимит и откладывает повторную попытку.
+* При сомнительных показаниях проверки приостанавливаются. Сохраняются тепловая защита и приоритет внешней настройки мощности. Текущее состояние видно в карточке Eclipse.
+
+### Direct · данные игры
+
+На странице поддерживаемой **офлайн-игры без античита** включите **Direct · offline** и перезапустите игру. Плагин сам добавит параметр в совместимую команду запуска этой игры. Сложные неподдерживаемые команды останутся без изменений. Для защищённых игр Direct включать нельзя. Слой Vulkan для 64-битных игр может передавать глубину и подсказки движения в SDR, в том числе через совместимые пути Proton. Доступность зависит от игры.
+
+**Optical** означает анализ изображения. **Checking** показывает получение пакетов. **Matched** подтверждает недавнее совпадение данных с парой кадров. Совпадение само по себе не гарантирует наличия сразу обоих видов данных.
+
+### Проверка
+
+Battery, 90 Гц, [4.1.2 Pro](https://github.com/wavessevaw/GFG-Extreme/releases/tag/v4.1.2-Pro) → 5.0.0. В 12 виртуальных сценариях по 300 секунд сравнивались средняя мощность APU по модели, средний базовый FPS и суммарное время ниже 27 FPS.
+
+**11.775 → 11.484 Вт · 29.160 → 28.695 FPS · 339 → 313 с**
+
+В симуляции средний базовый FPS немного снизился вместе с расходом. При 60 Гц расход вырос. [Все сценарии, ограничения и методика проверки](https://github.com/wavessevaw/GFG-Extreme/tree/v5.0.0-Pro/validation) доступны в исходниках. Экономия заряда и стабильные 90 FPS на физическом Steam Deck пока не подтверждены.
+
+### Установка и обновление
+
+1. Скачайте **GFG-Extreme-v5_0_0-Pro.zip**. Используйте одну редакцию GFG. Перед сменой редакции или удалением отключите Direct в тех играх, где его включали.
+2. Установите ZIP через меню разработчика Decky Loader. Откройте плагин, установите или замените комплектный движок Kedavra и перезагрузите устройство.
+3. Выберите Battery с автоматическим режимом генерации. Для отката установите [4.1.2 Pro](https://github.com/wavessevaw/GFG-Extreme/releases/tag/v4.1.2-Pro), замените движок на комплектный из этой версии и перезагрузитесь.
