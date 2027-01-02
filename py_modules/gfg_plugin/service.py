@@ -238,7 +238,18 @@ class Service:
         output_first=bool((gov.flux.enabled or (self.use_flux and "vector_between" in st) or (gov.kng is not None and gov.kng.faulted_key!=f"app:{self.app}|{refresh}"))
                           and objective in ("battery","autopilot") and not dock and refresh==90
                           and not gov.paused and not gov.experimental_hpcg)
+        # A higher source rate must be evaluated separately from a Flux
+        # power trial. Only classified game flips can start a promotion.
+        flux_auto = output_first and objective == "autopilot" and gov.flux.enabled
+        can_test = bool(flux_auto and gov.owned and fresh and confirmed and rates
+                        and st.get("state") == "active" and not st.get("steam_ui")
+                        and st.get("app_id") == self.app
+                        and "flip_real" in rates and not rates["flip_unknown"]
+                        and not any(rates.get(k) for k in ("flip_cut","unsupported","ring_miss","over_budget"))
+                        and live.get("pace") is not None and gov.thermal_ceiling is None
+                        and isinstance(temp, (float, int)) and 1 <= temp < 80)
         req=self.pilot.tick({
+            "flux_auto":flux_auto, "can_test":can_test, "draw_w":gov.status().get("draw_w"),
             "fg": effective_fg,"objective":objective,"output_first":output_first,
             "refresh":refresh,"game":game,"app":self.app,"engine":st,
             "real":live.get("real"),"pace":live.get("pace"),"confirmed":confirmed,
@@ -326,6 +337,9 @@ class Service:
         if gov.flux.enabled or (self.use_flux and "vector_between" in st and "flip_ontime" in st):
             flux_sample(sample, st, rates, live, refresh, locked and
                         self.coord.engine_runs(policy, st) and st.get("app_id")==self.app)
+        if flux_auto and req["phase"] == "trial":
+            sample["climb_target"] = req["trial_cap"]
+            sample["climb_ready"] = can_test and not gov.is_settling()
         g = gov.tick(sample)
         if (output_first and sample.get("kng_eligible") and sample.get("kng_fresh")
                 and g.get("implementation")=="kng"):

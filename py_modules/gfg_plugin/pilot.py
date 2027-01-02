@@ -148,6 +148,7 @@ class PointPilot:
         self.costly: Dict[int, float] = {}  # point -> until: needed more than POWER_GOOD_W
         self.falls: Dict[int, int] = {}     # point -> times it fell at full power this game
         self.trial_cap = 0
+        self.failed_draw = None
         self.trial_from = 0
         self.holds = True
         self.demotions = 0
@@ -222,6 +223,11 @@ class PointPilot:
         does not run this policy yet are not counted."""
         now = self.clock()
         output_auto = bool(ctx.get("output_first") and ctx.get("objective")=="autopilot")
+        if ctx.get("flux_auto") and not ctx.get("can_test"):
+            self.clean_since = None
+            if self.phase == "trial":
+                self.window, self.window_start = [], now
+                return None
         # A cyclic TDP search is not an independent Power Split trial.
         # Observe delivered FPS while KNG is active; require a non-probing
         # boundary before initiating a new base trial.
@@ -262,12 +268,22 @@ class PointPilot:
             refresh=float(ctx.get("refresh") or 90)
             output=statistics.median(s["output"] for s in self.window_done)
             upper=statistics.median(s["output_upper"] for s in self.window_done)
-            if output<88/90*refresh<=upper:
+            # A settled Flux point may deliberately run below 29.5/88.
+            # Only the *new* point has to pass strict promotion admission.
+            holding = ctx.get("flux_auto") and self.phase == "locked"
+            if holding:
+                min_share = .90 if cap == 30 else .95
+                min_real = 27. if cap == 30 else cap * .96
+                ok = (output >= min_share * refresh and statistics.median(reals) >= min_real
+                      and pace is not None and pace >= min_share)
+            elif output<88/90*refresh<=upper:
                 # The output interval straddles the guard. Do not demote
                 # or accumulate a promotion verdict on uncertain evidence.
                 self.clean_since=None
                 return None
-            ok=output>=88/90*refresh and statistics.median(reals)>=cap-.5
+            else:
+                ok = (output >= 88/90*refresh and statistics.median(reals) >= cap-.5
+                      and (not ctx.get("flux_auto") or (pace is not None and pace >= .95)))
         gpus = [x["gpu"] for x in self.window_done if isinstance(x.get("gpu"), (int, float))]
         cpus = [x["cpu"] for x in self.window_done if isinstance(x.get("cpu"), (int, float))]
         return {"ok": ok, "real": real, "median": statistics.median(reals), "pace": pace,
@@ -326,6 +342,20 @@ class PointPilot:
                 if self.clean_since is None:
                     self.clean_since = now
                 nxt = [c for c in steps if c > self.point]
+                if ctx.get("flux_auto") and nxt:
+                    # Do not challenge the next rung while a power-limited game
+                    # is already missing the current base at the user's ceiling.
+                    if ctx.get("at_ceiling") and verdict["median"] < self.point - .5:
+                        self.clean_since = None
+                    # A sustained drop in draw is evidence of a lighter scene.
+                    # Retire the backoff earned under the previous load only.
+                    draw = ctx.get("draw_w")
+                    if (self.failed_draw is not None and isinstance(draw, (int, float))
+                            and 0 < draw <= self.failed_draw - 3. and self.clean_since is not None
+                            and now - self.clean_since >= HEADROOM_WAIT_S):
+                        self.headroom_backoff = 0.
+                        self.failed_draw = None
+                        self.promote_wait = HEADROOM_WAIT_S
                 if (nxt and objective != "battery"
                         and self._may_climb(ctx, nxt[0])
                         and self._headroom(verdict, self.point, nxt[0])):
@@ -367,9 +397,11 @@ class PointPilot:
                 and self._may_climb(ctx, [c for c in steps if c > self.point][0])):
             nxt = [c for c in steps if c > self.point][0]
             self.trial_cap, self.trial_from = nxt, self.point
+            if ctx.get("flux_auto"):
+                self.failed_draw = ctx.get("draw_w")
             self._go("trial", f"trying point {nxt}")
             if output_auto:
-                # Evaluate the next base at the current power, not 15 W.
+                # Flux may supply a temporary, bounded grant for this step.
                 return self._request(1,self.trial_cap,0,False)
             return self._request(1, self.trial_from, 0, True)  # raise the TDP first
         return self._request(1, self.point, 0, False)
@@ -382,6 +414,19 @@ class PointPilot:
 
     def _may_climb(self, ctx: Dict[str, Any], nxt: int) -> bool:
         """Autopilot climbs only from the ideal power and never into a point that cost too much."""
+        if ctx.get("flux_auto"):
+            if not ctx.get("can_test") or ctx.get("low_battery"):
+                return False
+            # A cheap admission heuristic, never a promise of linear scaling.
+            # When the APU is saturated and the next step would require more
+            # than a proportional FPS gain, wait for a lighter scene.
+            watts, draw = ctx.get("tdp_w"), ctx.get("draw_w")
+            ceiling, real = ctx.get("ceiling_w"), ctx.get("real")
+            if not all(isinstance(v,(int,float)) and math.isfinite(v) and v > 0
+                       for v in (watts,draw,ceiling,real)):
+                return False
+            if draw >= watts - .5 and real * min(ceiling, watts + 3.) < (nxt - .5) * watts:
+                return False
         if ctx.get("warm"):
             return False   # 80 C and up, every mode (Deck health, user 3.1.0): no higher point
         if ctx.get("dock") or not ctx.get("autopilot"):
@@ -493,6 +538,11 @@ class PointPilot:
 
     def _trial(self, ctx: Dict[str, Any], steps: List[int]) -> Dict[str, Any]:
         output_auto=bool(ctx.get("output_first") and ctx.get("objective")=="autopilot")
+        if ctx.get("flux_auto") and (ctx.get("low_battery") or ctx.get("warm")
+                                     or not ctx.get("game") or (ctx.get("engine") or {}).get("steam_ui")
+                                     or self.clock() - self.since >= TRIAL_S + 3.):
+            self._go("locked", "Autopilot: cancelled unverified step", self.trial_from)
+            return self._request(1, self.point, 0, False)
         if self.clock() - self.since >= TRIAL_TIMEOUT_S:
             # Missing confirmation or a power cap that cannot be reached must
             # never leave the player at the measurement ceiling indefinitely.
@@ -509,6 +559,7 @@ class PointPilot:
         if (verdict["ok"] and verdict["real"] >= TRIAL_RATIO * self.trial_cap
                 and (not output_auto or (verdict["output"]>=88/90*float(ctx.get("refresh") or 90)
                                         and verdict["median"]>=self.trial_cap-.5))):
+            self.failed_draw = None
             self.promotions += 1
             self.promote_wait = 30.0  # keep climbing soon while it holds
             self.headroom_backoff = 0.0

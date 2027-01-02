@@ -40,6 +40,7 @@ def attach(sample, st, rates, live, refresh, confirmed):
 
 class Flux:
     def __init__(self):
+        self.promotion = None
         self.enabled = False
         self.mode = None
         self.trial = None
@@ -92,11 +93,13 @@ class Flux:
             return False
         if not g.owned or g.paused or g.external_at is not None or g._verified().get("external_change"):
             # Never write across a manual change. Let the owner's pause/reclaim logic run.
+            self.promotion = None
             self.trial = None
             self.clear(g, "external")
             return False
         if finite(temp) and temp >= hot:
             # Drop the rollback target before thermal control, which can only lower power.
+            self.promotion = None
             self.trial = None
             self.clear(g, "thermal")
             g.cool_since = None
@@ -120,6 +123,29 @@ class Flux:
                 self.failures.clear()
             self.mode = signature
         return False
+
+    def promotion_step(self, g, sample, now):
+        """One short TDP grant per higher-base trial. Never stack it with a cut."""
+        target = sample.get("climb_target")
+        if self.promotion is not None:
+            point, prior, started = self.promotion
+            if target == point and 0 <= now-started < 9:
+                return
+            accepted = (g.objective == "autopilot" and sample.get("cap") == point
+                        and sample.get("flux_valid") and now-started < 9)
+            # Do not undo thermal control or take power back from Quality.
+            if (not accepted and g.objective != "quality" and finite(g.tdp) and g.tdp > prior + .05
+                    and not g._write(prior, "flux-climb-return")):
+                return
+            self.promotion = None
+            return
+        if (target in (35, 40, 45) and sample.get("climb_ready")
+                and not self.trial and not g.warm and g.thermal_ceiling is None
+                and g.objective == "autopilot" and finite(g.tdp)):
+            prior = g.tdp
+            if g._write(min(g._top(), prior + 3.), "flux-climb"):
+                self.promotion = (target, prior, now)
+                self.reason = "testing-higher-base"
 
     def tick(self, g, s, now, temp):
         watts, cap = g.tdp, g.cap

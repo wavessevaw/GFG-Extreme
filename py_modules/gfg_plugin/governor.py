@@ -552,6 +552,8 @@ class PowerGovernor:
                     else:
                         self._restore_acquisition(self.probe_from, "predictive-context-rollback")
                     return self.status()
+        if self.flux.enabled:
+            self.flux.promotion_step(self, sample, now)
         if sample.get("hold_ceiling"):
             if self.response_guard:
                 self._response_clear()
