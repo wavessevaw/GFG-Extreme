@@ -8,9 +8,9 @@
 
 **Frame generation inside Gamescope for Steam Deck**
 
-[![Download 5.0.0 Pro](docs/img/editions/get-pro.en.svg)](https://github.com/wavessevaw/GFG-Extreme/releases/download/v5.0.0-Pro/GFG-Extreme-v5_0_0-Pro.zip) [![Download 5.0.0 Lite](docs/img/editions/get-lite.en.svg)](https://github.com/wavessevaw/GFG-Extreme/releases/download/v5.0.0-Lite/GFG-Extreme-v5_0_0-Lite.zip) [![Download 3.0.0 Eclipse](docs/img/editions/get-eclipse.en.svg)](https://github.com/wavessevaw/GFG-Extreme/releases/download/v3.0.0-Eclipse/GFG-Eclipse-3.0.0.zip)
+[![Download 5.0.0 Pro R2](docs/img/editions/get-pro.en.svg)](https://github.com/wavessevaw/GFG-Extreme/releases/download/v5.0.0-Pro-r2/GFG-Extreme-v5_0_0-Pro-r2.zip) [![Download 5.0.0 Lite R2](docs/img/editions/get-lite.en.svg)](https://github.com/wavessevaw/GFG-Extreme/releases/download/v5.0.0-Lite-r2/GFG-Extreme-v5_0_0-Lite-r2.zip) [![Download 3.0.0 Eclipse](docs/img/editions/get-eclipse.en.svg)](https://github.com/wavessevaw/GFG-Extreme/releases/download/v3.0.0-Eclipse/GFG-Eclipse-3.0.0.zip)
 
-Release notes &nbsp; [Pro 5.0.0](https://github.com/wavessevaw/GFG-Extreme/releases/tag/v5.0.0-Pro) · [Lite 5.0.0](https://github.com/wavessevaw/GFG-Extreme/releases/tag/v5.0.0-Lite) · [Eclipse 3.0.0 Direct](https://github.com/wavessevaw/GFG-Extreme/releases/tag/v3.0.0-Eclipse)
+Release notes &nbsp; [Pro 5.0.0 R2](https://github.com/wavessevaw/GFG-Extreme/releases/tag/v5.0.0-Pro-r2) · [Lite 5.0.0 R2](https://github.com/wavessevaw/GFG-Extreme/releases/tag/v5.0.0-Lite-r2) · [Eclipse 3.0.0 Direct](https://github.com/wavessevaw/GFG-Extreme/releases/tag/v3.0.0-Eclipse)
 
 </div>
 
@@ -35,8 +35,8 @@ On a **90 Hz Steam Deck OLED**, each refresh comes just **11.1 ms** after the la
 ### Editions
 
 - **[GFG Eclipse 3.0.0 Direct](#gfg-eclipse)** reconstructs motion from real frames and can verify depth and motion vectors in compatible games. One switch controls generation. SteamOS manages power.
-- **[GFG Extreme Lite 5.0.0](#04--gfg-autopilot)** combines interpolation with a four-mode Governor. Pick Lite to tune battery life and native frame rate from a single Dash.
-- **[GFG Extreme Pro 5.0.0](#07--image-processing)** combines generation and power control with spatial reconstruction, filters and a benchmark. Pick Pro for image processing and detailed control of the APU.
+- **[GFG Extreme Lite 5.0.0 R2](#04--gfg-autopilot)** combines interpolation with a four-mode Governor. Pick Lite to tune battery life and native frame rate from a single Dash.
+- **[GFG Extreme Pro 5.0.0 R2](#07--image-processing)** combines generation and power control with spatial reconstruction, filters and a benchmark. Pick Pro for image processing and detailed control of the APU.
 
 | Feature | Pro 5.0.0 | Lite 5.0.0 | Eclipse 3.0.0 Direct |
 |---|---|---|---|
@@ -65,7 +65,7 @@ On a **90 Hz Steam Deck OLED**, each refresh comes just **11.1 ms** after the la
 
 **Switching editions.** All three use the same Gamescope path. Disable the previous generator, let any power limits restore, uninstall the previous plugin via Decky and reboot. Then install the new ZIP and its matching engine. The same applies to standalone GSF Kedavra. Run only one controller at a time.
 
-1. Close the game. Download **one** Decky ZIP &nbsp; [Pro](https://github.com/wavessevaw/GFG-Extreme/releases/download/v5.0.0-Pro/GFG-Extreme-v5_0_0-Pro.zip) · [Lite](https://github.com/wavessevaw/GFG-Extreme/releases/download/v5.0.0-Lite/GFG-Extreme-v5_0_0-Lite.zip) · [Eclipse](https://github.com/wavessevaw/GFG-Extreme/releases/download/v3.0.0-Eclipse/GFG-Eclipse-3.0.0.zip). Each release includes its own **SHA256SUMS.txt**.
+1. Close the game. Download **one** Decky ZIP &nbsp; [Pro](https://github.com/wavessevaw/GFG-Extreme/releases/download/v5.0.0-Pro-r2/GFG-Extreme-v5_0_0-Pro-r2.zip) · [Lite](https://github.com/wavessevaw/GFG-Extreme/releases/download/v5.0.0-Lite-r2/GFG-Extreme-v5_0_0-Lite-r2.zip) · [Eclipse](https://github.com/wavessevaw/GFG-Extreme/releases/download/v3.0.0-Eclipse/GFG-Eclipse-3.0.0.zip). Each release includes its own **SHA256SUMS.txt**.
 2. Open **Decky → Settings → Developer → Install Plugin from ZIP**. Select the downloaded ZIP without extracting it.
 3. Open the plugin and choose **Install engine**, then **Reboot now**. Choose **Update engine** when upgrading Pro. To reinstall, use **Setup → Engine Install → Reinstall**. Lite and Eclipse show **Update engine** or **Replace engine** directly when required. Reboot after changing engines.
 4. Set the SteamOS refresh rate. Check for a second FPS limiter or a manual TDP limit. In Pro or Lite, select a mode on Dash. In Eclipse, choose a supported offline game in your library and press **Enable generation** before launching it.
@@ -80,7 +80,9 @@ On a **90 Hz Steam Deck OLED**, each refresh comes just **11.1 ms** after the la
 
 ---
 
-## Extreme 5.0.0 · Eclipse + Flux
+## Extreme 5.0.0 R2 · Eclipse + Flux
+
+**Pro and Lite R2 update.** If the small /var partition blocked installation, install the **-r2** ZIP through Decky over the same edition. Reopen GFG, choose **Try again** and reboot after installation succeeds. The installer can use a protected directory on a separate /home partition for new libraries. Lite also restores Autopilot’s ability to raise the native FPS target after heavy scenes.
 
 **Pro and Lite now run the Eclipse interpolator.** For a 90 Hz OLED, start with **Battery** and automatic frame generation. Flux aims for 30 real FPS and looks for power headroom while checking how regularly new frames actually reach the display. Start with **Quality** if preserving the native frame rate takes priority.
 
@@ -304,7 +306,7 @@ Lower power that costs real FPS, pacing or generation stability does not count a
 
 Available in **Engine → Resource Optimizer**. GFG samples system CPU pressure and eligible services and reports CPU/disk activity. It can temporarily lower CPU weight for verified Baloo/Syncthing jobs, limit sustained Baloo indexing and defer supported scheduled Borg/restic backups. Changes are conditional and reversible; unsupported services are left alone. No indiscriminate process termination.
 
-[Resource Manager — technical notes](https://github.com/wavessevaw/GFG-Extreme/blob/v5.0.0-Pro/RESOURCE_OPTIMIZER.md)
+[Resource Manager — technical notes](https://github.com/wavessevaw/GFG-Extreme/blob/v5.0.0-Pro-r2/RESOURCE_OPTIMIZER.md)
 
 ---
 
@@ -598,7 +600,7 @@ The core technologies stay part of the open Linux graphics stack.
 
 ## Development & Validation
 
-**Extreme 5.0.0** · [Pro CI](https://github.com/wavessevaw/GFG-Extreme/actions/runs/53253995137) · [Lite CI](https://github.com/wavessevaw/GFG-Extreme/actions/runs/53253998387) · [Pro CSV](https://github.com/wavessevaw/GFG-Extreme/tree/v5.0.0-Pro/validation) · [Lite CSV](https://github.com/wavessevaw/GFG-Extreme/tree/v5.0.0-Lite/validation)
+**Extreme 5.0.0 R2** · [Pro CI](https://github.com/wavessevaw/GFG-Extreme/actions/runs/53285187418) · [Lite CI](https://github.com/wavessevaw/GFG-Extreme/actions/runs/53285191311) · [Pro CSV](https://github.com/wavessevaw/GFG-Extreme/tree/v5.0.0-Pro-r2/validation) · [Lite CSV](https://github.com/wavessevaw/GFG-Extreme/tree/v5.0.0-Lite-r2/validation)
 
 These are virtual controller comparisons. Hardware power savings remain unverified.
 
@@ -645,8 +647,8 @@ Lite 4.1.1 passed backend and integration tests, 4,096 simulated fault scenarios
 
 | Edition | Decky plugin | GSF Kedavra |
 |---|---|---|
-| Pro | [v5.0.0-Pro](https://github.com/wavessevaw/GFG-Extreme/tree/v5.0.0-Pro) | [5.0.0](https://github.com/wavessevaw/GSF_Kedavra/tree/806d9c23df49fcfe2d34406077bebf9b92bbef08/kedavra) |
-| Lite | [v5.0.0-Lite](https://github.com/wavessevaw/GFG-Extreme/tree/v5.0.0-Lite) | [Eclipse 3.0.0](https://github.com/wavessevaw/GSF_Kedavra/tree/01dcf012c9e44dc9075c1075e68eadabb952ea34/kedavra) |
+| Pro | [v5.0.0-Pro-r2](https://github.com/wavessevaw/GFG-Extreme/tree/v5.0.0-Pro-r2) | [5.0.0](https://github.com/wavessevaw/GSF_Kedavra/tree/806d9c23df49fcfe2d34406077bebf9b92bbef08/kedavra) |
+| Lite | [v5.0.0-Lite-r2](https://github.com/wavessevaw/GFG-Extreme/tree/v5.0.0-Lite-r2) | [Eclipse 3.0.0](https://github.com/wavessevaw/GSF_Kedavra/tree/01dcf012c9e44dc9075c1075e68eadabb952ea34/kedavra) |
 | Eclipse | [v3.0.0-Eclipse](https://github.com/wavessevaw/GFG-Extreme/tree/v3.0.0-Eclipse) | [3.0.0](https://github.com/wavessevaw/GSF_Kedavra/tree/01dcf012c9e44dc9075c1075e68eadabb952ea34/kedavra) |
 
 ---
