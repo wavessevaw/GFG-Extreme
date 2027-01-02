@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-VERSION = "4.1.2-Lite"
+VERSION = "5.0.0-Lite"
 CODENAME = ""
 
 # 3.0 data (settings, learned power points, sessions, logs). Owned by the desktop user.

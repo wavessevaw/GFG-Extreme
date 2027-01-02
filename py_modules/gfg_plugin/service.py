@@ -16,6 +16,7 @@ from typing import Any, Callable, Dict, Optional, Tuple
 
 from .autopilot import Autopilot
 from .governor import PowerGovernor
+from .flux import attach as flux_sample, configured as flux_configured
 from .kng_runtime import configured as configure_kng
 from .game_book import GameBook, START_W as CLASS_START_W
 from .governor_device import external_display_connected
@@ -46,6 +47,7 @@ class Service:
         self._stopped = False
         self._stop_complete = False
         self.settings = settings
+        self.use_flux = flux_configured(settings)
         self.ctl = ctl
         self.clock = clock
         self.journal = journal
@@ -174,6 +176,9 @@ class Service:
             return self.snapshot
         self._engine_unavailable=False
         rates = self.rates.update(st) if fresh else None
+        if fresh and not st.get("steam_ui") and st.get("direct_online") and rates:
+            st = dict(st, direct_signal=("matched" if rates.get("direct_matched",0)>0 else
+                      "receiving" if rates.get("direct_packets",0)>0 else "optical"))
         live = cadence.live_for(st if fresh else {}, rates)
         app = int(st.get("app_id") or 0) if fresh else 0
         if app and app != STEAM_APP:
@@ -230,7 +235,7 @@ class Service:
 
         confirmed = self.coord.engine_runs(self.last_policy, st)
         gov=self.governor
-        output_first=bool(gov.kng is not None and gov.kng.faulted_key!=f"app:{self.app}|{refresh}"
+        output_first=bool((gov.flux.enabled or (self.use_flux and "vector_between" in st) or (gov.kng is not None and gov.kng.faulted_key!=f"app:{self.app}|{refresh}"))
                           and objective in ("battery","autopilot") and not dock and refresh==90
                           and not gov.paused and not gov.experimental_hpcg)
         req=self.pilot.tick({
@@ -311,13 +316,16 @@ class Service:
                           kng_launch_at=self.launch_at)
         # One acquisition per mode/launch, never on every point switch.
         warm_key=(self.app,refresh,dock,objective)
-        if output_first and sample.get("kng_eligible") and warm_key not in self.warm_starts:
+        if output_first and gov.kng and sample.get("kng_eligible") and warm_key not in self.warm_starts:
             sample["kng_start_w"]=self.book.stable_start(self.app,refresh,dock,objective,int(sample["cap"]))
             # Never apply an old session hint late in gameplay; keep it
             # available through initial missing/unstable measurements.
             if self.launch_at is not None and now-self.launch_at>30.:
                 self.warm_starts.add(warm_key)
                 sample.pop("kng_start_w",None)
+        if gov.flux.enabled or (self.use_flux and "vector_between" in st and "flip_ontime" in st):
+            flux_sample(sample, st, rates, live, refresh, locked and
+                        self.coord.engine_runs(policy, st) and st.get("app_id")==self.app)
         g = gov.tick(sample)
         if (output_first and sample.get("kng_eligible") and sample.get("kng_fresh")
                 and g.get("implementation")=="kng"):
@@ -380,6 +388,8 @@ class Service:
     @staticmethod
     def _engine_view(st: Dict[str, Any]) -> Dict[str, Any]:
         keys = ("lite_capable","flip_real","flip_gen","flip_repeat","flip_cut","flip_unknown","flip_missed","flip_uneven","over_budget","degrade","ring_miss","bypass","source_late","engine","fresh","state","multiplier","cap_fps","base_fps","auto","auto_floor","gpu_us_avg","gpu_analysis_us_avg","analysis_pairs","last_problem","steam_ui","width","height","output_height","message","transfer","hdr_enabled")
+        keys += ("direct_online","direct_packets","direct_checked","direct_matched","vector_between",
+                 "direct_signal","input_source","input_retimed","pulse_joint_uses","flip_ontime","time_ns")
         return {k: st.get(k) for k in keys if k in st}
 
     def _sample_stable_power(self,now,sample,g,req,refresh,dock):

@@ -1,4 +1,8 @@
-"""Power Governor: the lowest TDP at which the game still holds its frame cap.
+"""Flux manages supported Extreme 5 Gamescope sessions. The classic policy
+below remains available for earlier runtime protocols. Only this actuator
+owner may change TDP, whichever policy is active.
+
+Classic Power Governor: the lowest TDP at which the game still holds its frame cap.
 
 KEDAVRA holds the game at a base frame cap (the one Auto picked, the player's Custom cap, or
 refresh / multiplier). Below the cap the game cannot run faster anyway, so watts above what it
@@ -31,6 +35,7 @@ the ceiling 1 W per window, 97 C goes to the minimum at once, and the ceiling co
 from __future__ import annotations
 
 import math
+from .flux import Flux
 import statistics
 import time
 from collections import deque
@@ -176,6 +181,7 @@ class PowerGovernor:
         self._reset_session()
 
     def _reset_session(self) -> None:
+        self.flux = Flux()
         self._kng_candidate=False
         if self.kng:self.kng.reset()
         self.key: Optional[str] = None
@@ -311,7 +317,10 @@ class PowerGovernor:
         return min(player, AUTOPILOT_MAX_W)
 
     def _first_level(self, cap: int) -> None:
-        """The first TDP at a point: what held last time plus a watt, else the objective's start."""
+        """Classic initial point. Flux begins at the inherited or measured limit."""
+        if self.flux.enabled:
+            # Acquire from actual player power. No speculative boot-time cut.
+            return
         if self._kng_candidate or self.experimental_hpcg or self.objective == "quality" or not self.ceiling:
             return
         learned = self.model.get(f"{self.key}|cap{cap}") if self.model else None
@@ -455,7 +464,13 @@ class PowerGovernor:
                 self._start(key, objective)
             self.window_start = now
         temp = sample.get("temp_c")
-        if self.kng and self.kng.prepare(self,sample,now,temp,objective):
+        # Choose a single controller for this session. Old runtimes retain
+        # their previous policy until ownership ends, including on updates.
+        if sample.get("flux") and self.flux.mode is None and not self.started and not self.search_probe:
+            self.flux.enabled = True
+        if self.flux.prepare(self, sample, now, temp, objective, HOT_C):
+            return self.status()
+        if not self.flux.enabled and self.kng and self.kng.prepare(self,sample,now,temp,objective):
             return self.status()
         if (self.search_probe or self.acquisition_restore is not None or (self.experimental_hpcg and self.probe_from is not None)) and temp is not None and temp >= HOT_C:
             # Never let a profile transition or a retry raise a hot APU.
@@ -579,7 +594,10 @@ class PowerGovernor:
             self.window_start = now
             self.last = {"ok": None, "reason": "no-cap"}
             return self.status()
-        if self.kng and self.kng.tick(self,sample,now,temp):
+        if self.flux.enabled and self.objective != "quality":
+            self.flux.tick(self, sample, now, temp)
+            return self.status()
+        if not self.flux.enabled and self.kng and self.kng.tick(self,sample,now,temp):
             return self.status()
         if self.experimental_hpcg and self.probe_from is not None and not self.search_probe:
             from .governor_predictive import number
@@ -1248,10 +1266,12 @@ class PowerGovernor:
             self._restore_acquisition(frm, "predictive-write-failed")
 
     def is_settling(self) -> bool:
-        return bool((self.kng and self.kng.transaction()) or self.search_probe or self.acquisition_restore is not None or self.restore_pending
+        return bool(self.flux.trial is not None or (self.kng and self.kng.transaction()) or self.search_probe or self.acquisition_restore is not None or self.restore_pending
                     or (self.experimental_hpcg and self.probe_from is not None))
 
     def settled(self) -> bool:
+        if self.flux.trial is not None:
+            return False
         """Holding a point with no TDP step for two windows: other experiments (Power Split)
         may run now without mixing into a Governor trial."""
         return bool(not (self.kng and self.kng.transaction()) and self.owned and not self.paused and not self.hold and self.cap > 0 and self.probe_from is None
@@ -1300,8 +1320,9 @@ class PowerGovernor:
             "thermal_ceiling_w": self.thermal_ceiling,
             "warm": self.warm,
             "floor_fail_w": self.floor_fail.get(self.cap),
-            "probing": self.probe_from is not None or bool(self.kng and self.kng.transaction()),
-            "implementation": "kng" if self.kng and self.kng.active else "legacy",
+            "flux": self.flux.snapshot(),
+            "probing": self.flux.trial is not None or self.probe_from is not None or bool(self.kng and self.kng.transaction()),
+            "implementation": "flux" if self.flux.enabled and self.objective != "quality" else "kng" if self.kng and self.kng.active else "legacy",
             "kng_available": self.kng is not None,
             "search_restore_pending": self.search_restore_pending,
             "acquisition_restore_pending": self.acquisition_restore is not None,

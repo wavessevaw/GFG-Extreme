@@ -277,7 +277,7 @@ class Installer:
         # Its per-boot /proc and /sys tuning disappears at reboot. Replace its
         # persistent boot unit and managed memlock file in the same transaction.
         installed = self.installed_version()
-        switching = bool(installed and not installed.startswith("kedavra-4.1.0-Lite"))
+        switching = bool(installed and not (installed.startswith("kedavra-") and installed.endswith("-Lite")))
         managed_limits = False
         if self.previous_limits.is_symlink():
             raise RuntimeError("Unexpected symlink at the previous KEDAVRA memlock file")

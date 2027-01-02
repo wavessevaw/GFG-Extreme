@@ -12,7 +12,7 @@ from typing import Any, Dict
 
 import decky  # provided by Decky Loader at runtime
 
-from . import engine_gate, paths
+from . import direct, engine_gate, paths
 from .activity_log import ActivityLog
 from .coexist import Coexistence
 from .game_model import GameModelStore
@@ -35,11 +35,11 @@ PLUGIN_DIR = Path(__file__).resolve().parent.parent.parent
 # Only values consumed by Dash. Keep the full diagnostic RPC and service
 # snapshot intact, including governor history and energy measurements.
 _DASH_FIELDS = {
-    "engine": ("state", "multiplier", "transfer"),
+    "engine": ("state", "multiplier", "transfer", "direct_signal"),
     "live": ("fps", "real", "pace"),
     "pilot": ("phase", "reason", "point"),
     "policy": ("state",),
-    "governor": ("tdp_w", "observed_tdp_w", "ceiling_w"),
+    "governor": ("tdp_w", "observed_tdp_w", "ceiling_w", "implementation", "flux"),
     "sensors": ("temp_c", "fan_rpm", "cpu_top_core_pct", "gpu_busy_pct",
                 "cpu_cap_khz", "cpu_max_khz"),
 }
@@ -90,6 +90,17 @@ class Plugin:
         loop = asyncio.get_event_loop()
         self.tasks = [loop.create_task(self._loop()), loop.create_task(self._health())]
         self.log.record("plugin", "start", version=paths.VERSION)
+        self._direct_registered = await self._worker(self._register_direct)
+
+    def _register_direct(self):
+        try:
+            if (self.inst.bundled_version() == "kedavra-" + paths.VERSION
+                    and self.inst.installed_version() == self.inst.bundled_version()
+                    and self.controller_lease.active()):
+                return direct.register(self.home, PLUGIN_DIR)
+        except (OSError, RuntimeError, ValueError):
+            pass
+        return False
 
     async def _worker(self, fn, *args, **kwargs):
         """Cancellation must not release our lock while its thread can still write."""
@@ -182,6 +193,9 @@ class Plugin:
         async with self.lock:
             await self._worker(self.hud.hide)
             await self._worker(self.service.stop)
+        if getattr(self,"_direct_registered",False):
+            await self._worker(direct.register, self.home, PLUGIN_DIR, True)
+            self._direct_registered = False
         if hasattr(self, "controller_lease"):
             await self._worker(self.controller_lease.release)
         self.log.record("plugin", "unload")
@@ -216,7 +230,7 @@ class Plugin:
         if gate is None:
             async with self.lock:
                 gate = await self._worker(self._gate)
-        return {"version": paths.VERSION, "device": self.device, "mode": self.settings.data["mode"], "hud": self.settings.data["hud"],
+        return {"directReady": bool(getattr(self,"_direct_registered",False)), "version": paths.VERSION, "device": self.device, "mode": self.settings.data["mode"], "hud": self.settings.data["hud"],
                 "gate": gate, "live": _dash_view(self.state) if panel is True else self.state}
 
     async def set_mode(self, mode):

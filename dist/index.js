@@ -2,7 +2,7 @@
 // @ts-ignore
 
 // Prevents it from being duplicated in output.
-const manifest = {"name":"GFG Extreme Lite","author":"Eugenio Segala","flags":["root"],"api_version":1,"publish":{"tags":["frame-generation","framegen","gamescope","kedavra","tdp","steam-deck","gfg-extreme"],"description":"GFG Extreme Lite 4.1.2: compositor-native frame generation and TDP Governor."}};
+const manifest = {"name":"GFG Extreme Lite","author":"Eugenio Segala","flags":["root"],"api_version":1,"publish":{"tags":["frame-generation","framegen","gamescope","kedavra","tdp","steam-deck","gfg-extreme"],"description":"GFG Extreme Lite 5.0.0: compositor-native frame generation and TDP Governor."}};
 const API_VERSION = 2;
 const internalAPIConnection = window.__DECKY_SECRET_INTERNALS_DO_NOT_USE_OR_YOU_WILL_BE_FIRED_deckyLoaderAPIInit;
 // Initialize
@@ -30,6 +30,108 @@ const definePlugin = (fn) => {
     };
 };
 
+
+// frontend/src/direct.js
+function appId(v) {
+  const id = Number(v);
+  return Number.isInteger(id) && id > 0 && id < 2147483648 && id !== 769 ? id : 0;
+}
+function target(win) {
+  const store = win.SteamUIStore;
+  const running = store?.MainRunningApp?.appid || store?.MainRunningAppID || win.DFL?.Router?.MainRunningApp?.appid;
+  const page = win.location?.pathname?.match(/\/library\/app\/(\d+)(?:\/|$)/)?.[1];
+  return { id: appId(running || page), running: !!running };
+}
+var marker = (id) => "GFG_ECLIPSE_APP=" + id + " GFG_DIRECT=1 ";
+var args = "GFG_ECLIPSE_ARGS=1 %command%";
+var token = "%command%";
+function simple(text) {
+  let quote = "", escape = false, n = 0;
+  if (/[\x00-\x1f\x7f]/.test(text)) return false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (text.startsWith(token, i)) {
+      if (quote || escape || ++n > 1 || i && text[i - 1] !== " " || i + token.length < text.length && text[i + token.length] !== " ") return false;
+      i += token.length - 1;
+    } else if (escape) escape = false;
+    else if (ch === "\\" && quote !== "'") escape = true;
+    else if (quote) {
+      if (ch === quote) quote = "";
+    } else if (ch === '"' || ch === "'") quote = ch;
+    else if (";|&<>$()#`".includes(ch)) return false;
+  }
+  return !quote && !escape;
+}
+function edit(id, text, on) {
+  if (!appId(id) || typeof text !== "string") return null;
+  const mine = marker(id);
+  if (text.startsWith(mine)) {
+    if (on) return text;
+    const tail = text.slice(mine.length);
+    if (tail === args) return "";
+    if (tail.startsWith(args + " ")) return tail.slice(args.length + 1);
+    if (tail.startsWith("GFG_ECLIPSE_ARGS=")) return null;
+    return tail;
+  }
+  if (!on) return text.includes("GFG_ECLIPSE_APP=") ? null : text;
+  if (/\bGFG_(?:DIRECT(?:_DISABLE)?|ECLIPSE_[A-Z_]+)\s*=/.test(text)) return null;
+  if (!simple(text) || /%command%/i.test(text.replace(token, ""))) return null;
+  const next = mine + (text.includes(token) ? text : args + (text ? " " + text : ""));
+  return new TextEncoder().encode(next).length <= 1e3 ? next : null;
+}
+function read(api2, id, expected, timeout) {
+  return new Promise((resolve, reject) => {
+    let sub, done = false;
+    const finish = (value) => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      try {
+        sub?.unregister();
+      } catch {
+      }
+      if (typeof value === "string") resolve(value);
+      else reject(Error("Steam launch options unavailable"));
+    };
+    const timer = setTimeout(() => finish(), timeout);
+    try {
+      sub = api2.RegisterForAppDetails(id, (details) => {
+        if (details?.unAppID !== void 0 && details.unAppID !== id) return;
+        const line = details?.strLaunchOptions;
+        if (typeof line === "string" && (expected === void 0 || line === expected)) finish(line);
+      });
+      if (done) sub?.unregister();
+    } catch {
+      finish();
+    }
+  });
+}
+async function syncOptions(api2, id, on, valid = () => true, timeout = 1400) {
+  if (!appId(id) || !api2?.RegisterForAppDetails || !api2?.SetAppLaunchOptions) return "skip";
+  const before = await read(api2, id, void 0, timeout);
+  const next = edit(id, before, on);
+  if (next === null) return "skip";
+  if (next === before) return "same";
+  if (await read(api2, id, void 0, timeout) !== before || !valid()) return "skip";
+  api2.SetAppLaunchOptions(id, next);
+  await read(api2, id, next, timeout);
+  return "updated";
+}
+async function directSetting(win, id) {
+  const api2 = win.SteamClient?.Apps;
+  if (!appId(id) || !api2?.RegisterForAppDetails || !api2?.SetAppLaunchOptions) return null;
+  try {
+    const line = await read(api2, id, void 0, 1400);
+    if (line.startsWith(marker(id))) return edit(id, line, false) === null ? null : true;
+    return edit(id, line, true) === null ? null : false;
+  } catch {
+    return null;
+  }
+}
+async function setDirect(win, id, on) {
+  if (target(win).id !== id) return "skip";
+  return syncOptions(win.SteamClient?.Apps, id, on, () => target(win).id === id);
+}
 
 // frontend/src/theme.js
 var css = `
@@ -258,6 +360,58 @@ var ICON = {
   balanced: svg(h("path", { d: "M12 4v16M7 20h10M5 7h14" }), h("path", { d: "M5 7l-2.5 6a2.5 2.5 0 0 0 5 0z M19 7l-2.5 6a2.5 2.5 0 0 0 5 0z" })),
   quality: svg(h("path", { d: "M6 3h12l3 6-9 12L3 9z" }), h("path", { d: "M3 9h18M9.5 3L12 21M14.5 3L12 21" }))
 };
+function EclipseLink({ s }) {
+  const { id } = target(window);
+  const [toggle, setToggle] = useState(null);
+  const [note, setNote] = useState("");
+  const [busy, setBusy] = useState(false);
+  const guard = R.useRef(false);
+  useEffect(() => {
+    let alive = true;
+    setToggle(null);
+    setNote("");
+    if (s.directReady && id)
+      directSetting(window, id).then((value) => {
+        if (alive) setToggle({ id, value });
+      });
+    return () => {
+      alive = false;
+    };
+  }, [id, s.directReady]);
+  const live = s.live || {}, eng = live.engine || {}, gov = live.governor || {};
+  const ready = !!s.directReady && id && toggle?.id === id && toggle.value !== null;
+  const on = !!(ready && toggle.value);
+  const change = async () => {
+    if (guard.current || !ready || target(window).id !== id) return;
+    guard.current = true;
+    setBusy(true);
+    try {
+      const result = await setDirect(window, id, !on);
+      if (target(window).id !== id) return;
+      setToggle({ id, value: await directSetting(window, id) });
+      setNote(result === "skip" ? "Steam options unchanged. Check this game\u2019s launch options." : (on ? "Direct disabled for this game." : "Direct enabled for this game.") + (target(window).running ? " Restart the game to apply." : ""));
+    } catch {
+      setNote("Could not verify the Steam launch options.");
+    } finally {
+      guard.current = false;
+      setBusy(false);
+    }
+  };
+  if (!s.directReady && gov.implementation !== "flux") return null;
+  const signal = eng.direct_signal === "matched" ? "Matched" : eng.direct_signal === "receiving" ? "Checking" : "Optical";
+  return h(
+    Card,
+    { title: "ECLIPSE" },
+    h(Row, { first: true, k: "Motion", v: signal }),
+    gov.implementation === "flux" ? h(Row, { k: "Flux", v: gov.flux?.state?.replaceAll("-", " ") || "idle" }) : null,
+    s.directReady ? h(Row, { k: "Direct \xB7 offline", children: ready ? h(Focusable, { className: "tog" + (on ? " on" : ""), onClick: change, label: "Direct \xB7 offline", disabled: busy, active: on }) : h("span", { className: "v" }, id ? "Unavailable" : "Select game") }) : null,
+    s.directReady ? h(
+      "div",
+      { style: { fontSize: "11px", opacity: 0.78, lineHeight: 1.35, paddingTop: "4px" } },
+      note || (id ? "App " + id + " \xB7 Offline games only. Never enable with anti-cheat." : "Open an offline game\u2019s library page to set Direct.")
+    ) : null
+  );
+}
 function Dash({ s, act, busy }) {
   const [layout, next] = useLayout();
   const live = s.live || {}, eng = live.engine || {}, gov = live.governor || {}, sen = live.sensors || {};
@@ -323,6 +477,7 @@ function Dash({ s, act, busy }) {
         )
       )
     )))),
+    h(EclipseLink, { s }),
     h(Card, { cls: "hud-card" }, h(Row, { k: "HUD", first: true }, h(Tog, { on: s.hud === true, disabled: busy, onChange: (v) => act("set_hud", v) })))
   );
 }
@@ -343,7 +498,7 @@ function Content() {
   const [s, setS] = useState(null), [error, setError] = useState(""), [busy, setBusy] = useState(false);
   const lock = useRef(false), seq = useRef(0);
   const visible = useVisible();
-  async function read() {
+  async function read2() {
     const id = ++seq.current;
     try {
       const next = await rpc.get_state(true);
@@ -362,7 +517,7 @@ function Content() {
       if (pending || lock.current) return;
       pending = true;
       try {
-        await read();
+        await read2();
       } finally {
         pending = false;
       }
@@ -374,18 +529,18 @@ function Content() {
       seq.current++;
     };
   }, [visible]);
-  async function act(name, ...args) {
+  async function act(name, ...args2) {
     if (lock.current) return;
     lock.current = true;
     seq.current++;
     setBusy(true);
     setError("");
     try {
-      const r = await rpc[name](...args);
+      const r = await rpc[name](...args2);
       if (r?.ok === false) throw Error(r.error || "Operation failed");
-      await read();
+      await read2();
     } catch (e) {
-      await read();
+      await read2();
       setError(String(e?.message || e));
     } finally {
       lock.current = false;
@@ -398,7 +553,7 @@ function Content() {
     h(Style),
     h("div", { className: "top" }, h("div", { className: "brand" }, h("img", { src: LOGO }), "GFG \xB7", h("b", null, "EXTREME")), h("div", { className: "chip" }, h("i"), s?.live?.dock ? "Dock" : s?.device || "Steam Deck")),
     error ? h("div", { className: "err", role: "alert" }, error) : null,
-    !s ? error ? h(Focusable, { className: "btn", label: "Retry", onClick: read }, "Retry") : h("div", { className: "sub" }, "Loading\u2026") : s.gate?.state !== "ready" ? h(Gate, { g: s.gate || {}, act, busy, version: s.version }) : h(Dash, { s, act, busy })
+    !s ? error ? h(Focusable, { className: "btn", label: "Retry", onClick: read2 }, "Retry") : h("div", { className: "sub" }, "Loading\u2026") : s.gate?.state !== "ready" ? h(Gate, { g: s.gate || {}, act, busy, version: s.version }) : h(Dash, { s, act, busy })
   );
 }
 var Icon = () => h("img", { src: LOGO, width: 20, height: 20 });

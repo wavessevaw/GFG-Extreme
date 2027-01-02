@@ -1,4 +1,5 @@
 // GFG Extreme Lite: original 4.1.0 Dash, green accents, no secondary pages.
+import { directSetting, setDirect, target } from "./direct.js";
 import { css } from "./theme.js";
 import { LOGO } from "./logo.js";
 const R=window.SP_REACT,{useState,useEffect,useRef}=R;
@@ -94,6 +95,51 @@ const ICON = {
   quality: svg(h("path", { d: "M6 3h12l3 6-9 12L3 9z" }), h("path", { d: "M3 9h18M9.5 3L12 21M14.5 3L12 21" })),
 };
 
+// Launch options never cross the Decky RPC boundary. Direct is explicitly
+// per-title. Display activity comes from fresh compositor counters only.
+function EclipseLink({s}) {
+  const {id} = target(window);
+  const [toggle, setToggle] = useState(null);
+  const [note, setNote] = useState("");
+  const [busy, setBusy] = useState(false);
+  const guard = R.useRef(false);
+  useEffect(() => {
+    let alive = true;
+    setToggle(null);
+    setNote("");
+    if (s.directReady && id)
+      directSetting(window,id).then(value => { if(alive)setToggle({id,value}); });
+    return () => { alive=false; };
+  },[id,s.directReady]);
+  const live=s.live||{}, eng=live.engine||{}, gov=live.governor||{};
+  const ready=!!s.directReady && id && toggle?.id===id && toggle.value!==null;
+  const on=!!(ready && toggle.value);
+  const change=async()=>{
+    if(guard.current || !ready || target(window).id!==id)return;
+    guard.current=true;
+    setBusy(true);
+    try {
+      const result=await setDirect(window,id,!on);
+      if(target(window).id!==id)return;
+      setToggle({id,value:await directSetting(window,id)});
+      setNote(result==="skip" ? "Steam options unchanged. Check this game’s launch options." :
+        (on?"Direct disabled for this game.":"Direct enabled for this game.")+
+        (target(window).running?" Restart the game to apply.":""));
+    } catch {setNote("Could not verify the Steam launch options.");}
+    finally {guard.current=false;setBusy(false);}
+  };
+  if(!s.directReady && gov.implementation!=="flux")return null;
+  const signal=eng.direct_signal==="matched"?"Matched":eng.direct_signal==="receiving"?"Checking":"Optical";
+  return h(Card,{title:"ECLIPSE"},
+    h(Row,{first:true,k:"Motion",v:signal}),
+    gov.implementation==="flux"?h(Row,{k:"Flux",v:gov.flux?.state?.replaceAll("-"," ")||"idle"}):null,
+    s.directReady?h(Row,{k:"Direct · offline",children:ready?
+      h(Focusable,{className:"tog"+(on?" on":""),onClick:change,label:"Direct · offline",disabled:busy,active:on}):
+      h("span",{className:"v"},id?"Unavailable":"Select game")}):null,
+    s.directReady?h("div",{style:{fontSize:"11px",opacity:.78,lineHeight:1.35,paddingTop:"4px"}},
+       note||(id?"App "+id+" · Offline games only. Never enable with anti-cheat.":"Open an offline game’s library page to set Direct.")):null);
+}
+
 function Dash({ s, act, busy }) {
   const [layout, next] = useLayout();
   const live = s.live || {}, eng = live.engine || {}, gov = live.governor || {}, sen = live.sensors || {};
@@ -135,6 +181,7 @@ function Dash({ s, act, busy }) {
         h("div", { className: "tile mode m-" + k + (mode===k ? " on" : "") },
         h("div", { className: "mico" }, ICON[k]), h("div", null, h("b", null, name),
         h("span", null, k === "autopilot" && mode==="autopilot" && live.objective && live.objective !== "autopilot" ? "now " + (OBJ[live.objective] || [live.objective])[0] : sub))))))),
+    h(EclipseLink, {s}),
     h(Card,{cls:"hud-card"},h(Row,{k:"HUD",first:true},h(Tog,{on:s.hud===true,disabled:busy,onChange:v=>act("set_hud",v)}))));
 }
 
